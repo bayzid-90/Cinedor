@@ -1,0 +1,1502 @@
+package com.example.ui.components
+
+import android.os.Build
+import androidx.compose.ui.draw.clipToBounds
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.SubtitleView
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import android.annotation.SuppressLint
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.annotation.OptIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.example.R
+import com.example.data.model.CaptionTrack
+import com.example.data.model.StreamOption
+import com.example.data.remote.MovieBoxDirectClient
+import com.example.ui.theme.CinedorGradientColors
+import com.example.ui.theme.CrimsonPrimary
+import com.example.ui.theme.MediaBackground as ObsidianBackground
+import com.example.ui.theme.MediaTextPrimary as TextPrimary
+import com.example.ui.theme.MediaTextSecondary as TextSecondary
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import okhttp3.CipherSuite
+import okhttp3.ConnectionPool
+import okhttp3.ConnectionSpec
+import okhttp3.Dns
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.TlsVersion
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+private const val PLAYER_TAG = "CinePulsePlayer"
+
+/**
+ * Chrome-like TLS 1.2 cipher suite specification that avoids Android Conscrypt's default
+ * TLS 1.3 + OkHttp JA3/HTTP2 fingerprint rejected with HTTP 426 on EdgeNext (enacdn.net) POPs.
+ */
+internal val chromeTls12Spec: ConnectionSpec by lazy {
+    ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS)
+        .tlsVersions(TlsVersion.TLS_1_2)
+        .cipherSuites(
+            CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+            CipherSuite.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+            CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+            CipherSuite.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+            CipherSuite.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+            CipherSuite.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256
+        )
+        .build()
+}
+
+@Volatile
+internal var lastCdnErrorDiagnostic: String = ""
+
+/**
+ * Matches real Chrome <video> GET behavior on media CDNs:
+ * - Always sends Range: bytes=0- when missing (ExoPlayer omits Range at position=0)
+ * - Uses Chrome's Accept-Encoding: identity;q=1, *;q=0 instead of bare identity
+ * - Strips unsolicited Origin header on video CDNs
+ * - Captures exact CDN Server/Upgrade/Via headers on 4xx/5xx responses for clear diagnostics
+ */
+private val chromeVideoNetworkInterceptor = Interceptor { chain ->
+    val original = chain.request()
+    val host = original.url.host.lowercase()
+    val isMediaCdn = host.contains("hakunaymatata.com") || host.contains("aoneroom.com")
+    val builder = original.newBuilder()
+    if (isMediaCdn) {
+        if (original.header("Range") == null) {
+            builder.header("Range", "bytes=0-")
+        }
+        builder.header("Accept-Encoding", "identity;q=1, *;q=0")
+        builder.removeHeader("Origin")
+    }
+    val response = chain.proceed(builder.build())
+    if (response.code >= 400) {
+        val srv = response.header("Server").orEmpty().ifBlank { "unknown" }
+        val upg = response.header("Upgrade").orEmpty()
+        val via = response.header("Via").orEmpty()
+        val snippet = runCatching {
+            response.peekBody(256).string().replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim().take(90)
+        }.getOrDefault("")
+        val diag = buildString {
+            append("HTTP ${response.code} ($host • Server: $srv")
+            if (upg.isNotBlank()) append(" • Upgrade: $upg")
+            if (via.isNotBlank()) append(" • Via: $via")
+            append(")")
+            if (snippet.isNotBlank()) append(" — $snippet")
+        }
+        lastCdnErrorDiagnostic = diag
+        Log.w(PLAYER_TAG, "CDN error diagnostic: $diag")
+    }
+    response
+}
+
+private fun buildMediaOkHttpClient(
+    dns: Dns,
+    protocols: List<Protocol>,
+    useChromeTls12: Boolean
+): OkHttpClient {
+    return OkHttpClient.Builder()
+        .connectionPool(com.example.data.remote.HttpPools.register(ConnectionPool(8, 5, TimeUnit.MINUTES)))
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .retryOnConnectionFailure(true)
+        .protocols(protocols)
+        .apply {
+            if (useChromeTls12) {
+                connectionSpecs(listOf(chromeTls12Spec, ConnectionSpec.MODERN_TLS, ConnectionSpec.CLEARTEXT))
+            }
+        }
+        .dns(dns)
+        .addNetworkInterceptor(chromeVideoNetworkInterceptor)
+        .build()
+}
+
+// Primary streaming OkHttp client: Chrome TLS 1.2 + HTTP/1.1 + Chrome <video> Range interceptor
+internal val sharedMediaOkHttpClient: OkHttpClient by lazy {
+    buildMediaOkHttpClient(
+        dns = MovieBoxDirectClient.TENGINE_CDN_DNS,
+        protocols = listOf(Protocol.HTTP_1_1),
+        useChromeTls12 = true
+    )
+}
+
+// Global EdgeNext POP failover OkHttp client (SG / US / BD / JP POPs with Chrome TLS 1.2 + HTTP/1.1)
+internal val edgePopMediaOkHttpClient: OkHttpClient by lazy {
+    buildMediaOkHttpClient(
+        dns = MovieBoxDirectClient.EDGE_POP_FALLBACK_DNS,
+        protocols = listOf(Protocol.HTTP_1_1),
+        useChromeTls12 = true
+    )
+}
+
+// HTTP/2 fallback OkHttp client for servers that prefer H2
+internal val h2MediaOkHttpClient: OkHttpClient by lazy {
+    buildMediaOkHttpClient(
+        dns = MovieBoxDirectClient.TENGINE_CDN_DNS,
+        protocols = listOf(Protocol.HTTP_2, Protocol.HTTP_1_1),
+        useChromeTls12 = true
+    )
+}
+
+private enum class TransportEngine {
+    OKHTTP_CHROME_H1,
+    NATIVE_HTTP_URL_CONN,
+    OKHTTP_EDGE_POP_H1,
+    OKHTTP_H2,
+    CHROMIUM_WEBVIEW
+}
+
+private data class PlaybackProfile(
+    val name: String,
+    val url: String,
+    val referer: String?,
+    val userAgent: String,
+    val engine: TransportEngine
+)
+
+private fun isBlockedCdnReferer(ref: String?): Boolean {
+    if (ref.isNullOrBlank()) return false
+    return ref.contains("fmoviesunblocked", ignoreCase = true) ||
+        ref.contains("aoneroom.com", ignoreCase = true) ||
+        ref.contains("moviebox.ph", ignoreCase = true)
+}
+
+private fun buildPlaybackProfiles(stream: StreamOption): List<PlaybackProfile> {
+    val ua = stream.headers["User-Agent"] ?: MovieBoxDirectClient.CHROME_USER_AGENT
+    val isHakunaCdn = stream.url.contains(".hakunaymatata.com", ignoreCase = true) ||
+        stream.url.contains(".aoneroom.com", ignoreCase = true)
+    val explicitReferer = stream.headers["Referer"]?.let { ref ->
+        if (isHakunaCdn && isBlockedCdnReferer(ref)) null else ref
+    }
+    // Only inject MovieBox's movie-box.co Referer on MovieBox/Hakuna CDNs — NEVER corrupt MovieLinkBD streams!
+    val primaryRef = if (isHakunaCdn) {
+        explicitReferer ?: MovieBoxDirectClient.DEFAULT_REFERER
+    } else {
+        explicitReferer
+    }
+    val secondaryRef = if (isHakunaCdn) {
+        MovieBoxDirectClient.WHITELISTED_STREAM_REFERERS
+            .firstOrNull { !it.equals(primaryRef, ignoreCase = true) }
+            ?: "https://movie-box.co/"
+    } else {
+        explicitReferer
+    }
+    val isProgressiveMp4 = !stream.url.contains(".m3u8", ignoreCase = true) &&
+        !stream.url.contains(".mpd", ignoreCase = true)
+
+    return buildList {
+        // 1. Chrome TLS 1.2 + HTTP/1.1 + Range: bytes=0- via OkHttp (fastest & avoids Conscrypt TLS 1.3 426)
+        add(
+            PlaybackProfile(
+                name = "Chrome-H1",
+                url = stream.url,
+                referer = primaryRef,
+                userAgent = ua,
+                engine = TransportEngine.OKHTTP_CHROME_H1
+            )
+        )
+        // 2. Android native HttpsURLConnection (DefaultHttpDataSource — separate TLS stack)
+        add(
+            PlaybackProfile(
+                name = "Native-HTTP",
+                url = stream.url,
+                referer = secondaryRef,
+                userAgent = ua,
+                engine = TransportEngine.NATIVE_HTTP_URL_CONN
+            )
+        )
+        // 3. Global EdgeNext POP failover (SG/US/BD/JP POPs) for hakunaymatata.com streams
+        if (isHakunaCdn) {
+            add(
+                PlaybackProfile(
+                    name = "Global-CDN",
+                    url = stream.url,
+                    referer = primaryRef,
+                    userAgent = ua,
+                    engine = TransportEngine.OKHTTP_EDGE_POP_H1
+                )
+            )
+        }
+        // 4. HTTP/2 fallback
+        add(
+            PlaybackProfile(
+                name = "Direct-H2",
+                url = stream.url,
+                referer = if (isHakunaCdn) "https://123movienow.cc/" else primaryRef,
+                userAgent = ua,
+                engine = TransportEngine.OKHTTP_H2
+            )
+        )
+        // 5. Real Chromium Blink HTML5 <video> fallback (genuine Chrome TLS/JA3/HTTP2 + Referer)
+        if (isProgressiveMp4) {
+            add(
+                PlaybackProfile(
+                    name = "Chromium-Player",
+                    url = stream.url,
+                    referer = primaryRef,
+                    userAgent = ua,
+                    engine = TransportEngine.CHROMIUM_WEBVIEW
+                )
+            )
+        }
+    }
+}
+
+/**
+ * Prevents ExoPlayer from stalling on HTTP 426/428/429/401/403/404/410 CDN rejections,
+ * handing control immediately to our multi-transport failover.
+ */
+@OptIn(UnstableApi::class)
+class CinedorLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(2) {
+    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        val httpCode = findHttpStatusCode(loadErrorInfo.exception)
+        if (httpCode in setOf(426, 428, 429, 403, 401, 404, 410)) {
+            return C.TIME_UNSET
+        }
+        return super.getRetryDelayMsFor(loadErrorInfo)
+    }
+}
+
+@OptIn(UnstableApi::class)
+internal fun findHttpStatusCode(throwable: Throwable?): Int? {
+    var cause: Throwable? = throwable
+    while (cause != null) {
+        if (cause is HttpDataSource.InvalidResponseCodeException) {
+            return cause.responseCode
+        }
+        cause = cause.cause
+    }
+    return null
+}
+
+@OptIn(UnstableApi::class)
+private fun findFailedRequestUrl(throwable: Throwable?): String? {
+    var cause: Throwable? = throwable
+    while (cause != null) {
+        if (cause is HttpDataSource.HttpDataSourceException) {
+            return cause.dataSpec.uri.toString()
+        }
+        cause = cause.cause
+    }
+    return null
+}
+
+private fun describePlaybackError(error: PlaybackException): Triple<String, String, Int?> {
+    val httpCode = findHttpStatusCode(error)
+    return when (httpCode) {
+        // Viewers only see plain words; the technical details stay in the log.
+        429, 428, 426, 403, 401 -> Triple(
+            "এই লিংকটা এখন চলছে না",
+            "Refresh চাপুন বা নিচ থেকে অন্য সার্ভার / কোয়ালিটি বেছে নিন।",
+            httpCode
+        )
+        else -> {
+            val offline = com.example.data.remote.NetworkErrors.friendly(error.cause ?: error, "") ==
+                com.example.data.remote.NetworkErrors.NO_INTERNET
+            val title = if (offline) "ইন্টারনেট সংযোগ নেই" else "ভিডিওটা চালানো যাচ্ছে না"
+            val subtitle = if (offline) "নেট চালু করে Refresh চাপুন।"
+            else "Refresh চাপুন বা নিচ থেকে অন্য সার্ভার / কোয়ালিটি বেছে নিন।"
+            Triple(title, subtitle, httpCode)
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun CinePulseVideoPlayer(
+    title: String,
+    stream: StreamOption,
+    streams: List<StreamOption>,
+    caption: CaptionTrack?,
+    captions: List<CaptionTrack>,
+    initialPositionMs: Long,
+    isFullscreen: Boolean,
+    onBack: () -> Unit,
+    onToggleFullscreen: () -> Unit,
+    onSelectStream: (StreamOption) -> Unit,
+    onSelectCaption: (CaptionTrack?) -> Unit,
+    onProgressUpdate: (positionMs: Long, durationMs: Long) -> Unit,
+    onStreamExhausted: (StreamOption, Int?) -> Boolean = { _, _ -> false },
+    onRefreshStream: () -> Unit = {},
+    /** "S1 E3" when the title has a next episode; it starts by itself when this one ends. */
+    nextEpisodeLabel: String? = null,
+    onNextEpisode: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnNextEpisode by rememberUpdatedState(onNextEpisode)
+    val latestOnStreamExhausted by rememberUpdatedState(onStreamExhausted)
+    val latestOnRefreshStream by rememberUpdatedState(onRefreshStream)
+    val latestOnProgressUpdate by rememberUpdatedState(onProgressUpdate)
+
+    val profiles = remember(stream.url, stream.headers) { buildPlaybackProfiles(stream) }
+
+    var profileIndex by remember(stream.url) { mutableIntStateOf(0) }
+    var captionBypassed by remember(stream.url, caption?.url) { mutableStateOf(false) }
+    var retryNonce by remember(stream.url) { mutableIntStateOf(0) }
+    // An error while the app was minimized (the phone cuts the app's internet then) is not shown:
+    // the video quietly reloads from the same spot when the app is opened again.
+    var reloadOnReturn by remember(stream.url) { mutableStateOf(false) }
+    var videoEnded by remember(stream.url) { mutableStateOf(false) }
+    // True once the picture is actually moving (set by the player, not the "loading" state).
+    var videoReallyPlaying by remember(title) { mutableStateOf(false) }
+    val playerScope = rememberCoroutineScope()
+    var isBuffering by remember(stream.url, profileIndex, captionBypassed, retryNonce) { mutableStateOf(true) }
+    var isPlaying by remember(stream.url, profileIndex, retryNonce) { mutableStateOf(true) }
+    var currentPositionMs by remember(stream.url) { mutableLongStateOf(initialPositionMs.coerceAtLeast(0L)) }
+    var bufferedPositionMs by remember(stream.url) { mutableLongStateOf(0L) }
+    var durationMs by remember(stream.url) { mutableLongStateOf(0L) }
+    var playbackError by remember(stream.url, profileIndex, captionBypassed, retryNonce) {
+        mutableStateOf<Triple<String, String, Int?>?>(null)
+    }
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var resizeOption by remember { mutableStateOf(VideoResizeOption.FIT) }
+    var pinchScale by remember { mutableFloatStateOf(1f) }
+    // Entering or leaving fullscreen always starts with the whole picture visible (no zoom/crop left over).
+    LaunchedEffect(isFullscreen) {
+        resizeOption = VideoResizeOption.FIT
+        pinchScale = 1f
+    }
+    var audioTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
+    var textTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
+    var videoTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
+    var videoAuto by remember { mutableStateOf(true) }
+    var preservedPositionMs by remember(initialPositionMs) { mutableLongStateOf(initialPositionMs) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+
+    val speeds = remember { listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f) }
+    val activeProfile = profiles[profileIndex.coerceIn(0, profiles.lastIndex)]
+    val isWebViewMode = activeProfile.engine == TransportEngine.CHROMIUM_WEBVIEW
+    val effectiveCaption = if (captionBypassed) null else caption
+
+    val exoPlayer = remember(stream.url, effectiveCaption?.url, profileIndex, retryNonce, isWebViewMode) {
+        if (isWebViewMode) {
+            null
+        } else {
+            val isHakunaUrl = activeProfile.url.contains(".hakunaymatata.com", ignoreCase = true) ||
+                activeProfile.url.contains(".aoneroom.com", ignoreCase = true)
+            val requestHeaders = LinkedHashMap<String, String>().apply {
+                if (isHakunaUrl) {
+                    putAll(MovieBoxDirectClient.CHROME_VIDEO_HEADERS)
+                }
+                if (!activeProfile.referer.isNullOrBlank()) {
+                    put("Referer", activeProfile.referer)
+                }
+                stream.headers.forEach { (k, v) ->
+                    val skipOrigin = isHakunaUrl && k.equals("Origin", ignoreCase = true)
+                    if (!k.equals("User-Agent", ignoreCase = true) &&
+                        !k.equals("Referer", ignoreCase = true) &&
+                        !skipOrigin &&
+                        v.isNotBlank()
+                    ) {
+                        put(k, v)
+                    }
+                }
+            }
+
+            val dataSourceFactory: DataSource.Factory = when (activeProfile.engine) {
+                TransportEngine.NATIVE_HTTP_URL_CONN -> {
+                    DefaultHttpDataSource.Factory()
+                        .setUserAgent(activeProfile.userAgent)
+                        .setDefaultRequestProperties(requestHeaders)
+                        .setAllowCrossProtocolRedirects(true)
+                        .setConnectTimeoutMs(8_000)
+                        .setReadTimeoutMs(18_000)
+                }
+                TransportEngine.OKHTTP_EDGE_POP_H1 -> {
+                    OkHttpDataSource.Factory(edgePopMediaOkHttpClient)
+                        .setUserAgent(activeProfile.userAgent)
+                        .setDefaultRequestProperties(requestHeaders)
+                }
+                TransportEngine.OKHTTP_H2 -> {
+                    OkHttpDataSource.Factory(h2MediaOkHttpClient)
+                        .setUserAgent(activeProfile.userAgent)
+                        .setDefaultRequestProperties(requestHeaders)
+                }
+                else -> {
+                    OkHttpDataSource.Factory(sharedMediaOkHttpClient)
+                        .setUserAgent(activeProfile.userAgent)
+                        .setDefaultRequestProperties(requestHeaders)
+                }
+            }
+
+            // DefaultDataSource lets subtitles load from phone storage (content://) as well as http.
+            val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, dataSourceFactory))
+                .setLoadErrorHandlingPolicy(CinedorLoadErrorHandlingPolicy())
+            // Smooth playback: start after ~1.5 s of video, keep up to 2 minutes ahead, and after a stall
+            // wait for 3 s of video so it doesn't stop again right away.
+            val fastLoadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    30_000,  // minBufferMs
+                    120_000, // maxBufferMs
+                    1_500,   // bufferForPlaybackMs
+                    3_000    // bufferForPlaybackAfterRebufferMs
+                )
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .setBackBuffer(30_000, true)
+                .build()
+
+            ExoPlayer.Builder(context)
+                .setMediaSourceFactory(mediaSourceFactory)
+                .setLoadControl(fastLoadControl)
+                .build()
+                .apply {
+                    val itemBuilder = MediaItem.Builder().setUri(Uri.parse(activeProfile.url))
+                    when {
+                        activeProfile.url.contains(".m3u8", ignoreCase = true) ||
+                            stream.format.equals("HLS", ignoreCase = true) -> itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                        activeProfile.url.contains(".mpd", ignoreCase = true) -> itemBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
+                    }
+                    if (effectiveCaption != null && effectiveCaption.url.isNotBlank()) {
+                        val nameHint = (effectiveCaption.url + " " + effectiveCaption.label).lowercase()
+                        val mime = when {
+                            nameHint.contains(".vtt") -> MimeTypes.TEXT_VTT
+                            nameHint.contains(".ass") || nameHint.contains(".ssa") -> MimeTypes.TEXT_SSA
+                            else -> MimeTypes.APPLICATION_SUBRIP
+                        }
+                        val subtitleConfig = MediaItem.SubtitleConfiguration.Builder(Uri.parse(effectiveCaption.url))
+                            .setMimeType(mime)
+                            .setLanguage(effectiveCaption.language)
+                            .setLabel(effectiveCaption.label)
+                            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                            .build()
+                        itemBuilder.setSubtitleConfigurations(listOf(subtitleConfig))
+                    }
+                    setMediaItem(itemBuilder.build())
+                    val seekTarget = preservedPositionMs.coerceAtLeast(initialPositionMs)
+                    // Never seek inside a live stream (it starts at the live edge).
+                    if (seekTarget > 0L && !stream.label.contains("Live", ignoreCase = true)) {
+                        seekTo(seekTarget)
+                    }
+                    playbackParameters = PlaybackParameters(playbackSpeed)
+                    playWhenReady = true
+                    prepare()
+                }
+        }
+    }
+
+    // "This video is brought to you by Cinedor": once per title / episode (not on a quality change),
+    // with the video turned down while it is said. Live channels stay quiet.
+    val playerForVoice by rememberUpdatedState(exoPlayer)
+    LaunchedEffect(title) {
+        // A video started: pause Cinedor Music so both don't play together.
+        com.example.music.MusicPlayer.pauseForVideo()
+    }
+    // The voice line is said the moment the video really starts playing (not while it loads),
+    // once per title / episode.
+    var announcedFor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(title, videoReallyPlaying) {
+        if (!videoReallyPlaying || announcedFor == title) return@LaunchedEffect
+        announcedFor = title
+        if (stream.label.contains("Live", ignoreCase = true)) return@LaunchedEffect
+        CinedorVoice.announce(
+            context,
+            onStart = { playerForVoice?.volume = 0.15f },
+            onDone = { playerForVoice?.volume = 1f }
+        )
+    }
+    DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
+
+    DisposableEffect(exoPlayer) {
+        if (exoPlayer == null) {
+            return@DisposableEffect onDispose { }
+        }
+        val stallTimes = ArrayDeque<Long>()
+        var returnedAt = 0L
+        var wasReady = false
+        // Loading right after a skip (±10 s, double-tap or dragging the bar) is not slow internet,
+        // so it must never lower the quality the user picked.
+        var lastSeekAt = 0L
+        val listener = object : Player.Listener {
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK ||
+                    reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
+                ) lastSeekAt = System.currentTimeMillis()
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                isBuffering = state == Player.STATE_BUFFERING
+                // Slow internet: after 2 real stalls within a minute, step down to a lower quality (same audio).
+                if (state == Player.STATE_BUFFERING && wasReady && exoPlayer.playWhenReady &&
+                    System.currentTimeMillis() - lastSeekAt > 8_000L &&
+                    !stream.format.equals("HLS", ignoreCase = true) && !stream.label.contains("Live", ignoreCase = true)
+                ) {
+                    val now = System.currentTimeMillis()
+                    stallTimes.addLast(now)
+                    while (stallTimes.isNotEmpty() && now - stallTimes.first() > 60_000L) stallTimes.removeFirst()
+                    if (stallTimes.size >= 2) {
+                        val cur = QualityLadder.valueOf(stream)
+                        val lower = streams
+                            .filter { it.audioLanguage == stream.audioLanguage && it.url != stream.url }
+                            .map { it to QualityLadder.valueOf(it) }
+                            .filter { it.second in 1 until cur }
+                            .maxByOrNull { it.second }?.first
+                        if (lower != null) {
+                            stallTimes.clear()
+                            preservedPositionMs = exoPlayer.currentPosition
+                            android.widget.Toast.makeText(
+                                context,
+                                "Slow internet — switched to ${lower.quality.ifBlank { lower.label }} for smooth playback",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            onSelectStream(lower)
+                        }
+                    }
+                }
+                if (state == Player.STATE_READY) wasReady = true
+                videoEnded = state == Player.STATE_ENDED
+                if (state == Player.STATE_READY) {
+                    playbackError = null
+                    val dur = exoPlayer.duration
+                    if (dur > 0L) durationMs = dur
+                }
+            }
+
+            // Show every subtitle on one line (line breaks inside a cue are joined with spaces).
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                val sv = playerViewRef?.subtitleView ?: return
+                val oneLine = cueGroup.cues.map { c ->
+                    val t = c.text
+                    if (t == null || !t.contains('\n')) c
+                    else c.buildUpon().setText(t.toString().replace(Regex("\\s*\\n\\s*"), " ")).build()
+                }
+                sv.post { sv.setCues(oneLine) }
+            }
+
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+                PipState.videoPlaying = playing
+                if (playing) videoReallyPlaying = true
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                val audio = mutableListOf<PlayerTrackOption>()
+                val text = mutableListOf<PlayerTrackOption>()
+                val video = mutableListOf<PlayerTrackOption>()
+                tracks.groups.forEachIndexed { gi, group ->
+                    if (group.type == C.TRACK_TYPE_VIDEO) {
+                        for (ti in 0 until group.length) {
+                            if (!group.isTrackSupported(ti)) continue
+                            val f = group.getTrackFormat(ti)
+                            val h = minOf(f.height, f.width).takeIf { it > 0 } ?: f.height
+                            if (h <= 0) continue
+                            video.add(
+                                PlayerTrackOption(
+                                    key = "v_${gi}_$ti",
+                                    label = "${h}p",
+                                    isAudio = false,
+                                    selected = group.isTrackSelected(ti),
+                                    groupIndex = gi,
+                                    trackIndex = ti
+                                )
+                            )
+                        }
+                    }
+                    val isAudio = group.type == C.TRACK_TYPE_AUDIO
+                    val isText = group.type == C.TRACK_TYPE_TEXT
+                    if (!isAudio && !isText) return@forEachIndexed
+                    for (ti in 0 until group.length) {
+                        if (!group.isTrackSupported(ti)) continue
+                        val f = group.getTrackFormat(ti)
+                        val langName = f.language?.takeIf { it.isNotBlank() && it != "und" }?.let {
+                            runCatching { java.util.Locale.forLanguageTag(it).displayLanguage }.getOrNull()?.ifBlank { null } ?: it
+                        }
+                        val n = (if (isAudio) audio.size else text.size) + 1
+                        val label = f.label?.takeIf { it.isNotBlank() } ?: langName ?: (if (isAudio) "Audio $n" else "Subtitle $n")
+                        val opt = PlayerTrackOption(
+                            key = "${gi}_$ti",
+                            label = label,
+                            isAudio = isAudio,
+                            selected = group.isTrackSelected(ti),
+                            groupIndex = gi,
+                            trackIndex = ti
+                        )
+                        if (isAudio) audio.add(opt) else text.add(opt)
+                    }
+                }
+                audioTrackOptions = audio
+                textTrackOptions = text
+                videoTrackOptions = video
+                    .distinctBy { it.label }
+                    .sortedByDescending { it.label.removeSuffix("p").toIntOrNull() ?: 0 }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                // Live streams: if we fell behind the live edge, jump back to live instead of failing.
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    exoPlayer.seekToDefaultPosition()
+                    exoPlayer.prepare()
+                    return
+                }
+                val httpCode = findHttpStatusCode(error)
+                val inBackground = !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                val justReturned = System.currentTimeMillis() - returnedAt < 10_000L
+                val offlineNow = !com.example.data.remote.NetworkErrors.isOnline(context)
+                if ((inBackground || justReturned || offlineNow) && httpCode == null) {
+                    val p = exoPlayer.currentPosition
+                    if (p > 0L) preservedPositionMs = p
+                    isBuffering = true
+                    if (inBackground) {
+                        reloadOnReturn = true
+                    } else {
+                        // Back in the app (or the net blinked): wait for the internet, then reload here.
+                        playerScope.launch {
+                            com.example.data.remote.NetworkErrors.awaitOnline(context, 15_000L)
+                            retryNonce += 1
+                        }
+                    }
+                    return
+                }
+                val failedUrl = findFailedRequestUrl(error)
+                val detailed = describePlaybackError(error)
+                Log.w(PLAYER_TAG, "Playback error on ${activeProfile.name} (${stream.url}): HTTP=$httpCode ${detailed.first}")
+
+                // Bypass subtitle if the error came from the caption track itself
+                val failedOnCaption = effectiveCaption != null &&
+                    (failedUrl == effectiveCaption.url || (httpCode !in setOf(426, 428, 429) && failedUrl != activeProfile.url))
+                if (effectiveCaption != null && !captionBypassed && failedOnCaption) {
+                    captionBypassed = true
+                    return
+                }
+
+                // Rotate across Chrome-H1 -> Native-HTTP -> Global-CDN -> Direct-H2 -> Chromium WebView!
+                if ((httpCode == null || httpCode in setOf(426, 428, 429, 403, 401, 502, 503)) &&
+                    profileIndex < profiles.lastIndex
+                ) {
+                    profileIndex += 1
+                    return
+                }
+
+                // Switch to an alternate host/mirror if available
+                if (latestOnStreamExhausted(stream, httpCode)) {
+                    return
+                }
+
+                isBuffering = false
+                isPlaying = false
+                playbackError = detailed
+            }
+        }
+        exoPlayer.addListener(listener)
+
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) {
+                returnedAt = System.currentTimeMillis()
+                if (reloadOnReturn) {
+                    reloadOnReturn = false
+                    playerScope.launch {
+                        com.example.data.remote.NetworkErrors.awaitOnline(context, 15_000L)
+                        retryNonce += 1
+                    }
+                }
+            }
+            val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                context.findHostActivityForPlayer()?.isInPictureInPictureMode == true
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                // Remember where we are, so the video resumes from here next time.
+                val p = exoPlayer.currentPosition
+                val d = exoPlayer.duration
+                if (p > 0L && d > 0L) latestOnProgressUpdate(p, d)
+                if (!inPip) exoPlayer.pause()
+            }
+            if (event == Lifecycle.Event.ON_STOP) {
+                exoPlayer.pause()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+
+        onDispose {
+            val pos = exoPlayer.currentPosition
+            val dur = exoPlayer.duration
+            if (pos > 0L) {
+                preservedPositionMs = pos
+            }
+            if (dur > 0L && pos > 0L) {
+                latestOnProgressUpdate(pos, dur)
+            }
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            exoPlayer.removeListener(listener)
+            PipState.videoPlaying = false
+            exoPlayer.release()
+        }
+    }
+
+    // Smooth 250ms timeline ticker for custom Compose seekbar + 10s watch-history persistence
+    LaunchedEffect(exoPlayer) {
+        if (exoPlayer == null) return@LaunchedEffect
+        var lastSavedAtMs = System.currentTimeMillis()
+        while (true) {
+            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val buf = exoPlayer.bufferedPosition.coerceAtLeast(0L)
+            val dur = exoPlayer.duration
+            currentPositionMs = pos
+            bufferedPositionMs = buf
+            if (dur > 0L) durationMs = dur
+            if (pos > 0L) preservedPositionMs = pos
+
+            val now = System.currentTimeMillis()
+            if (exoPlayer.isPlaying && dur > 0L && now - lastSavedAtMs >= 10_000L) {
+                lastSavedAtMs = now
+                latestOnProgressUpdate(pos, dur)
+            }
+            delay(250)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .background(Color.Black)
+    ) {
+        if (isWebViewMode) {
+            ChromiumFallbackVideoView(
+                streamUrl = activeProfile.url,
+                referer = activeProfile.referer ?: MovieBoxDirectClient.DEFAULT_REFERER,
+                initialPositionMs = preservedPositionMs.coerceAtLeast(initialPositionMs),
+                playbackSpeed = playbackSpeed,
+                onWebViewReady = { webViewRef = it },
+                onPlaying = {
+                    isBuffering = false
+                    playbackError = null
+                },
+                onBuffering = { buffering ->
+                    isBuffering = buffering
+                },
+                onProgress = { posMs, durMs ->
+                    if (posMs > 0L) preservedPositionMs = posMs
+                    if (durMs > 0L && posMs > 0L) latestOnProgressUpdate(posMs, durMs)
+                },
+                onTick = { posMs, durMs, bufMs, playing ->
+                    currentPositionMs = posMs
+                    if (durMs > 0L) durationMs = durMs
+                    bufferedPositionMs = bufMs
+                    isPlaying = playing
+                    PipState.videoPlaying = playing
+                },
+                onError = { errDetail ->
+                    Log.w(PLAYER_TAG, "Chromium fallback player failed on ${stream.url}: $errDetail | lastDiag=$lastCdnErrorDiagnostic")
+                    if (!latestOnStreamExhausted(stream, 426)) {
+                        isBuffering = false
+                        playbackError = Triple(
+                            "এই নেটওয়ার্কে ভিডিওটা চলছে না",
+                            "অন্য সার্ভার বেছে নিন, অথবা Wi-Fi / মোবাইল ডেটা বদলে আবার চেষ্টা করুন।",
+                            426
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (exoPlayer != null) {
+            val targetResizeMode = when (resizeOption) {
+                VideoResizeOption.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                VideoResizeOption.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                VideoResizeOption.CROP -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                VideoResizeOption.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            }
+            val videoScale = pinchScale * (if (resizeOption == VideoResizeOption.CROP) 1.3f else 1f)
+            val subSizeFactor = listOf(0.8f, 1f, 1.3f, 1.6f)[AppSettings.subtitleSize.coerceIn(0, 3)]
+            val subBg = AppSettings.subtitleBackground
+            AndroidView(
+                factory = { ctx ->
+                    (LayoutInflater.from(ctx).inflate(R.layout.cinedor_player_view, null, false) as PlayerView).apply {
+                        playerViewRef = this
+                        player = exoPlayer
+                        keepScreenOn = true
+                        useController = false
+                        resizeMode = targetResizeMode
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    }
+                },
+                update = { view ->
+                    if (view.player != exoPlayer) {
+                        view.player = exoPlayer
+                    }
+                    view.keepScreenOn = playbackError == null
+                    view.useController = false
+                    if (view.resizeMode != targetResizeMode) {
+                        view.resizeMode = targetResizeMode
+                    }
+                    view.scaleX = videoScale
+                    view.scaleY = videoScale
+                    view.subtitleView?.let { sv ->
+                        sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subSizeFactor)
+                        sv.setApplyEmbeddedStyles(!subBg)
+                        sv.setStyle(
+                            CaptionStyleCompat(
+                                android.graphics.Color.WHITE,
+                                if (subBg) 0x99000000.toInt() else android.graphics.Color.TRANSPARENT,
+                                android.graphics.Color.TRANSPARENT,
+                                if (subBg) CaptionStyleCompat.EDGE_TYPE_NONE else CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                                android.graphics.Color.BLACK,
+                                null
+                            )
+                        )
+                    }
+                },
+                onRelease = { view ->
+                    view.player = null
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clipToBounds()
+            )
+        }
+
+        // Auto next episode: a 5-second countdown when an episode ends (Cancel stays on this one).
+        if (videoEnded && onNextEpisode != null && playbackError == null) {
+            var secondsLeft by remember { mutableIntStateOf(5) }
+            var cancelled by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                while (secondsLeft > 0) {
+                    delay(1_000)
+                    if (cancelled) return@LaunchedEffect
+                    secondsLeft -= 1
+                }
+                if (!cancelled) latestOnNextEpisode?.invoke()
+            }
+            if (!cancelled) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = if (isFullscreen) 96.dp else 56.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.Black.copy(alpha = 0.78f))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "পরের পর্ব ${nextEpisodeLabel.orEmpty()} শুরু হচ্ছে $secondsLeft সেকেন্ডে",
+                        color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "এখনই দেখুন",
+                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(CrimsonPrimary)
+                                .clickable { cancelled = true; latestOnNextEpisode?.invoke() }
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                        Text(
+                            "বাতিল",
+                            color = Color.White, fontSize = 13.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .clickable { cancelled = true }
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isBuffering && playbackError == null) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CircularProgressIndicator(
+                    color = CrimsonPrimary,
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(38.dp)
+                )
+                // Viewers only see "Cinedor Loading", never which connection is being tried.
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Cinedor Loading…",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White
+                )
+            }
+        }
+
+        val err = playbackError
+        if (err != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.84f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ObsidianBackground.copy(alpha = 0.95f),
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = err.first,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = err.second,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val needsFreshLink = err.third in setOf(429, 428, 426, 403, 401)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.Transparent,
+                            onClick = {
+                                if (needsFreshLink) {
+                                    latestOnRefreshStream()
+                                } else {
+                                    profileIndex = 0
+                                    captionBypassed = false
+                                    retryNonce += 1
+                                }
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .background(Brush.horizontalGradient(CinedorGradientColors))
+                                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = if (needsFreshLink) "Refresh stream" else "Retry playback",
+                                    tint = TextPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (needsFreshLink) "Refresh Stream" else "Retry",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TextPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Custom MovieBox-faithful auto-hiding controls overlay (zero permanent clutter!)
+        if (!isWebViewMode && playbackError == null && exoPlayer != null && !PipState.inPip && !PipState.inAppMini) {
+            CinedorPlayerControlsOverlay(
+                title = title,
+                isPlaying = isPlaying,
+                isBuffering = isBuffering,
+                currentPositionMs = currentPositionMs,
+                bufferedPositionMs = bufferedPositionMs,
+                durationMs = durationMs,
+                isFullscreen = isFullscreen,
+                playbackSpeed = playbackSpeed,
+                resizeOption = resizeOption,
+                streams = streams,
+                selectedStream = stream,
+                captions = captions,
+                selectedCaption = caption,
+                onBack = onBack,
+                onTogglePlayPause = {
+                    if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                        exoPlayer.seekTo(0L)
+                        exoPlayer.play()
+                    } else if (exoPlayer.isPlaying) {
+                        exoPlayer.pause()
+                    } else {
+                        exoPlayer.play()
+                    }
+                },
+                onSeekTo = { targetMs ->
+                    val clamped = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
+                    exoPlayer.seekTo(clamped)
+                    currentPositionMs = clamped
+                },
+                onSeekBy = { deltaMs ->
+                    val target = (exoPlayer.currentPosition + deltaMs).coerceAtLeast(0L)
+                    val clamped = if (durationMs > 0L) target.coerceAtMost(durationMs) else target
+                    exoPlayer.seekTo(clamped)
+                    currentPositionMs = clamped
+                },
+                onCycleSpeed = {
+                    val nextIdx = (speeds.indexOf(playbackSpeed) + 1) % speeds.size
+                    playbackSpeed = speeds[nextIdx]
+                    exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed)
+                },
+                onCycleResize = {
+                    val nextIdx = (resizeOption.ordinal + 1) % VideoResizeOption.entries.size
+                    resizeOption = VideoResizeOption.entries[nextIdx]
+                    pinchScale = 1f
+                },
+                onToggleFullscreen = onToggleFullscreen,
+                onSelectStream = onSelectStream,
+                onSelectCaption = onSelectCaption,
+                modifier = Modifier.fillMaxSize(),
+                onHoldSpeed = { holding ->
+                    exoPlayer.playbackParameters = PlaybackParameters(if (holding) 2f else playbackSpeed)
+                },
+                onSetSpeed = { sp ->
+                    playbackSpeed = sp
+                    exoPlayer.playbackParameters = PlaybackParameters(sp)
+                },
+                audioTracks = audioTrackOptions,
+                textTracks = textTrackOptions,
+                onSelectTrack = { opt ->
+                    val group = exoPlayer.currentTracks.groups.getOrNull(opt.groupIndex)
+                    if (group != null) {
+                        val type = if (opt.isAudio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
+                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                            .buildUpon()
+                            .setTrackTypeDisabled(type, false)
+                            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, opt.trackIndex))
+                            .build()
+                    }
+                },
+                onDisableEmbeddedText = {
+                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                        .buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                        .build()
+                },
+                zoomLevel = pinchScale,
+                onSetZoom = { pinchScale = it.coerceIn(1f, 3f) },
+                onSetResize = { resizeOption = it; pinchScale = 1f },
+                onPinchZoom = { z ->
+                    pinchScale = (pinchScale * z).coerceIn(1f, 3f)
+                },
+                videoTracks = videoTrackOptions,
+                videoAuto = videoAuto,
+                onSelectVideoTrack = { opt ->
+                    if (opt == null) {
+                        videoAuto = true
+                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                            .buildUpon()
+                            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                            .build()
+                    } else {
+                        val group = exoPlayer.currentTracks.groups.getOrNull(opt.groupIndex)
+                        if (group != null) {
+                            videoAuto = false
+                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                                .buildUpon()
+                                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, opt.trackIndex))
+                                .build()
+                        }
+                    }
+                }
+            )
+        } else if (isWebViewMode && playbackError == null && !PipState.inPip && !PipState.inAppMini) {
+            // HTML5 fallback engine: same Cinedor controls, driven through JavaScript
+            fun js(code: String) {
+                webViewRef?.evaluateJavascript("(function(){var v=document.getElementById('v');if(!v)return;$code})();", null)
+            }
+            CinedorPlayerControlsOverlay(
+                title = title,
+                isPlaying = isPlaying,
+                isBuffering = isBuffering,
+                currentPositionMs = currentPositionMs,
+                bufferedPositionMs = bufferedPositionMs,
+                durationMs = durationMs,
+                isFullscreen = isFullscreen,
+                playbackSpeed = playbackSpeed,
+                resizeOption = resizeOption,
+                streams = streams,
+                selectedStream = stream,
+                captions = emptyList(),
+                selectedCaption = null,
+                onBack = onBack,
+                onTogglePlayPause = { js("if(v.paused||v.ended){v.play();}else{v.pause();}") },
+                onSeekTo = { targetMs ->
+                    val clamped = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
+                    js("v.currentTime=${clamped / 1000.0};")
+                    currentPositionMs = clamped
+                },
+                onSeekBy = { deltaMs ->
+                    val target = (currentPositionMs + deltaMs).coerceAtLeast(0L)
+                    val clamped = if (durationMs > 0L) target.coerceAtMost(durationMs) else target
+                    js("v.currentTime=${clamped / 1000.0};")
+                    currentPositionMs = clamped
+                },
+                onCycleSpeed = {
+                    val nextIdx = (speeds.indexOf(playbackSpeed) + 1) % speeds.size
+                    playbackSpeed = speeds[nextIdx]
+                    js("v.playbackRate=$playbackSpeed;")
+                },
+                onCycleResize = {
+                    val nextIdx = (resizeOption.ordinal + 1) % VideoResizeOption.entries.size
+                    resizeOption = VideoResizeOption.entries[nextIdx]
+                    val fit = when (resizeOption) {
+                        VideoResizeOption.FIT -> "contain"
+                        VideoResizeOption.ZOOM, VideoResizeOption.CROP -> "cover"
+                        VideoResizeOption.FILL -> "fill"
+                    }
+                    val scale = if (resizeOption == VideoResizeOption.CROP) "1.3" else "1"
+                    js("v.style.objectFit='$fit';v.style.transform='scale($scale)';")
+                },
+                onToggleFullscreen = onToggleFullscreen,
+                onSelectStream = onSelectStream,
+                onSelectCaption = onSelectCaption,
+                modifier = Modifier.fillMaxSize(),
+                onHoldSpeed = { holding -> js("v.playbackRate=${if (holding) 2f else playbackSpeed};") },
+                onSetSpeed = { sp ->
+                    playbackSpeed = sp
+                    js("v.playbackRate=$sp;")
+                }
+            )
+        } else if (playbackError != null) {
+            // Ensure user can always exit cleanly when an error overlay is shown
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .size(44.dp)
+            ) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBackIos,
+                    contentDescription = if (isFullscreen) "Exit fullscreen" else "Back",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        // "Resumed from 12:34 · Start over" pill for a few seconds when continuing a video.
+        var showResume by remember(initialPositionMs) { mutableStateOf(initialPositionMs > 10_000L && !stream.label.contains("Live", true)) }
+        LaunchedEffect(initialPositionMs) {
+            if (showResume) { delay(6000); showResume = false }
+        }
+        if (showResume && playbackError == null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 14.dp, bottom = if (isFullscreen) 86.dp else 64.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Resumed from ${formatPlayerTime(initialPositionMs)}",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Start over",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Black),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(com.example.ui.theme.CinetorRed)
+                        .clickable {
+                            showResume = false
+                            preservedPositionMs = 0L
+                            exoPlayer?.seekTo(0L)
+                            webViewRef?.evaluateJavascript("(function(){var v=document.querySelector('video');if(v)v.currentTime=0;})();", null)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Genuine Chromium Blink HTML5 <video> fallback player.
+ * Used automatically when CDN WAFs (such as EdgeNext HTTP 426) reject non-browser TLS/JA3 stacks:
+ * loading with baseUrl="https://moviebox01.com/" lets Android System WebView (real Chrome) send
+ * authentic Chrome BoringSSL TLS/JA3, HTTP/2 frames, Referer, Sec-Fetch-Dest: video, and Range headers.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun ChromiumFallbackVideoView(
+    streamUrl: String,
+    referer: String,
+    initialPositionMs: Long,
+    playbackSpeed: Float,
+    onWebViewReady: (WebView?) -> Unit,
+    onPlaying: () -> Unit,
+    onBuffering: (Boolean) -> Unit,
+    onProgress: (Long, Long) -> Unit,
+    onError: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onTick: (Long, Long, Long, Boolean) -> Unit = { _, _, _, _ -> }
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnTick by rememberUpdatedState(onTick)
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val latestOnPlaying by rememberUpdatedState(onPlaying)
+    val latestOnBuffering by rememberUpdatedState(onBuffering)
+    val latestOnProgress by rememberUpdatedState(onProgress)
+    val latestOnError by rememberUpdatedState(onError)
+
+    var holderWebView by remember { mutableStateOf<WebView?>(null) }
+
+    val safeBaseUrl = remember(referer) {
+        val trimmed = referer.trim()
+        if (trimmed.startsWith("https://")) trimmed else MovieBoxDirectClient.DEFAULT_REFERER
+    }
+
+    val htmlContent = remember(streamUrl, initialPositionMs, playbackSpeed) {
+        val quotedUrl = JSONObject.quote(streamUrl)
+        val startSeconds = (initialPositionMs / 1000.0).coerceAtLeast(0.0)
+        """
+        <!doctype html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+          <meta name="referrer" content="unsafe-url"/>
+          <style>
+            html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;}
+            video{width:100%;height:100%;object-fit:contain;background:#000;}
+          </style>
+        </head>
+        <body>
+          <video id="v" autoplay playsinline preload="auto" controlsList="nodownload nofullscreen" disablepictureinpicture referrerpolicy="unsafe-url"></video>
+          <script>
+            (function(){
+              var v = document.getElementById('v');
+              var started = false;
+              var lastSent = 0;
+              v.src = $quotedUrl;
+              v.playbackRate = $playbackSpeed;
+              v.addEventListener('loadedmetadata', function(){
+                if ($startSeconds > 1 && v.duration > $startSeconds) {
+                  try { v.currentTime = $startSeconds; } catch(e){}
+                }
+                v.play().catch(function(){});
+              });
+              v.addEventListener('playing', function(){
+                started = true;
+                if (window.CinedorBridge) CinedorBridge.onPlaying();
+              });
+              v.addEventListener('canplay', function(){
+                if (window.CinedorBridge) CinedorBridge.onBuffering(false);
+              });
+              v.addEventListener('waiting', function(){
+                if (window.CinedorBridge) CinedorBridge.onBuffering(true);
+              });
+              v.addEventListener('timeupdate', function(){
+                var now = Date.now();
+                if (now - lastSent > 8000 && v.duration > 0) {
+                  lastSent = now;
+                  if (window.CinedorBridge) CinedorBridge.onProgress(Math.floor(v.currentTime*1000), Math.floor(v.duration*1000));
+                }
+              });
+              setInterval(function(){
+                if (!window.CinedorBridge) return;
+                var buf = 0;
+                try { if (v.buffered.length > 0) buf = v.buffered.end(v.buffered.length - 1); } catch(e){}
+                var dur = isFinite(v.duration) ? v.duration : 0;
+                CinedorBridge.onTick(Math.floor(v.currentTime*1000), Math.floor(dur*1000), Math.floor(buf*1000), !v.paused && !v.ended);
+              }, 500);
+              v.addEventListener('error', function(){
+                var code = v.error ? v.error.code : 0;
+                if (window.CinedorBridge) CinedorBridge.onError('media_err_' + code);
+              });
+              v.play().catch(function(){});
+              setTimeout(function(){
+                if (!started && v.readyState < 2 && window.CinedorBridge) {
+                  CinedorBridge.onBuffering(false);
+                }
+              }, 12000);
+            })();
+          </script>
+        </body>
+        </html>
+        """.trimIndent()
+    }
+
+    DisposableEffect(lifecycleOwner, holderWebView) {
+        val observer = LifecycleEventObserver { _, event ->
+            val wv = holderWebView ?: return@LifecycleEventObserver
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    wv.evaluateJavascript("var v=document.getElementById('v');if(v){v.pause();}", null)
+                    wv.onPause()
+                }
+                Lifecycle.Event.ON_RESUME -> wv.onResume()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            WebView(ctx).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                keepScreenOn = true
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = false
+                    mediaPlaybackRequiresUserGesture = false
+                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    allowFileAccess = false
+                    allowContentAccess = false
+                    userAgentString = MovieBoxDirectClient.CHROME_USER_AGENT
+                }
+                webChromeClient = WebChromeClient()
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+                }
+                addJavascriptInterface(
+                    object {
+                        @JavascriptInterface
+                        fun onPlaying() {
+                            mainHandler.post { latestOnPlaying() }
+                        }
+
+                        @JavascriptInterface
+                        fun onBuffering(buffering: Boolean) {
+                            mainHandler.post { latestOnBuffering(buffering) }
+                        }
+
+                        @JavascriptInterface
+                        fun onProgress(posMs: Long, durMs: Long) {
+                            mainHandler.post { latestOnProgress(posMs, durMs) }
+                        }
+
+                        @JavascriptInterface
+                        fun onTick(posMs: Long, durMs: Long, bufMs: Long, playing: Boolean) {
+                            mainHandler.post { latestOnTick(posMs, durMs, bufMs, playing) }
+                        }
+
+                        @JavascriptInterface
+                        fun onError(detail: String) {
+                            mainHandler.post { latestOnError(detail) }
+                        }
+                    },
+                    "CinedorBridge"
+                )
+                tag = streamUrl
+                loadDataWithBaseURL(safeBaseUrl, htmlContent, "text/html", "utf-8", null)
+                holderWebView = this
+                onWebViewReady(this)
+            }
+        },
+        update = { wv ->
+            if (wv.tag != streamUrl) {
+                wv.tag = streamUrl
+                wv.loadDataWithBaseURL(safeBaseUrl, htmlContent, "text/html", "utf-8", null)
+            }
+        },
+        onRelease = { wv ->
+            onWebViewReady(null)
+            holderWebView = null
+            wv.stopLoading()
+            wv.removeJavascriptInterface("CinedorBridge")
+            wv.loadUrl("about:blank")
+            wv.destroy()
+        },
+        modifier = modifier
+    )
+}

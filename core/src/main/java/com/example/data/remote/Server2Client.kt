@@ -1,0 +1,325 @@
+package com.example.data.remote
+
+import com.example.data.model.EpisodeInfo
+import com.example.data.model.MediaCategoryType
+import com.example.data.model.MediaDetail
+import com.example.data.model.MediaItem
+import com.example.data.model.SeasonInfo
+import com.example.data.model.StreamOption
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+/**
+ * "Server 2": the user's own Cloudflare worker (worker/server2-worker.js in the Console repo)
+ * that lists titles, searches and returns playable links. Its address comes from the Console's
+ * config ("server2Url"), so it can be changed without a new app build. Items it returns use
+ * source = "movielinkbd" so the rest of the app treats them as Server 2 titles.
+ */
+object Server2Client {
+    const val SOURCE = "movielinkbd"
+    private const val UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    private val http = OkHttpClient.Builder()
+        .connectionPool(HttpPools.register(okhttp3.ConnectionPool()))
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    /** Built-in Server 2 address, used until (or unless) the Console config gives another one. */
+    const val DEFAULT_URL = "https://cinedor-server2.khanbhai19u.workers.dev"
+
+    /** From the Console config (RemoteConsole); falls back to [DEFAULT_URL] so Server 2 always works. */
+    @Volatile var baseUrl: String = DEFAULT_URL
+        set(v) {
+            // Several addresses can be given (comma / space / new line): the first is used, the
+            // others are backups tried automatically when it fails.
+            val list = v.split(',', ' ', '\n', ';').map { it.trim().trimEnd('/') }.filter { it.startsWith("https://") }
+            backups = (list.drop(1) + DEFAULT_URL).distinct()
+            field = list.firstOrNull() ?: DEFAULT_URL
+        }
+
+    /** Backup worker addresses (from the Console link list, plus the built-in one). */
+    @Volatile private var backups: List<String> = listOf(DEFAULT_URL)
+
+    val enabled: Boolean get() = baseUrl.startsWith("https://")
+
+    data class Detail(
+        val title: String,
+        val poster: String,
+        val synopsis: String,
+        val referer: String,
+        val streams: List<StreamOption>,
+        val episodes: List<EpisodeInfo>,
+        val episodePaths: Map<Pair<Int, Int>, String>,
+        val episodeStreams: Map<Pair<Int, Int>, List<StreamOption>> = emptyMap()
+    )
+
+    /** Last good answer per address, so a slow or failed request still shows titles. */
+    private val lastGood = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+
+    /** Where the last good Home list is kept on the phone (set by CinedorApp). */
+    @Volatile var cacheDir: java.io.File? = null
+
+    private fun diskFile() = cacheDir?.let { java.io.File(it, "server2_home.json") }
+
+    /** Titles from the last good Home answer, read instantly (memory, then the phone's copy). */
+    fun cachedHome(): List<MediaItem> {
+        lastGood["/home"]?.let { return items(it) }
+        val j = runCatching { diskFile()?.takeIf { it.exists() }?.readText()?.let { JSONObject(it) } }.getOrNull() ?: return emptyList()
+        lastGood["/home"] = j
+        return items(j)
+    }
+
+    private fun fetch(base: String, path: String): JSONObject? {
+        val req = Request.Builder().url(base.trimEnd('/') + path).header("Accept", "application/json").build()
+        return runCatching {
+            http.newCall(req).execute().use { r ->
+                val body = r.body?.string().orEmpty()
+                if (!r.isSuccessful) null else JSONObject(body)
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * Asks Server 2; on failure tries once more, then the built-in address (in case the Console
+     * has a wrong link), then the last good answer for the same request.
+     */
+    private fun get(path: String): JSONObject? {
+        if (!enabled) return null
+        // Main address twice (a quick second try), then every backup address in turn.
+        val bases = listOf(baseUrl, baseUrl) + backups.filter { it != baseUrl }
+        for (b in bases) {
+            val j = fetch(b, path)
+            if (j != null && !j.has("error") && (j.optJSONArray("items")?.length() ?: 1) > 0) {
+                lastGood[path] = j
+                if (path == "/home") runCatching { diskFile()?.writeText(j.toString()) }
+                return j
+            }
+        }
+        return lastGood[path] ?: fetch(DEFAULT_URL, path)
+    }
+
+    private fun items(j: JSONObject?): List<MediaItem> {
+        val arr = j?.optJSONArray("items") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val path = o.optString("path")
+            val title = o.optString("title")
+            if (path.isBlank() || title.isBlank()) return@mapNotNull null
+            val series = !path.startsWith("/movie/") &&
+                (path.startsWith("/series/") || path.startsWith("/drama/") || path.startsWith("/anime/") ||
+                    Regex("(?i)season|episode|\\bS\\d+|web.?series").containsMatchIn(title))
+            TitleEdits.apply(MediaItem(
+                id = path,
+                title = title,
+                posterUrl = o.optString("poster"),
+                backdropUrl = o.optString("poster"),
+                mediaType = if (series) MediaCategoryType.SERIES else MediaCategoryType.MOVIE,
+                source = SOURCE,
+                detailPath = path,
+                year = Regex("(19|20)\\d{2}").find(title)?.value.orEmpty()
+            ))
+        }.distinctBy { it.id }.distinctBy { it.title.lowercase().trim() }
+    }
+
+    suspend fun home(): List<MediaItem> = withContext(Dispatchers.IO) { items(get("/home")) }
+
+    /** One page of the full catalog (page 1 = newest). */
+    suspend fun list(page: Int): List<MediaItem> = withContext(Dispatchers.IO) { items(get("/list?page=${page.coerceAtLeast(1)}")) }
+
+    /** Which kind a title is, from its address on the site (/movie/, /series/, /anime/, /drama/). */
+    fun kindOf(item: MediaItem): String = when {
+        item.id.startsWith("/series/") -> "tv"
+        item.id.startsWith("/anime/") -> "anime"
+        item.id.startsWith("/drama/") -> "drama"
+        item.mediaType == MediaCategoryType.SERIES -> "tv"
+        else -> "movies"
+    }
+
+    /**
+     * A page of titles of one kind for the endless category tabs. Several site pages are read
+     * together because each site page mixes movies, series, anime and dramas.
+     */
+    suspend fun catalog(kind: String, page: Int): List<MediaItem> = kotlinx.coroutines.coroutineScope {
+        val per = 3
+        val first = (page.coerceAtLeast(1) - 1) * per + 1
+        (first until first + per)
+            .map { p -> async { runCatching { list(p) }.getOrDefault(emptyList()) } }
+            .flatMap { it.await() }
+            .filter { kind.isBlank() || kindOf(it) == kind || (kind == "tv" && kindOf(it) == "drama") }
+            .distinctBy { it.id }
+    }
+
+    suspend fun search(query: String): List<MediaItem> = withContext(Dispatchers.IO) {
+        if (query.isBlank()) emptyList() else items(get("/search?q=" + URLEncoder.encode(query.trim(), "UTF-8")))
+    }
+
+    suspend fun detail(path: String): Detail? = withContext(Dispatchers.IO) {
+        if (path.isBlank()) return@withContext null
+        val j = get("/detail?path=" + URLEncoder.encode(path, "UTF-8")) ?: return@withContext null
+        if (j.has("error")) return@withContext null
+        val referer = j.optString("referer").trimEnd('/')
+        val headers = buildMap {
+            put("User-Agent", UA)
+            if (referer.isNotBlank()) put("Referer", "$referer/")
+        }
+        fun parseStreams(arr: JSONArray?, prefix: String): List<StreamOption> {
+            if (arr == null) return emptyList()
+            return (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val url = o.optString("url")
+                if (!url.startsWith("http")) return@mapNotNull null
+                val hls = o.optString("type").equals("hls", true) || url.contains(".m3u8") || url.contains("/m/")
+                val quality = o.optString("quality").ifBlank { if (hls) "Auto" else "HD" }
+                StreamOption(
+                    id = "${prefix}_$i",
+                    label = "$quality • Server 2",
+                    quality = quality,
+                    url = url,
+                    format = if (hls) "HLS" else "MP4",
+                    // The site names the language in the title ("… Hindi + English"): show it as an audio choice.
+                    audioLanguage = languageOf(o.optString("title") + " " + j.optString("title") + " " + j.optString("synopsis").take(160)),
+                    headers = headers
+                )
+            }
+        }
+        val streams = parseStreams(j.optJSONArray("streams"), "s2")
+        val eArr = j.optJSONArray("episodes") ?: JSONArray()
+        val paths = LinkedHashMap<Pair<Int, Int>, String>()
+        val epStreams = LinkedHashMap<Pair<Int, Int>, List<StreamOption>>()
+        val episodes = (0 until eArr.length()).mapNotNull { i ->
+            val o = eArr.optJSONObject(i) ?: return@mapNotNull null
+            val se = o.optInt("season", 1).coerceAtLeast(1)
+            val ep = o.optInt("episode", 0)
+            if (ep <= 0) return@mapNotNull null
+            o.optString("path").takeIf { it.isNotBlank() }?.let { paths[se to ep] = it }
+            // The worker gives each episode's own video addresses, so no extra lookup is needed.
+            parseStreams(o.optJSONArray("streams"), "s2e${se}_$ep").takeIf { it.isNotEmpty() }?.let { epStreams[se to ep] = it }
+            EpisodeInfo(season = se, episode = ep, title = o.optString("title").ifBlank { "Episode $ep" })
+        }.distinctBy { it.season to it.episode }
+        Detail(j.optString("title"), j.optString("poster"), j.optString("synopsis"), referer, streams, episodes, paths, epStreams)
+    }
+
+    /**
+     * The site gives every title a fresh address now and then (/movie/mKs_…), so an address saved
+     * earlier (My List, history, a notification) can stop working. Then the title is looked up
+     * again by its name and the new address is used.
+     */
+    private suspend fun detailFor(item: MediaItem): Detail? {
+        detail(item.detailPath.ifBlank { item.id })?.let { if (it.title.isNotBlank() || it.streams.isNotEmpty()) return it }
+        val name = item.title.substringBefore(" (").substringBefore(" [").trim()
+        if (name.length < 2) return null
+        val hits = runCatching { search(name) }.getOrDefault(emptyList())
+        val norm = { t: String -> t.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim() }
+        val best = hits.firstOrNull { norm(it.title) == norm(item.title) }
+            ?: hits.firstOrNull {
+                // Same name AND same season and year: never another season or a different film.
+                matchName(it.title) == matchName(item.title) && kindOf(it) == kindOf(item) &&
+                    seasonOf(it.title) == seasonOf(item.title) &&
+                    (yearOf(it.title) == null || yearOf(item.title) == null || yearOf(it.title) == yearOf(item.title))
+            }
+            ?: return null
+        return detail(best.id)
+    }
+
+    /** Detail page for the app's title screen. */
+    suspend fun mediaDetail(item: MediaItem): MediaDetail? {
+        val d = detailFor(item) ?: return null
+        // A movie whose player lists a single "episode" is still a movie (no "1 Season" / "01").
+        val looksLikeMovie = d.episodes.size <= 1 &&
+            !Regex("(?i)\\bseason\\b|\\bS\\d{1,2}\\b|\\bep(isode)?\\s?\\d|web.?series").containsMatchIn(item.title + " " + d.title) &&
+            !item.id.startsWith("/series/")
+        val seasons = if (looksLikeMovie) emptyList() else d.episodes.groupBy { it.season }.toSortedMap().map { (se, eps) ->
+            SeasonInfo(seasonNumber = se, title = "Season $se", episodes = eps.sortedBy { it.episode })
+        }
+        val fixed = item.copy(
+            title = item.title.ifBlank { d.title },
+            posterUrl = item.posterUrl.ifBlank { d.poster },
+            backdropUrl = item.backdropUrl.ifBlank { d.poster },
+            description = item.description.ifBlank { d.synopsis },
+            mediaType = when {
+                seasons.isNotEmpty() -> MediaCategoryType.SERIES
+                looksLikeMovie -> MediaCategoryType.MOVIE
+                else -> item.mediaType
+            }
+        )
+        return MediaDetail(
+            item = fixed,
+            synopsis = d.synopsis,
+            seasonCount = seasons.size,
+            seasons = seasons,
+            streams = d.streams.ifEmpty { if (looksLikeMovie) d.episodeStreams.values.firstOrNull().orEmpty() else emptyList() }
+        )
+    }
+
+    fun seasonOf(t: String): Int? =
+        Regex("(?i)\\bS(\\d{1,2})(?:E\\d+)?\\b|season\\s*(\\d+)").find(t)?.let { m -> m.groupValues[1].ifBlank { m.groupValues[2] }.toIntOrNull() }
+
+    private fun yearOf(t: String): String? = Regex("\\b(19|20)\\d{2}\\b").find(t)?.value
+
+    /** Audio language from a title: "Hindi + English", "Bangla", "Dubbed"… ("" = original audio). */
+    fun languageOf(text: String): String {
+        val t = text.lowercase()
+        val names = listOf(
+            "hindi" to "Hindi", "bangla" to "Bangla", "bengali" to "Bangla", "tamil" to "Tamil",
+            "telugu" to "Telugu", "malayalam" to "Malayalam", "kannada" to "Kannada", "urdu" to "Urdu",
+            "english" to "English"
+        )
+        val found = names.filter { (k, _) -> Regex("\\b$k\\b").containsMatchIn(t) }.map { it.second }.distinct()
+        return when {
+            found.size >= 2 -> found.take(3).joinToString(" + ")
+            found.size == 1 && found[0] != "English" -> found[0]
+            "dual audio" in t || "multi audio" in t -> "Dual Audio"
+            Regex("\\bdub(bed)?\\b").containsMatchIn(t) -> "Dubbed"
+            else -> ""
+        }
+    }
+
+    /** A title's name without year, season or bracket parts, for matching across servers. */
+    fun matchName(title: String): String = title.lowercase()
+        .replace(Regex("\\[[^\\]]*\\]|\\([^)]*\\)"), " ")
+        .replace(Regex("\\b(s\\d{1,2}(e\\d{1,3})?|season \\d+|ep(isode)? ?\\d+.*|complete|completed|hindi|bangla|dubbed|dual audio|web.?series|19\\d{2}|20\\d{2})\\b"), " ")
+        .replace(Regex("[^a-z0-9\\u0980-\\u09ff]+"), " ")
+        .trim()
+
+    /**
+     * The same title on this server (found by name), for showing every quality of both servers
+     * together. Only an exact name match of the same kind (movie / series) counts.
+     */
+    suspend fun streamsByTitle(title: String, year: String, isSeries: Boolean, season: Int, episode: Int): List<StreamOption> {
+        if (!enabled) return emptyList()
+        val name = matchName(title)
+        if (name.length < 2) return emptyList()
+        val hits = runCatching { search(title.substringBefore(" (").substringBefore(" [").trim()) }.getOrDefault(emptyList())
+        val best = hits.firstOrNull { h ->
+            matchName(h.title) == name &&
+                (year.isBlank() || h.year.isBlank() || h.year == year) &&
+                ((kindOf(h) != "movies") == isSeries || (h.mediaType == MediaCategoryType.SERIES) == isSeries ||
+                    (year.isNotBlank() && h.year == year))
+        } ?: return emptyList()
+        return runCatching { streams(best, season, episode) }.getOrDefault(emptyList())
+    }
+
+    /** Playable links for a movie, or for one episode of a series. */
+    suspend fun streams(item: MediaItem, season: Int, episode: Int): List<StreamOption> {
+        val main = detailFor(item) ?: return emptyList()
+        if (episode > 0) {
+            main.episodeStreams[season.coerceAtLeast(1) to episode]?.let { return it }
+            // Seasons on this server can start at any number (e.g. season 13, episode 1221).
+            main.episodeStreams.entries.firstOrNull { it.key.second == episode }?.let { return it.value }
+            main.episodes.getOrNull(episode - 1)?.let { e -> main.episodeStreams[e.season to e.episode]?.let { return it } }
+        }
+        if (episode <= 0 || main.episodePaths.isEmpty()) return main.streams
+        val epPath = main.episodePaths[season.coerceAtLeast(1) to episode] ?: return main.streams
+        return detail(epPath)?.streams?.ifEmpty { main.streams } ?: main.streams
+    }
+}

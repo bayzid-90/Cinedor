@@ -1,0 +1,10 @@
+- New: Music in Me — YouTube top songs (Bangladesh, India, Global), search any song, free songs, favourites; free songs keep playing with the screen off
+- New: Cinedor Picks — hand-picked titles first on Home
+- Next episode starts by itself when one ends
+- Cast, real story and rating on more titles
+- Skipping 10 seconds no longer lowers the video quality
+- Fullscreen fills the whole screen
+- No more "network problem" after coming back to the app
+- More TV channel logos
+- Fixed: tapping a title sometimes opened a different one
+- Faster, smoother and more stable

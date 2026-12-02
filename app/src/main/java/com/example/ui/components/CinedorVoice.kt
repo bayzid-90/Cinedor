@@ -1,0 +1,132 @@
+package com.example.ui.components
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import java.util.Locale
+
+/**
+ * Says a short line in English when a video starts, e.g. "This video is brought to you by Cinedor."
+ * The Admin panel can turn it off, change the words, or give an MP3 link (a recorded or AI voice,
+ * which sounds the most real). Without an MP3 the phone's most natural English voice is used.
+ */
+object CinedorVoice {
+    private var tts: TextToSpeech? = null
+    private var ready = false
+    private var pending: (() -> Unit)? = null
+    private var player: MediaPlayer? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    /**
+     * Speaks the intro once. [onStart] / [onDone] run on the main thread, so the video can be
+     * turned down while Cinedor is talking and back up afterwards.
+     */
+    fun announce(context: Context, onStart: () -> Unit = {}, onDone: () -> Unit = {}) {
+        val intro = RemoteConsole.config?.voiceIntro ?: com.example.data.remote.VoiceIntro()
+        if (!intro.enabled) return
+        if (intro.audioUrl.isNotBlank()) {
+            playAudio(intro.audioUrl, intro.text, context, onStart, onDone)
+        } else {
+            speak(context.applicationContext, intro.text, onStart, onDone)
+        }
+    }
+
+    fun stop() {
+        runCatching { tts?.stop() }
+        runCatching { player?.release() }
+        player = null
+    }
+
+    private fun playAudio(url: String, fallbackText: String, context: Context, onStart: () -> Unit, onDone: () -> Unit) {
+        stop()
+        val mp = MediaPlayer()
+        player = mp
+        runCatching {
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            mp.setDataSource(url)
+            mp.setOnPreparedListener { onStart(); it.start() }
+            mp.setOnCompletionListener { it.release(); if (player === it) player = null; onDone() }
+            mp.setOnErrorListener { p, _, _ ->
+                p.release()
+                if (player === p) player = null
+                // The MP3 didn't load: say it with the phone's voice instead.
+                speak(context.applicationContext, fallbackText, onStart, onDone)
+                true
+            }
+            mp.prepareAsync()
+        }.onFailure {
+            mp.release()
+            player = null
+            speak(context.applicationContext, fallbackText, onStart, onDone)
+        }
+    }
+
+    private fun speak(context: Context, text: String, onStart: () -> Unit, onDone: () -> Unit) {
+        val say = {
+            tts?.let { t ->
+                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { main.post(onStart) }
+                    override fun onDone(utteranceId: String?) { main.post(onDone) }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) { main.post(onDone) }
+                })
+                t.speak(spoken(text), TextToSpeech.QUEUE_FLUSH, null, "cinedor_intro")
+            }
+            Unit
+        }
+        if (tts != null && ready) { say(); return }
+        pending = say
+        if (tts == null) {
+            tts = TextToSpeech(context) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    tts?.let { pickBestVoice(it) }
+                    ready = true
+                    pending?.invoke()
+                }
+                pending = null
+            }
+        }
+    }
+
+    /**
+     * How the line is read: web addresses are said clearly ("Cinedor dot vercel dot app")
+     * with short pauses, instead of being run together.
+     */
+    private fun spoken(text: String): String =
+        text.replace(Regex("(?i)\\b([a-z0-9-]+)\\.(vercel)\\.(app)\\b")) { m ->
+            "${m.groupValues[1]} dot ${m.groupValues[2]} dot ${m.groupValues[3]}"
+        }.replace(Regex("(?i)\\b([a-z0-9-]+)\\.(com|net|org|app|xyz|in|bd|io)\\b")) { m ->
+            "${m.groupValues[1]} dot ${m.groupValues[2]}"
+        }.replace(Regex("(?i)\\bfrom\\b"), "from,")
+
+    /** The most natural English voice on the phone (high-quality / online voices sound real). */
+    private fun pickBestVoice(t: TextToSpeech) {
+        runCatching {
+            t.language = Locale.US
+            val voices = t.voices.orEmpty().filter { v ->
+                v.locale.language == "en" && !v.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+            }
+            val best = voices.maxByOrNull { v ->
+                var score = v.quality
+                if (v.locale.country == "US") score += 30
+                if (v.locale.country == "GB") score += 20
+                if (v.isNetworkConnectionRequired) score += 50 // online voices are the most natural
+                if (v.latency <= Voice.LATENCY_NORMAL) score += 10
+                score
+            }
+            if (best != null) t.voice = best
+            t.setSpeechRate(0.78f) // slow and clear
+            t.setPitch(1.0f)
+        }
+    }
+}

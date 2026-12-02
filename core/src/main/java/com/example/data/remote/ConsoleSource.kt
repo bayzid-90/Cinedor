@@ -1,0 +1,380 @@
+package com.example.data.remote
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class PopupConfig(
+    val enabled: Boolean,
+    val id: String,
+    val title: String,
+    val message: String,
+    val buttonText: String,
+    val buttonUrl: String,
+    val perks: List<String> = emptyList(),
+    val price: String = "",
+    val showEveryHours: Int = 24,
+    val secondaryText: String = "",
+    val secondaryUrl: String = "",
+    val afterMinutes: Int = 20,
+    val shareMessage: String = "",
+    val image: String = "",
+    val backdrop: String = ""
+)
+
+data class ConsoleConfig(
+    val premium: PopupConfig?,
+    val announcement: PopupConfig?,
+    val maintenanceOn: Boolean,
+    val maintenanceMessage: String,
+    val minVersionCode: Int,
+    val community: PopupConfig? = null,
+    val sharePrompt: PopupConfig? = null,
+    val spotlight: PopupConfig? = null,
+    val ads: AdsConfig = AdsConfig(),
+    val audioDubsOn: Boolean = true,
+    val audioDubsTitle: String = "Audio & Dubs",
+    /** Link of the Server 2 worker (set in the Console's config as "server2Url"). */
+    val server2Url: String = "",
+    /** Telegram / Facebook links shown in the app's About page ("social" in the config). */
+    val social: SocialLinks = SocialLinks(),
+    /** Short spoken line when a video starts ("voiceIntro" in the config). */
+    val voiceIntro: VoiceIntro = VoiceIntro(),
+    /** Titles the admin pinned: shown first on Home ("pinned" in the config, newest pin first). */
+    val pinned: List<PinnedTitle> = emptyList(),
+    /** Titles the admin put in the big poster slider on Home ("carousel" in the config). */
+    val carousel: List<PinnedTitle> = emptyList(),
+    /** Sections turned on/off in the Admin panel ("sections": {"music": false, ...}); missing = on. */
+    val sections: Map<String, Boolean> = emptyMap(),
+    /** Songs added in the Admin panel ("musicTracks"), shown first in Music. */
+    val musicTracks: List<AdminTrack> = emptyList(),
+    /** YouTube Data API key set in the Admin panel (charts + search for YouTube music). */
+    val youtubeKey: String = "",
+    /** YouTube playlists the admin added for Music ("musicPlaylists"). */
+    val musicPlaylists: List<YtPlaylist> = emptyList(),
+    /** OpenSubtitles.com API key (Admin panel): finds subtitles for videos that have none. */
+    val openSubtitlesKey: String = ""
+) {
+    fun sectionOn(key: String): Boolean = sections[key] ?: true
+}
+
+/** A YouTube playlist for Music: [id] is the list id (PL…, RD…, OLAK…). */
+data class YtPlaylist(val title: String, val id: String, val cover: String = "")
+
+/** A song the admin added (direct MP3/stream link). */
+data class AdminTrack(val title: String, val artist: String, val cover: String, val url: String)
+
+/** Every section the Admin panel can turn off. */
+object AppSections {
+    const val EXPLORE = "explore"
+    const val TV = "tv"
+    const val SHORTS = "shorts"
+    const val MY_LIST = "myList"
+    const val MUSIC = "music"
+    const val COLLECTIONS = "collections"
+    const val PREMIUM = "premium"
+    const val DOWNLOADS = "downloads"
+    const val ADULT = "adult"
+    const val FEEDBACK = "feedback"
+    const val AI = "ai"
+    const val SPORTS = "sports"
+    const val NEW_UPLOADS = "newUploads"
+    const val PICKS = "picks"
+    const val CONTINUE = "continueWatching"
+}
+
+/** A title pinned from the Admin app, with its own caption line. [link] is a cinedor://item link. */
+data class PinnedTitle(
+    val title: String,
+    val caption: String,
+    val poster: String,
+    val backdrop: String,
+    val link: String,
+    val type: String = ""
+) {
+    /** The title as a playable item (the same exact page the admin pinned). */
+    fun toMediaItem(): com.example.data.model.MediaItem? {
+        if (!link.startsWith("cinedor://item")) return null
+        val uri = runCatching { android.net.Uri.parse(link) }.getOrNull() ?: return null
+        val id = uri.getQueryParameter("id").orEmpty()
+        if (id.isBlank()) return null
+        return com.example.data.model.MediaItem(
+            id = id,
+            title = title.ifBlank { uri.getQueryParameter("t").orEmpty() },
+            posterUrl = poster.ifBlank { uri.getQueryParameter("p").orEmpty() },
+            backdropUrl = backdrop.ifBlank { poster },
+            mediaType = com.example.data.model.MediaCategoryType.fromRaw(uri.getQueryParameter("type") ?: type),
+            source = uri.getQueryParameter("src").orEmpty().ifBlank { "moviebox" },
+            detailPath = uri.getQueryParameter("path").orEmpty(),
+            description = caption
+        )
+    }
+}
+
+/**
+ * The line Cinedor says when a video starts. [audioUrl] (an MP3 recorded or made with an AI voice)
+ * sounds the most real; without it the phone's best English voice reads [text].
+ */
+data class VoiceIntro(
+    val enabled: Boolean = true,
+    val text: String = "This video is downloaded from Cinedor.vercel.app",
+    val audioUrl: String = ""
+)
+
+/** Cinedor's community links (About page). Changed from the Admin panel; these are the defaults. */
+data class SocialLinks(
+    val telegramChannel: String = "https://t.me/cinedorbd",
+    val telegramGroup: String = "https://t.me/+ZugC8jtFLA40NDQ1",
+    val facebookPage: String = "https://www.facebook.com/share/14xMMKwGXhN/",
+    val facebookGroup: String = "https://www.facebook.com/share/g/1HLZR9KBGH/"
+)
+
+/** One ad made in the admin app: a banner on Home or a full-screen ad before videos. */
+data class AdItem(val id: String, val type: String, val title: String, val image: String, val link: String, val enabled: Boolean)
+
+data class AdsConfig(
+    val enabled: Boolean = false,
+    val items: List<AdItem> = emptyList(),
+    val fullscreenEveryMinutes: Int = 10,
+    val skipAfterSeconds: Int = 5
+) {
+    val banners get() = if (enabled) items.filter { it.type == "banner" } else emptyList()
+    val fullscreens get() = if (enabled) items.filter { it.type == "fullscreen" } else emptyList()
+}
+
+/**
+ * Reads the Cinedor Admin panel settings. Shared by the phone app and the Android TV app, so
+ * one save in the Admin panel controls both.
+ *
+ * Order: Firestore (config/app, written by the Admin app) → GitHub API → raw GitHub file.
+ *
+ * TV-only overrides: anything inside an optional "tv" object of the config replaces the
+ * top-level value on the TV app only, e.g. {"tv": {"maintenance": {...}, "announcement": {...}}}.
+ * The forced-update number for TV is read only from "tv.minVersionCode".
+ */
+object ConsoleSource {
+    const val REPO = "bayzid-90/Cinedor"
+    const val PATH = "console/app-config.json"
+    val REFS = listOf("main", "ccr-c4b9015d-7d590g")
+
+    /** Which app is reading the config: decides whether the "tv" overrides apply. */
+    enum class Platform { PHONE, TV }
+
+    data class Fetched(val ref: String?, val json: String)
+
+    private fun get(url: String, accept: String? = null): String? = runCatching {
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 6000
+            readTimeout = 6000
+            useCaches = false
+            setRequestProperty("User-Agent", "Cinedor-App")
+            if (accept != null) setRequestProperty("Accept", accept)
+        }
+        try {
+            if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
+        } finally {
+            c.disconnect()
+        }
+    }.getOrNull()
+
+    /** Settings saved from the Cinedor Admin app live in Firestore (config/app); read without login. */
+    private fun firestoreConfig(): String? {
+        val body = get(
+            "https://firestore.googleapis.com/v1/projects/cinedor-60aac/databases/(default)/documents/config/app" +
+                "?key=AIzaSyCddEpMsakf5vHeLlHuJLMPUCC50uTYOpY"
+        ) ?: return null
+        return runCatching {
+            JSONObject(body).optJSONObject("fields")?.optJSONObject("json")?.optString("stringValue")
+        }.getOrNull()?.takeIf { it.isNotBlank() && runCatching { JSONObject(it) }.isSuccess }
+    }
+
+    /** Where the last Admin settings are kept (set at app start), used when Firebase can't be reached. */
+    @Volatile var cacheDir: java.io.File? = null
+    private val cacheFile get() = cacheDir?.let { java.io.File(it, "console_config.json") }
+
+    /** Downloads the newest config JSON. [Fetched.ref] is the GitHub branch, or null for Firestore. */
+    suspend fun fetch(): Fetched? = withContext(Dispatchers.IO) {
+        firestoreConfig()?.let { json ->
+            runCatching { cacheFile?.writeText(json) }
+            return@withContext Fetched(null, json)
+        }
+        // Firebase busy or over its daily limit: keep using the last Admin settings this phone got
+        // (pins, edits, popups…) instead of the old GitHub copy.
+        runCatching { cacheFile?.takeIf { it.exists() }?.readText() }.getOrNull()
+            ?.takeIf { it.isNotBlank() && runCatching { JSONObject(it) }.isSuccess }
+            ?.let { return@withContext Fetched(null, it) }
+        // GitHub API first (no CDN delay), then raw files as a fallback.
+        REFS.firstNotNullOfOrNull { ref ->
+            get("https://api.github.com/repos/$REPO/contents/$PATH?ref=$ref", "application/vnd.github.raw+json")
+                ?.let { Fetched(ref, it) }
+        } ?: REFS.firstNotNullOfOrNull { ref ->
+            get("https://raw.githubusercontent.com/$REPO/$ref/$PATH?t=${System.currentTimeMillis() / 60000}")
+                ?.let { Fetched(ref, it) }
+        }
+    }
+
+    /** Parses config JSON and points Server 2 / Live TV at the links set in the Admin panel. */
+    fun parse(json: String, platform: Platform = Platform.PHONE): ConsoleConfig? = runCatching {
+        parse(JSONObject(json), platform)
+    }.getOrNull()
+
+    fun parse(source: JSONObject, platform: Platform = Platform.PHONE): ConsoleConfig {
+        val root = if (platform == Platform.TV) withTvOverrides(source) else source
+        val m = root.optJSONObject("maintenance")
+        Server2Client.baseUrl = root.optString("server2Url", "").trim()
+        TvChannels.playlistUrl = root.optString("tvPlaylistUrl", "").trim()
+        TvChannels.adminChannels = parseAdminChannels(root.optJSONArray("tvChannels"))
+        TitleEdits.update(root.optJSONObject("titleEdits"))
+        return ConsoleConfig(
+            premium = popup(root.optJSONObject("premium")),
+            announcement = popup(root.optJSONObject("announcement")),
+            maintenanceOn = m?.optBoolean("enabled", false) == true,
+            maintenanceMessage = m?.optString("message").orEmpty(),
+            // The TV app has its own build numbers, so it only obeys "tv": {"minVersionCode": N}.
+            minVersionCode = if (platform == Platform.TV) {
+                source.optJSONObject("tv")?.optInt("minVersionCode", 0) ?: 0
+            } else root.optInt("minVersionCode", 0),
+            community = popup(root.optJSONObject("community")),
+            sharePrompt = popup(root.optJSONObject("sharePrompt")),
+            spotlight = popup(root.optJSONObject("spotlight")),
+            ads = parseAds(root.optJSONObject("ads")),
+            audioDubsOn = root.optJSONObject("audioDubs")?.optBoolean("enabled", true) ?: true,
+            audioDubsTitle = root.optJSONObject("audioDubs")?.optString("title", "Audio & Dubs") ?: "Audio & Dubs",
+            server2Url = root.optString("server2Url", "").trim(),
+            social = parseSocial(root.optJSONObject("social")),
+            pinned = pinList(root.optJSONArray("pinned")),
+            carousel = pinList(root.optJSONArray("carousel")),
+            sections = root.optJSONObject("sections").let { o ->
+                if (o == null) emptyMap() else buildMap { o.keys().forEach { k -> put(k, o.optBoolean(k, true)) } }
+            },
+            youtubeKey = root.optString("youtubeApiKey").trim(),
+            openSubtitlesKey = root.optString("openSubtitlesKey").trim(),
+            musicPlaylists = root.optJSONArray("musicPlaylists").let { arr ->
+                if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val raw = o.optString("id").ifBlank { o.optString("url") }.trim()
+                    // Accept a full link (…?list=PL…) or the bare id.
+                    val id = Regex("[?&]list=([A-Za-z0-9_-]+)").find(raw)?.groupValues?.get(1) ?: raw.takeIf { Regex("^[A-Za-z0-9_-]{10,}$").matches(it) }
+                    if (id.isNullOrBlank() || !o.optBoolean("enabled", true)) null
+                    else YtPlaylist(o.optString("title").trim().ifBlank { "Playlist" }, id, o.optString("cover").trim())
+                }
+            },
+            musicTracks = root.optJSONArray("musicTracks").let { arr ->
+                if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val url = o.optString("url").trim()
+                    val title = o.optString("title").trim()
+                    if (!url.startsWith("http") || title.isBlank() || !o.optBoolean("enabled", true)) null
+                    else AdminTrack(title, o.optString("artist").trim(), o.optString("cover").trim(), url)
+                }
+            },
+            voiceIntro = root.optJSONObject("voiceIntro").let { v ->
+                val d = VoiceIntro()
+                if (v == null) d else VoiceIntro(
+                    enabled = v.optBoolean("enabled", true),
+                    text = v.optString("text").trim().ifBlank { d.text },
+                    audioUrl = v.optString("audioUrl").trim().takeIf { it.startsWith("http") }.orEmpty()
+                )
+            }
+        )
+    }
+
+    private fun pinList(arr: org.json.JSONArray?): List<PinnedTitle> =
+                if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val title = o.optString("title").trim()
+                    if (title.isBlank()) return@mapNotNull null
+                    PinnedTitle(
+                        title = title,
+                        caption = o.optString("caption").trim(),
+                        poster = o.optString("poster").trim(),
+                        backdrop = o.optString("backdrop").trim(),
+                        link = o.optString("link").trim(),
+                        type = o.optString("type").trim()
+                    )
+                }
+
+    /** Live TV channels added one by one in the Admin panel. */
+    private fun parseAdminChannels(arr: org.json.JSONArray?): List<TvChannel> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val name = o.optString("name").trim()
+            val url = o.optString("url").trim()
+            if (name.isBlank() || !url.startsWith("http") || !o.optBoolean("enabled", true)) return@mapNotNull null
+            TvChannels.adminChannel(
+                name = name,
+                url = url,
+                logo = o.optString("logo").trim(),
+                group = o.optString("group").trim(),
+                referer = o.optString("referer").trim(),
+                userAgent = o.optString("userAgent").trim()
+            )
+        }.distinctBy { it.id }
+    }
+
+    /** A blank or missing link keeps the built-in one, so the About page never shows an empty button. */
+    private fun parseSocial(o: JSONObject?): SocialLinks {
+        val d = SocialLinks()
+        fun link(key: String, def: String) = o?.optString(key, "")?.trim()?.takeIf { it.startsWith("http") } ?: def
+        return SocialLinks(
+            telegramChannel = link("telegram", d.telegramChannel),
+            telegramGroup = link("telegramGroup", d.telegramGroup),
+            facebookPage = link("facebookPage", d.facebookPage),
+            facebookGroup = link("facebookGroup", d.facebookGroup)
+        )
+    }
+
+    private fun withTvOverrides(root: JSONObject): JSONObject {
+        val tv = root.optJSONObject("tv") ?: return root
+        val merged = JSONObject(root.toString())
+        tv.keys().forEach { key -> merged.put(key, tv.get(key)) }
+        return merged
+    }
+
+    private fun popup(o: JSONObject?): PopupConfig? {
+        if (o == null) return null
+        val perks = o.optJSONArray("perks")
+        return PopupConfig(
+            enabled = o.optBoolean("enabled", false),
+            id = o.optString("id", "default"),
+            title = o.optString("title"),
+            message = o.optString("message"),
+            buttonText = o.optString("buttonText", "OK"),
+            buttonUrl = o.optString("buttonUrl"),
+            perks = if (perks == null) emptyList() else List(perks.length()) { perks.optString(it) }.filter { it.isNotBlank() },
+            price = o.optString("price"),
+            showEveryHours = o.optInt("showEveryHours", 24),
+            secondaryText = o.optString("secondaryText"),
+            secondaryUrl = o.optString("secondaryUrl"),
+            afterMinutes = o.optInt("afterMinutes", 20),
+            shareMessage = o.optString("shareMessage"),
+            image = o.optString("image"),
+            backdrop = o.optString("backdrop")
+        )
+    }
+
+    private fun parseAds(o: JSONObject?): AdsConfig {
+        if (o == null) return AdsConfig()
+        val arr = o.optJSONArray("items")
+        val items = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
+            val a = arr.optJSONObject(i) ?: return@mapNotNull null
+            AdItem(
+                id = a.optString("id", "ad$i"),
+                type = a.optString("type", "banner"),
+                title = a.optString("title"),
+                image = a.optString("image"),
+                link = a.optString("link"),
+                enabled = a.optBoolean("enabled", true)
+            )
+        }.filter { it.enabled && it.image.startsWith("http") }
+        return AdsConfig(
+            enabled = o.optBoolean("enabled", false),
+            items = items,
+            fullscreenEveryMinutes = o.optInt("fullscreenEveryMinutes", 10),
+            skipAfterSeconds = o.optInt("skipAfterSeconds", 5)
+        )
+    }
+}

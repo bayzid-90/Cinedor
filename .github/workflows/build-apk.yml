@@ -1,0 +1,202 @@
+name: Build Cinedor APK
+
+on:
+  # Builds run only when started by hand (Actions -> Run workflow), so pushing to
+  # main for the website on Vercel never makes a new app release by itself.
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "APK build variant (debug works out of the box; release requires keystore secrets)"
+        required: true
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
+      audience:
+        description: "Who gets it: 'test' = only you (download from Releases, phones are NOT told to update); 'everyone' = every phone gets the update"
+        required: true
+        default: "test"
+        type: choice
+        options:
+          - test
+          - everyone
+      app:
+        description: "Which app: phone (Cinedor) or tv (Cinedor TV, published at a fixed link for the website)"
+        required: true
+        default: "phone"
+        type: choice
+        options:
+          - phone
+          - tv
+      version:
+        description: "Optional build number to use instead of the run number (e.g. 57 makes Cinedor 1.0.57). Must be higher than the version phones have."
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      APP_VERSION_CODE: ${{ inputs.version }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Version numbers go up one by one (1.0.57, 1.0.58, …): the next number after the highest
+      # Cinedor release, unless a number was typed in "version".
+      - name: Pick the next version number
+        if: ${{ inputs.app != 'tv' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$APP_VERSION_CODE" ]; then
+            # New releases are tagged v58, v59…; old public ones were build-N. Old TEST builds
+            # (build-58 … build-73, pre-releases) are ignored so the numbers carry on from 1.0.57.
+            last=$(gh api "repos/${{ github.repository }}/releases?per_page=100" --paginate \
+              --jq '.[] | select((.tag_name|test("^v[0-9]+$")) or ((.tag_name|test("^build-[0-9]+$")) and (.prerelease|not))) | .tag_name' \
+              | sed 's/[^0-9]//g' | sort -n | tail -1)
+            next=$(( ${last:-0} + 1 )); if [ "$next" -lt 80 ]; then next=80; fi  # new repo: stay above builds already on phones
+            echo "APP_VERSION_CODE=$next" >> "$GITHUB_ENV"
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Prepare debug keystore
+        run: |
+          if [ -f "debug.keystore.base64" ]; then
+            base64 --decode debug.keystore.base64 > debug.keystore
+          elif [ ! -f "debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Configure .env from GitHub Secrets
+        env:
+          CINEPULSE_API_KEY: ${{ secrets.CINEPULSE_API_KEY }}
+        run: |
+          if [ -n "$CINEPULSE_API_KEY" ]; then
+            printf 'CINEPULSE_API_KEY=%s\n' "$CINEPULSE_API_KEY" > .env
+            echo "Configured CINEPULSE_API_KEY from GitHub Secrets."
+          else
+            echo "CINEPULSE_API_KEY secret not set; falling back to .env.example."
+          fi
+
+      - name: Build Debug APK
+        if: ${{ inputs.app != 'tv' && (github.event_name != 'workflow_dispatch' || inputs.build_type == 'debug') }}
+        run: |
+          gradle :app:assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk Cinedor.apk
+
+      - name: Build Release APK
+        if: ${{ inputs.app != 'tv' && (github.event_name == 'workflow_dispatch' && inputs.build_type == 'release') }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          else
+            # No separate release key: sign the release build with the SAME key every installed
+            # Cinedor already has, so it still updates over the old app (no uninstall needed).
+            cp debug.keystore "$KEYSTORE_PATH"
+            keytool -changealias -alias androiddebugkey -destalias upload \
+              -keystore "$KEYSTORE_PATH" -storepass android -keypass android
+            export STORE_PASSWORD=android KEY_PASSWORD=android
+          fi
+          gradle :app:assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk Cinedor-release.apk
+          cp Cinedor-release.apk Cinedor.apk
+
+      - name: Upload Debug APK
+        if: ${{ inputs.app != 'tv' && (github.event_name != 'workflow_dispatch' || inputs.build_type == 'debug') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cinedor-debug-apk
+          path: Cinedor.apk
+          retention-days: 30
+
+      # TEST: a "pre-release" only you install (Releases page). The app's updater only looks at
+      # the latest full release, so nobody else's phone sees it.
+      - name: Publish TEST build (only you)
+        if: ${{ inputs.app != 'tv' && inputs.audience != 'everyone' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION_CODE }}
+          name: "TEST Cinedor 1.0.${{ env.APP_VERSION_CODE }}"
+          body_path: RELEASE_NOTES.md
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: "false"
+          files: Cinedor.apk
+
+      # EVERYONE: the latest release, every phone is offered the update.
+      - name: Publish update for everyone
+        if: ${{ inputs.app != 'tv' && inputs.audience == 'everyone' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION_CODE }}
+          name: Cinedor 1.0.${{ env.APP_VERSION_CODE }}
+          body_path: RELEASE_NOTES.md
+          target_commitish: ${{ github.sha }}
+          make_latest: "true"
+          files: Cinedor.apk
+
+      - name: Upload Release APK
+        if: ${{ inputs.app != 'tv' && (github.event_name == 'workflow_dispatch' && inputs.build_type == 'release') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cinedor-release-apk
+          path: Cinedor-release.apk
+          retention-days: 30
+
+      # ---------------- Cinedor TV (Android TV app) ----------------
+      # Published at a FIXED link (release "tv-latest", file CinedorTV.apk) so the website's
+      # "Android TV" button always gives the newest TV build. Never marked "latest", so phones
+      # are not offered it as an update.
+      - name: Build TV APK
+        if: ${{ inputs.app == 'tv' }}
+        run: |
+          gradle :tv:assembleDebug --no-daemon --stacktrace
+          cp tv/build/outputs/apk/debug/tv-debug.apk CinedorTV.apk
+
+      - name: Publish TV APK (fixed link for the website)
+        if: ${{ inputs.app == 'tv' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tv-latest
+          name: "Cinedor TV (Android TV)"
+          body: "Cinedor for Android TV. Install on the TV box with Downloader (code or link) or a USB stick."
+          target_commitish: ${{ github.sha }}
+          make_latest: "false"
+          overwrite_files: true
+          files: CinedorTV.apk

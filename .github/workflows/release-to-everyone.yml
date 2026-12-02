@@ -1,0 +1,28 @@
+name: Release tested build to everyone
+
+# After you installed and checked a TEST build on your own phone, run this with its number
+# (e.g. 57 for "TEST Cinedor 1.0.57"). The SAME APK you tested becomes the latest release and
+# every phone is offered the update. Nothing is rebuilt.
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "Number of the tested build (the N in 'TEST Cinedor 1.0.N')"
+        required: true
+        type: string
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Make the tested build the latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          N: ${{ inputs.build_number }}
+        run: |
+          case "$N" in ''|*[!0-9]*) echo "Build number must be digits only"; exit 1;; esac
+          gh release edit "build-$N" --repo "$GITHUB_REPOSITORY" \
+            --prerelease=false --latest --title "Cinedor 1.0.$N"
+          echo "Cinedor 1.0.$N is now the update for everyone."
