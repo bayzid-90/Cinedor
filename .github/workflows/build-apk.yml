@@ -56,12 +56,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$APP_VERSION_CODE" ]; then
-            # New releases are tagged v58, v59…; old public ones were build-N. Old TEST builds
-            # (build-58 … build-73, pre-releases) are ignored so the numbers carry on from 1.0.57.
+            # Public updates (everyone) and TEST builds count separately:
+            # everyone: 1.0.59, 1.0.60, …   test: 1.0.80, 1.0.81, …
+            if [ "${{ inputs.audience }}" = "everyone" ]; then
+              filter='select(.prerelease|not)'; floor=59
+            else
+              filter='select(.prerelease)'; floor=80
+            fi
             last=$(gh api "repos/${{ github.repository }}/releases?per_page=100" --paginate \
-              --jq '.[] | select((.tag_name|test("^v[0-9]+$")) or ((.tag_name|test("^build-[0-9]+$")) and (.prerelease|not))) | .tag_name' \
-              | sed 's/[^0-9]//g' | sort -n | tail -1)
-            next=$(( ${last:-0} + 1 )); if [ "$next" -lt 80 ]; then next=80; fi  # new repo: stay above builds already on phones
+              --jq ".[] | $filter | .tag_name" | grep -E '^v[0-9]+$' | sed 's/[^0-9]//g' | sort -n | tail -1)
+            next=$(( ${last:-0} + 1 )); if [ "$next" -lt "$floor" ]; then next=$floor; fi
             echo "APP_VERSION_CODE=$next" >> "$GITHUB_ENV"
           fi
 
