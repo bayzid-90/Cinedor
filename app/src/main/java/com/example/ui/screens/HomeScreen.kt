@@ -155,6 +155,8 @@ fun HomeScreen(
     onSportsClick: (SportsMatch) -> Unit,
     onRetry: () -> Unit,
     onLoadMoreCategory: () -> Unit = {},
+    onPlayChannel: (com.example.data.remote.TvChannel) -> Unit = {},
+    onOpenLiveTv: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val watchlistIds = watchlist.map { it.contentId }.toSet() + watchlist.map { it.id }.toSet()
@@ -522,6 +524,11 @@ fun HomeScreen(
                                     ContinueWatchingSection(history = history, onResumeHistory = onResumeHistory, onRemoveHistory = onRemoveHistory)
                                     Spacer(modifier = Modifier.height(18.dp))
                                 }
+                            }
+
+                            // Live Now: popular live channels (round logos), tap to watch.
+                            item(key = "home_live_now") {
+                                HomeLiveNow(onPlay = onPlayChannel, onViewAll = onOpenLiveTv)
                             }
 
                             // Newest uploads from Server 2 (MovieLink) right at the top.
@@ -1116,6 +1123,75 @@ private fun ContinueWatchingSection(
                     onClick = { onResumeHistory(entry) },
                     onRemove = { onRemoveHistory(entry.id) }
                 )
+            }
+        }
+    }
+}
+
+
+/** "Live Now" row on Home: Bangladesh and sports channels first, round logos with a colour ring. */
+@Composable
+private fun HomeLiveNow(onPlay: (com.example.data.remote.TvChannel) -> Unit, onViewAll: () -> Unit) {
+    val context = LocalContext.current
+    var channels by remember { mutableStateOf(com.example.data.remote.TvHealth.lastChecked.orEmpty()) }
+    LaunchedEffect(Unit) {
+        if (channels.isEmpty()) {
+            val list = com.example.data.remote.TvChannels.load(context)
+            channels = com.example.data.remote.TvHealth.applyKnown(context, list)
+            channels = com.example.data.remote.TvHealth.applyKnown(context, com.example.data.remote.TvChannels.withLogos(context, list))
+        }
+    }
+    val picks = remember(channels) {
+        channels.sortedWith(
+            compareByDescending<com.example.data.remote.TvChannel> { "Bangladesh" in it.tags && it.group == "Sports" }
+                .thenByDescending { it.group == "Sports" }
+                .thenByDescending { "Bangladesh" in it.tags }
+        ).take(14)
+    }
+    if (picks.isEmpty()) return
+    Column(modifier = Modifier.padding(bottom = 18.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFFE53935)))
+            Spacer(Modifier.width(8.dp))
+            Text("Live Now", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 18.sp), color = TextPrimary, modifier = Modifier.weight(1f))
+            Text("View All ›", color = CinetorRed, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onViewAll).padding(horizontal = 8.dp, vertical = 4.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(picks, key = { "live_" + it.id }) { ch ->
+                Column(
+                    modifier = Modifier.width(78.dp).clip(RoundedCornerShape(12.dp)).clickable { onPlay(ch) },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(74.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFF4FACFE), Color(0xFFB06AB3), Color(0xFFE5578A))))
+                            .padding(3.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        var logoOk by remember(ch.logo) { mutableStateOf(ch.logo.isNotBlank()) }
+                        if (logoOk) {
+                            coil.compose.AsyncImage(
+                                model = ch.logo, contentDescription = ch.name,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                onError = { logoOk = false },
+                                modifier = Modifier.fillMaxSize().padding(12.dp)
+                            )
+                        } else {
+                            Text(ch.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }.uppercase(),
+                                color = Color(0xFF333333), fontWeight = FontWeight.Black, fontSize = 18.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(ch.name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

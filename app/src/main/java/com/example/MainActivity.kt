@@ -585,6 +585,8 @@ fun CinedorMainShell() {
                     Box(modifier = Modifier.weight(1f)) {
                         when (currentTab) {
                             CinedorTab.HOME -> HomeScreen(
+                                onPlayChannel = { viewModel.openTvChannel(it) },
+                                onOpenLiveTv = { currentTab = CinedorTab.TV },
                                 homeState = homeState,
                                 preferences = preferences,
                                 watchlist = watchlist,

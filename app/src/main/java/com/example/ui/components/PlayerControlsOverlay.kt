@@ -464,40 +464,37 @@ internal fun CinedorPlayerControlsOverlay(
             }
         }
 
-        // Brightness / volume HUD
+        // Brightness / volume: a slim vertical bar at the edge you swipe on (brightness left, volume right)
+        val hudOnLeft = gestureHud?.first == Icons.Rounded.BrightnessMedium
         AnimatedVisibility(
             visible = gestureHud != null,
             enter = fadeIn(tween(100)),
-            exit = fadeOut(tween(200)),
-            modifier = Modifier.align(Alignment.Center)
+            exit = fadeOut(tween(250)),
+            modifier = Modifier
+                .align(if (hudOnLeft) Alignment.CenterStart else Alignment.CenterEnd)
+                .padding(horizontal = if (isFullscreen) 28.dp else 14.dp)
         ) {
             val hud = gestureHud
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (hud != null) {
-                    Icon(hud.first, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Icon(hud.first, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     Box(
                         modifier = Modifier
-                            .width(90.dp)
-                            .height(4.dp)
+                            .width(3.dp)
+                            .height(if (isFullscreen) 150.dp else 90.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.25f))
+                            .background(Color.White.copy(alpha = 0.25f)),
+                        contentAlignment = Alignment.BottomCenter
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth((hud.second / 100f).coerceIn(0f, 1f))
-                                .height(4.dp)
-                                .background(CinedorMagenta)
+                                .fillMaxWidth()
+                                .fillMaxHeight((hud.second / 100f).coerceIn(0f, 1f))
+                                .clip(CircleShape)
+                                .background(Color.White)
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("${hud.second}%", style = MaterialTheme.typography.labelMedium, color = Color.White)
                 }
             }
         }
