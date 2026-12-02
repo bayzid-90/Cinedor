@@ -619,105 +619,6 @@ internal fun CinedorPlayerControlsOverlay(
                         Spacer(modifier = Modifier.weight(1f))
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(if (isFullscreen) 10.dp else 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TopOverlayActionItem(
-                            icon = Icons.Rounded.Speed,
-                            label = if (playbackSpeed == 1.0f) "1.0x" else "${playbackSpeed}x",
-                            active = playbackSpeed != 1.0f,
-                            onClick = {
-                                interactionTick++
-                                if (onSetSpeed != null) openPanel = PlayerPanel.SPEED else onCycleSpeed()
-                            },
-                            testTag = "player_speed_button"
-                        )
-
-                        if (onSetResize != null) {
-                            TopOverlayActionItem(
-                                icon = Icons.Rounded.AspectRatio,
-                                label = if (zoomLevel > 1.01f) "${"%.2f".format(zoomLevel).trimEnd('0').trimEnd('.')}x" else resizeOption.label.substringBefore(' '),
-                                active = resizeOption != VideoResizeOption.FIT || zoomLevel > 1.01f,
-                                onClick = {
-                                    interactionTick++
-                                    openPanel = PlayerPanel.ZOOM
-                                },
-                                testTag = "player_zoom_button"
-                            )
-                        }
-
-                        if (streams.isNotEmpty() || videoTracks.size > 1) {
-                            TopOverlayActionItem(
-                                icon = Icons.Rounded.HighQuality,
-                                label = when {
-                                    videoTracks.size > 1 && videoAuto -> "Auto"
-                                    videoTracks.size > 1 -> videoTracks.firstOrNull { it.selected }?.label ?: "Auto"
-                                    else -> selectedStream.quality.ifBlank { "HD" }
-                                },
-                                active = false,
-                                onClick = {
-                                    interactionTick++
-                                    openPanel = PlayerPanel.QUALITY
-                                },
-                                testTag = "player_quality_button"
-                            )
-                        }
-
-                        if (audioTracks.size > 1 || streamLanguages.size > 1) {
-                            TopOverlayActionItem(
-                                icon = Icons.Rounded.Translate,
-                                label = "Audio",
-                                active = false,
-                                onClick = {
-                                    interactionTick++
-                                    openPanel = PlayerPanel.AUDIO
-                                },
-                                testTag = "player_audio_button"
-                            )
-                        }
-
-                        run {
-                            TopOverlayActionItem(
-                                icon = Icons.Rounded.ClosedCaption,
-                                label = "CC",
-                                active = selectedCaption != null,
-                                onClick = {
-                                    interactionTick++
-                                    openPanel = PlayerPanel.CAPTIONS
-                                },
-                                testTag = "player_caption_button"
-                            )
-                        }
-
-                        if (AppSettings.pipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            TopOverlayActionItem(
-                                icon = Icons.Rounded.PictureInPictureAlt,
-                                label = "PiP",
-                                active = false,
-                                onClick = {
-                                    interactionTick++
-                                    PipState.requestPip?.invoke()
-                                },
-                                testTag = "player_pip_button"
-                            )
-                        }
-
-                        // Lock screen toggle in Fullscreen mode
-                        if (isFullscreen) {
-                            TopOverlayActionItem(
-                                icon = Icons.Rounded.LockOpen,
-                                label = "Lock",
-                                active = false,
-                                onClick = {
-                                    isLocked = true
-                                    controlsVisible = true
-                                    interactionTick++
-                                },
-                                testTag = "player_lock_button"
-                            )
-                        }
-                    }
                 }
 
                 // Fullscreen Center Transport (-10s • Play/Pause • +10s); Portrait stays clean like MovieBox!
@@ -917,6 +818,114 @@ internal fun CinedorPlayerControlsOverlay(
                             )
                         }
                     }
+                    // Player buttons in one tidy row under the seek bar (labels in fullscreen).
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = if (isFullscreen) 6.dp else 2.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TopOverlayActionItem(
+                            icon = Icons.Rounded.Speed,
+                            label = if (playbackSpeed == 1.0f) "Speed" else "Speed ${playbackSpeed}x",
+                            active = playbackSpeed != 1.0f,
+                            onClick = {
+                                interactionTick++
+                                if (onSetSpeed != null) openPanel = PlayerPanel.SPEED else onCycleSpeed()
+                            },
+                            showLabel = isFullscreen,
+                                testTag = "player_speed_button"
+                        )
+
+                        if (onSetResize != null) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.AspectRatio,
+                                label = "Resize · " + resizeOption.label.substringBefore(' '),
+                                active = resizeOption != VideoResizeOption.FIT || zoomLevel > 1.01f,
+                                onClick = {
+                                    interactionTick++
+                                    openPanel = PlayerPanel.ZOOM
+                                },
+                                showLabel = isFullscreen,
+                                testTag = "player_zoom_button"
+                            )
+                        }
+
+                        if (streams.isNotEmpty() || videoTracks.size > 1) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.HighQuality,
+                                label = "Quality · " + when {
+                                    videoTracks.size > 1 && videoAuto -> "Auto"
+                                    videoTracks.size > 1 -> videoTracks.firstOrNull { it.selected }?.label ?: "Auto"
+                                    else -> selectedStream.quality.ifBlank { "HD" }
+                                },
+                                active = false,
+                                onClick = {
+                                    interactionTick++
+                                    openPanel = PlayerPanel.QUALITY
+                                },
+                                showLabel = isFullscreen,
+                                testTag = "player_quality_button"
+                            )
+                        }
+
+                        if (audioTracks.size > 1 || streamLanguages.size > 1) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.Translate,
+                                label = "Audio",
+                                active = false,
+                                onClick = {
+                                    interactionTick++
+                                    openPanel = PlayerPanel.AUDIO
+                                },
+                                showLabel = isFullscreen,
+                                testTag = "player_audio_button"
+                            )
+                        }
+
+                        run {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.ClosedCaption,
+                                label = "Subtitles",
+                                active = selectedCaption != null,
+                                onClick = {
+                                    interactionTick++
+                                    openPanel = PlayerPanel.CAPTIONS
+                                },
+                                showLabel = isFullscreen,
+                                testTag = "player_caption_button"
+                            )
+                        }
+
+                        if (AppSettings.pipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.PictureInPictureAlt,
+                                label = "PiP",
+                                active = false,
+                                onClick = {
+                                    interactionTick++
+                                    PipState.requestPip?.invoke()
+                                },
+                                showLabel = isFullscreen,
+                                testTag = "player_pip_button"
+                            )
+                        }
+
+                        // Lock screen toggle in Fullscreen mode
+                        if (isFullscreen) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.LockOpen,
+                                label = "Lock",
+                                active = false,
+                                onClick = {
+                                    isLocked = true
+                                    controlsVisible = true
+                                    interactionTick++
+                                },
+                                showLabel = isFullscreen,
+                                testTag = "player_lock_button"
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1044,11 +1053,10 @@ internal fun CinedorPlayerControlsOverlay(
                             }
 
                             PlayerPanel.ZOOM -> {
+                                // Like Netflix: just Fit and Fill (pinch with two fingers to switch).
                                 val fits = listOf(
                                     VideoResizeOption.FIT to "Whole picture",
-                                    VideoResizeOption.ZOOM to "Fill the screen",
-                                    VideoResizeOption.CROP to "Cut black bars",
-                                    VideoResizeOption.FILL to "Stretch to screen"
+                                    VideoResizeOption.ZOOM to "Fill the screen · or pinch out"
                                 )
                                 items(fits, key = { "fit_" + it.first.name }) { (opt, desc) ->
                                     PanelOptionCard(
@@ -1061,21 +1069,6 @@ internal fun CinedorPlayerControlsOverlay(
                                             interactionTick++
                                             onSetResize?.invoke(opt)
                                             resizeToastText = "Display: ${opt.label}"
-                                            resizeToastTick++
-                                        }
-                                    )
-                                }
-                                items(listOf(1.25f, 1.5f, 2f, 2.5f), key = { "zoom_$it" }) { z ->
-                                    PanelOptionCard(
-                                        title = "${z}x",
-                                        badge = null,
-                                        subtitle = "Zoom in",
-                                        selected = kotlin.math.abs(zoomLevel - z) < 0.05f,
-                                        compact = !isFullscreen,
-                                        onClick = {
-                                            interactionTick++
-                                            onSetZoom?.invoke(z)
-                                            resizeToastText = "Zoom ${z}x · pinch to adjust"
                                             resizeToastTick++
                                         }
                                     )
@@ -1345,25 +1338,23 @@ private fun TopOverlayActionItem(
     label: String,
     active: Boolean,
     onClick: () -> Unit,
-    testTag: String
+    testTag: String,
+    showLabel: Boolean = false
 ) {
-    // Icon-only round glass button (the label is kept for accessibility).
-    Box(
+    val tint = if (active) CinedorMagenta else Color.White
+    Row(
         modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .background(if (active) CinedorMagenta else Color.Black.copy(alpha = 0.42f))
-            .border(1.dp, Color.White.copy(alpha = if (active) 0f else 0.18f), CircleShape)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
+            .padding(horizontal = if (showLabel) 10.dp else 6.dp, vertical = 8.dp)
             .testTag(testTag),
-        contentAlignment = Alignment.Center
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = Color.White,
-            modifier = Modifier.size(19.dp)
-        )
+        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(if (showLabel) 22.dp else 20.dp))
+        if (showLabel) {
+            Spacer(Modifier.width(7.dp))
+            Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 }
 

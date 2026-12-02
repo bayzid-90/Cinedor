@@ -399,8 +399,6 @@ fun MeHubScreen(
                         MenuDivider()
                     }
                     if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.MUSIC)) {
-                        MenuRow(Icons.Rounded.MusicNote, "Music", "Songs, search & favourites") { page = MePage.MUSIC }
-                        MenuDivider()
                     }
                     if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.ADULT)) {
                         AdultMenuRow(

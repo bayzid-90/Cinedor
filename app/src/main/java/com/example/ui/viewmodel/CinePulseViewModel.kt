@@ -1180,7 +1180,7 @@ class CinePulseViewModel(
             _detailState.update { it.copy(isStreamLoading = true, streamError = null) }
             try {
                 val lang = preferences.value.language.code
-                val (fetchedStreams, captions) = apiClient.getStreams(
+                var (fetchedStreams, captions) = apiClient.getStreams(
                     item = item,
                     isMovie = isMovie,
                     season = season,
@@ -1188,8 +1188,17 @@ class CinePulseViewModel(
                     lang = lang,
                     forceRefresh = forceRefresh
                 )
+                // Nothing came back: one quick fresh try before giving up.
+                if (fetchedStreams.isEmpty()) {
+                    val again = runCatching {
+                        apiClient.getStreams(item = item, isMovie = isMovie, season = season, episode = episode, lang = lang, forceRefresh = true)
+                    }.getOrNull()
+                    if (again != null && again.first.isNotEmpty()) { fetchedStreams = again.first; captions = again.second }
+                }
+                // The title page's own links belong to its first episode: only reuse them for a movie
+                // or episode 1, otherwise a click on another episode would replay the same one.
                 val detailFallback = fallbackStreams.ifEmpty {
-                    (_detailState.value.detailState as? UiState.Success)?.data?.streams.orEmpty()
+                    if (isMovie || episode <= 1) (_detailState.value.detailState as? UiState.Success)?.data?.streams.orEmpty() else emptyList()
                 }
                 val resolvedStreams = fetchedStreams.ifEmpty { detailFallback }
                 _detailState.update {
@@ -1210,6 +1219,11 @@ class CinePulseViewModel(
                             null
                         }
                     )
+                }
+
+                // Get the next episode's links ready in the background, so "next" starts at once.
+                if (!isMovie && resolvedStreams.isNotEmpty()) launch {
+                    runCatching { apiClient.getStreams(item = item, isMovie = false, season = season, episode = episode + 1, lang = lang) }
                 }
 
                 // Load subtitles asynchronously in background so video playback starts with ZERO delay!

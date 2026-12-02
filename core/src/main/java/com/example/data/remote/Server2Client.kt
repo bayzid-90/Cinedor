@@ -163,7 +163,15 @@ object Server2Client {
         if (query.isBlank()) emptyList() else items(get("/search?q=" + URLEncoder.encode(query.trim(), "UTF-8")))
     }
 
-    suspend fun detail(path: String): Detail? = withContext(Dispatchers.IO) {
+    private val detailCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Detail>>()
+
+    /** Title page, kept for 10 minutes so switching episodes doesn't download it again. */
+    suspend fun detail(path: String): Detail? {
+        detailCache[path]?.let { (t, d) -> if (System.currentTimeMillis() - t < 600_000) return d }
+        return detailFresh(path)?.also { detailCache[path] = System.currentTimeMillis() to it }
+    }
+
+    private suspend fun detailFresh(path: String): Detail? = withContext(Dispatchers.IO) {
         if (path.isBlank()) return@withContext null
         val j = get("/detail?path=" + URLEncoder.encode(path, "UTF-8")) ?: return@withContext null
         if (j.has("error")) return@withContext null

@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -48,6 +49,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.HighQuality
@@ -618,7 +621,7 @@ fun DetailPlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Quality",
+                            text = "Watch options",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 17.sp
@@ -629,6 +632,18 @@ fun DetailPlayerScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    // Audio & dubs: one selector; the language choices open under it.
+                    var audioOpen by remember { mutableStateOf(false) }
+                    OptionSelectorButton(
+                        icon = Icons.Rounded.Translate,
+                        title = "Audio & Dubs",
+                        value = state.selectedStream?.audioLanguage?.ifBlank { null } ?: "Original",
+                        onClick = { audioOpen = !audioOpen },
+                        expanded = audioOpen
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    androidx.compose.animation.AnimatedVisibility(visible = audioOpen) {
+                        Column {
                     // SUB / DUB switch + dub language chips
                     run {
                         val currentItem = detail?.item ?: item
@@ -832,67 +847,41 @@ fun DetailPlayerScreen(
                         }
                     }
 
-                    // Quality cards: only the qualities this video really has
+                        }
+                    }
+
+                    // Quality: one compact selector; all resolutions and servers in its list.
                     if (state.streams.isNotEmpty()) {
-                        val availableSteps = QualityLadder.available(state.streams)
-                        val currentStep = state.selectedStream?.let { QualityLadder.stepFor(QualityLadder.valueOf(it))?.value }
-                        val ladderContext = LocalContext.current
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(bottom = 12.dp)
-                        ) {
-                            // One card per quality AND server: Server 1's and Server 2's links all show.
-                            items(QualityLadder.choices(state.streams, state.selectedStream?.audioLanguage), key = { "qc_" + it.stream.url }) { choice ->
-                                val sel = choice.stream.url == state.selectedStream?.url
-                                Column(
-                                    modifier = Modifier
-                                        .width(112.dp)
-                                        .then(
-                                            if (sel) Modifier.shadow(6.dp, RoundedCornerShape(16.dp), spotColor = CinedorMagenta)
-                                                .glassAccent(RoundedCornerShape(16.dp))
-                                            else Modifier.glassBubble(RoundedCornerShape(16.dp))
-                                        )
-                                        .clickable { if (!sel) onSelectStream(choice.stream) }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = choice.title,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
-                                            color = if (sel) Color.White else TextPrimary,
-                                            maxLines = 1
-                                        )
-                                        if (sel) {
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Icon(Icons.Rounded.Check, contentDescription = "Playing", tint = Color.White, modifier = Modifier.size(15.dp))
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        choice.badge?.let { b ->
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(5.dp))
-                                                    .background(if (sel) Color.White else CinedorMagenta)
-                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                                            ) {
+                        var qualityOpen by remember { mutableStateOf(false) }
+                        val choices = QualityLadder.choices(state.streams, state.selectedStream?.audioLanguage)
+                        val current = choices.firstOrNull { it.stream.url == state.selectedStream?.url }
+                        Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                            OptionSelectorButton(
+                                icon = Icons.Rounded.HighQuality,
+                                title = "Quality",
+                                value = current?.let { c -> listOf(c.title, c.serverText).filter { it.isNotBlank() }.joinToString(" · ") } ?: "Auto",
+                                onClick = { qualityOpen = true }
+                            )
+                            DropdownMenu(expanded = qualityOpen, onDismissRequest = { qualityOpen = false }) {
+                                choices.forEach { choice ->
+                                    val selected = choice.stream.url == state.selectedStream?.url
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
                                                 Text(
-                                                    text = b,
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 9.sp),
-                                                    color = if (sel) CinedorMagenta else Color.White
+                                                    (choice.badge?.let { "$it  " } ?: "") + choice.title,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) CinedorMagenta else TextPrimary
+                                                )
+                                                Text(
+                                                    listOf(choice.serverText, choice.stream.format.uppercase()).filter { it.isNotBlank() }.joinToString(" · "),
+                                                    fontSize = 11.sp, color = TextSecondary
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                        }
-                                        Text(
-                                            text = listOf(choice.serverText, choice.stream.format.uppercase())
-                                                .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Available" },
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = if (sel) Color.White.copy(alpha = 0.85f) else TextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                        },
+                                        trailingIcon = { if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = CinedorMagenta) },
+                                        onClick = { qualityOpen = false; if (!selected) onSelectStream(choice.stream) }
+                                    )
                                 }
                             }
                         }
@@ -1476,5 +1465,35 @@ private fun DetailMetaChips(rating: String, chips: List<String>) {
                 )
             }
         }
+    }
+}
+
+
+/** A tidy full-width selector: icon, title, current value and an arrow. */
+@Composable
+private fun OptionSelectorButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    value: String,
+    onClick: () -> Unit,
+    expanded: Boolean = false
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassBubble(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = CinedorMagenta, modifier = Modifier.size(20.dp))
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Spacer(modifier = Modifier.weight(1f))
+        Text(value, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+        Icon(
+            if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp)
+        )
     }
 }

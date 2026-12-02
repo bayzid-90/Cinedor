@@ -441,6 +441,7 @@ fun CinePulseVideoPlayer(
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var resizeOption by remember { mutableStateOf(VideoResizeOption.FIT) }
     var pinchScale by remember { mutableFloatStateOf(1f) }
+    var pinchAcc by remember { mutableFloatStateOf(1f) }
     // Entering or leaving fullscreen always starts with the whole picture visible (no zoom/crop left over).
     LaunchedEffect(isFullscreen) {
         resizeOption = VideoResizeOption.FIT
@@ -1162,7 +1163,11 @@ fun CinePulseVideoPlayer(
                 onSetZoom = { pinchScale = it.coerceIn(1f, 3f) },
                 onSetResize = { resizeOption = it; pinchScale = 1f },
                 onPinchZoom = { z ->
-                    pinchScale = (pinchScale * z).coerceIn(1f, 3f)
+                    // Netflix-style: spread two fingers = fill the screen, pinch in = whole picture.
+                    pinchAcc *= z
+                    if (pinchAcc > 1.12f && resizeOption != VideoResizeOption.ZOOM) { resizeOption = VideoResizeOption.ZOOM; pinchScale = 1f; pinchAcc = 1f }
+                    else if (pinchAcc < 0.89f && resizeOption != VideoResizeOption.FIT) { resizeOption = VideoResizeOption.FIT; pinchScale = 1f; pinchAcc = 1f }
+                    else if (pinchAcc > 1.6f || pinchAcc < 0.6f) pinchAcc = 1f
                 },
                 videoTracks = videoTrackOptions,
                 videoAuto = videoAuto,
