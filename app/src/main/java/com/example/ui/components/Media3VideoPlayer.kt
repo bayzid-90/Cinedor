@@ -588,6 +588,16 @@ fun CinePulseVideoPlayer(
             onDone = { playerForVoice?.volume = 1f }
         )
     }
+    // Taken back to the start (seek bar, skip back, "Start over"): say the line again.
+    LaunchedEffect(VoiceReplay.tick) {
+        if (VoiceReplay.tick == 0 || !videoReallyPlaying) return@LaunchedEffect
+        if (stream.label.contains("Live", ignoreCase = true)) return@LaunchedEffect
+        CinedorVoice.announce(
+            context,
+            onStart = { playerForVoice?.volume = 0.15f },
+            onDone = { playerForVoice?.volume = 1f }
+        )
+    }
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
 
     DisposableEffect(exoPlayer) {
@@ -1114,12 +1124,14 @@ fun CinePulseVideoPlayer(
                 },
                 onSeekTo = { targetMs ->
                     val clamped = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
+                    VoiceReplay.onSeek(exoPlayer.currentPosition, clamped)
                     exoPlayer.seekTo(clamped)
                     currentPositionMs = clamped
                 },
                 onSeekBy = { deltaMs ->
                     val target = (exoPlayer.currentPosition + deltaMs).coerceAtLeast(0L)
                     val clamped = if (durationMs > 0L) target.coerceAtMost(durationMs) else target
+                    VoiceReplay.onSeek(exoPlayer.currentPosition, clamped)
                     exoPlayer.seekTo(clamped)
                     currentPositionMs = clamped
                 },
@@ -1301,6 +1313,7 @@ fun CinePulseVideoPlayer(
                         .clickable {
                             showResume = false
                             preservedPositionMs = 0L
+                            VoiceReplay.tick++
                             exoPlayer?.seekTo(0L)
                             webViewRef?.evaluateJavascript("(function(){var v=document.querySelector('video');if(v)v.currentTime=0;})();", null)
                         }
@@ -1513,3 +1526,12 @@ private fun ChromiumFallbackVideoView(
 
 /** Height of the black strip under the video in the small (portrait) player. */
 val PORTRAIT_CONTROLS_STRIP = 0.dp
+
+
+/** Counts "back to the start" jumps, so the voice line is said again (not on a small skip). */
+object VoiceReplay {
+    var tick by androidx.compose.runtime.mutableIntStateOf(0)
+    fun onSeek(fromMs: Long, toMs: Long) {
+        if (fromMs > 15_000L && toMs < 3_000L) tick++
+    }
+}

@@ -643,7 +643,7 @@ fun SharePromptHost() {
     }
     if (!open || p == null) return
     val text = p.shareMessage.ifBlank {
-        "I'm watching movies & series free on Cinedor 🍿 Get it here: ${p.buttonUrl.ifBlank { "https://github.com/${RemoteConsole.REPO}/releases/latest" }}"
+        "I'm watching movies & series free on Cinedor 🍿 Get it here: ${p.buttonUrl.ifBlank { "https://cinedor.vercel.app" }}"
     }
     fun done() {
         RemoteConsole.markShown(context, "share", p)

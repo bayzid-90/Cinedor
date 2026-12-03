@@ -569,9 +569,10 @@ fun DetailPlayerScreen(
 
                     // Exact MovieBox Horizontal Rounded Action Pills Row
                     Spacer(modifier = Modifier.height(12.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        run {
                             MovieBoxActionPill(
+                                modifier = Modifier.weight(1f),
                                 icon = Icons.Rounded.Download,
                                 label = "Download",
                                 active = true,
@@ -579,8 +580,9 @@ fun DetailPlayerScreen(
                                 testTag = "detail_download_button"
                             )
                         }
-                        item {
+                        run {
                             MovieBoxActionPill(
+                                modifier = Modifier.weight(1f),
                                 icon = if (isInWatchlist) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.PlaylistAdd,
                                 label = if (isInWatchlist) "In list" else "Add to list",
                                 active = isInWatchlist,
@@ -588,15 +590,16 @@ fun DetailPlayerScreen(
                                 testTag = "detail_watchlist_button"
                             )
                         }
-                        item {
+                        run {
                             MovieBoxActionPill(
+                                modifier = Modifier.weight(1f),
                                 icon = Icons.Rounded.Share,
                                 label = stringResource(R.string.share),
                                 active = false,
                                 onClick = {
                                     val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, "Watch ${displayItem.title} on Cinedor!")
+                                        putExtra(Intent.EXTRA_TEXT, "🎬 Watch \"${displayItem.title}\" free on Cinedor — movies, series & live sports in HD.\n\n📲 Download the app: https://cinedor.vercel.app")
                                     }
                                     context.startActivity(Intent.createChooser(sendIntent, "Share via"))
                                 },
@@ -604,10 +607,11 @@ fun DetailPlayerScreen(
                             )
                         }
                         if (state.captions.isNotEmpty()) {
-                            item {
+                            run {
                                 MovieBoxActionPill(
+                                modifier = Modifier.weight(1f),
                                     icon = Icons.Rounded.ClosedCaption,
-                                    label = state.selectedCaption?.label ?: "Subtitles",
+                                    label = if (state.selectedCaption != null) "CC on" else "Subtitles",
                                     active = state.selectedCaption != null,
                                     onClick = { subtitlesExpanded = !subtitlesExpanded },
                                     testTag = "detail_subtitles_toggle"
@@ -1365,39 +1369,35 @@ private fun MovieBoxActionPill(
     label: String,
     active: Boolean,
     onClick: () -> Unit,
-    testTag: String
+    testTag: String,
+    modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = CircleShape,
-        color = if (active) CinedorTintedSurface else ObsidianCard,
-        shadowElevation = if (active) 0.dp else 2.dp,
-        modifier = Modifier
-            .height(36.dp)
-            .border(1.dp, if (active) CinedorMagenta.copy(alpha = 0.45f) else ObsidianBorder, CircleShape)
-            .clip(CircleShape)
+    // Solid liquid-glass tile: icon on top, label underneath. The main action (Download) and
+    // anything switched on are coloured glass.
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = modifier
+            .height(62.dp)
+            .then(if (active) Modifier.glassAccent(shape) else Modifier.glassFill(shape, 0.28f).glassRim(shape))
             .clickable(onClick = onClick)
-            .testTag(testTag)
+            .testTag(testTag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (active) CinedorMagenta else TextPrimary,
-                modifier = Modifier.size(17.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp
-                ),
-                color = if (active) CinedorMagenta else TextPrimary
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (active) Color.White else TextPrimary,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp),
+            color = if (active) Color.White else TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
