@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import com.example.ui.components.glassAccent
+import com.example.ui.components.glassFill
+import com.example.ui.components.glassRim
+import com.example.ui.components.glassSheen
 import com.example.ui.components.glassBubble
 import com.example.ui.components.glassBackground
 import androidx.compose.runtime.LaunchedEffect
@@ -623,10 +626,21 @@ fun DetailPlayerScreen(
                     ?: seasons.firstOrNull()
 
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                  // Watch options: everything (audio, dubs, quality, subtitles) in one glass card.
+                  Column(
+                      modifier = Modifier
+                          .fillMaxWidth()
+                          .solidGlassCard(RoundedCornerShape(24.dp))
+                          .padding(12.dp)
+                  ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Box(
+                            modifier = Modifier.size(6.dp, 18.dp).clip(RoundedCornerShape(3.dp))
+                                .background(Brush.verticalGradient(listOf(AccentBright, CinedorMagenta)))
+                        )
                         Text(
                             text = "Watch options",
                             style = MaterialTheme.typography.titleMedium.copy(
@@ -677,9 +691,10 @@ fun DetailPlayerScreen(
                             val dubMode = selectedIsDub || (currentTag.isNotBlank() && dubStreams.isEmpty())
                             Row(
                                 modifier = Modifier
-                                    .padding(bottom = 10.dp)
-                                    .clip(CircleShape)
-                                    .background(ChipBg)
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp)
+                                    .glassFill(CircleShape, 0.1f)
+                                    .glassRim(CircleShape, 0.7f)
                                     .padding(4.dp)
                             ) {
                                 listOf(false, true).forEach { dub ->
@@ -687,9 +702,9 @@ fun DetailPlayerScreen(
                                     val sel = dub == dubMode
                                     Row(
                                         modifier = Modifier
-                                            .height(34.dp)
-                                            .clip(CircleShape)
-                                            .background(if (sel) CinedorMagenta else Color.Transparent)
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .then(if (sel) Modifier.glassAccent(CircleShape) else Modifier.clip(CircleShape))
                                             .clickable(enabled = enabled && !sel) {
                                                 if (dub) {
                                                     val target = dubStreams.firstOrNull { it.quality == state.selectedStream?.quality }
@@ -714,7 +729,8 @@ fun DetailPlayerScreen(
                                                 }
                                             }
                                             .padding(horizontal = 18.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
                                     ) {
                                         Icon(
                                             imageVector = if (dub) Icons.Rounded.RecordVoiceOver else Icons.Rounded.ClosedCaption,
@@ -728,7 +744,7 @@ fun DetailPlayerScreen(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (dub) "DUB" else "SUB",
+                                            text = if (dub) "Dubbed" else "Subtitles",
                                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black, fontSize = 13.sp),
                                             color = when {
                                                 sel -> Color.White
@@ -803,19 +819,20 @@ fun DetailPlayerScreen(
                                         color = TextMuted
                                     )
                                 }
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.padding(bottom = 12.dp)
                                 ) {
-                                    items(audioOpts, key = { "ad_" + it.key }) { opt ->
+                                  audioOpts.chunked(2).forEach { pair ->
+                                   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    pair.forEach { opt ->
                                         Row(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(
-                                                    if (opt.selected) Brush.verticalGradient(listOf(AccentBright, CinetorRedDark))
-                                                    else Brush.verticalGradient(listOf(ObsidianCard, ObsidianCard))
+                                                .weight(1f)
+                                                .then(
+                                                    if (opt.selected) Modifier.glassAccent(RoundedCornerShape(16.dp))
+                                                    else Modifier.glassFill(RoundedCornerShape(16.dp), 0.12f).glassRim(RoundedCornerShape(16.dp), 0.6f)
                                                 )
-                                                .border(1.dp, if (opt.selected) Color.Transparent else ObsidianBorder, RoundedCornerShape(14.dp))
                                                 .clickable(enabled = !opt.selected) { opt.onPick() }
                                                 .padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically
@@ -850,6 +867,9 @@ fun DetailPlayerScreen(
                                             }
                                         }
                                     }
+                                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                   }
+                                  }
                                 }
                             }
                         }
@@ -880,7 +900,56 @@ fun DetailPlayerScreen(
                         }
                     }
 
-                    // Dropdown selectors row (MovieBox "Original Audio v" style bordered dark boxes)
+                    // Expandable Subtitles Pill Strip
+                    AnimatedVisibility(visible = subtitlesExpanded && state.captions.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 10.dp)
+                        ) {
+                            item {
+                                FilterChip(
+                                    selected = state.selectedCaption == null,
+                                    onClick = { onSelectCaption(null) },
+                                    label = { Text("Off", style = MaterialTheme.typography.labelMedium) }
+                                )
+                            }
+                            items(state.captions.distinctBy { it.url }, key = { it.url }) { track ->
+                                FilterChip(
+                                    selected = state.selectedCaption?.url == track.url,
+                                    onClick = { onSelectCaption(track) },
+                                    label = { Text(track.label, style = MaterialTheme.typography.labelMedium) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = CinedorTintedSurface,
+                                        selectedLabelColor = CinedorMagenta,
+                                        containerColor = ObsidianCard,
+                                        labelColor = TextSecondary
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                  }
+
+                  // Episodes: season picker, episode numbers and the full list, in one glass card.
+                  if (currentSeason != null && currentSeason.episodes.isNotEmpty()) {
+                  Spacer(modifier = Modifier.height(12.dp))
+                  Column(
+                      modifier = Modifier
+                          .fillMaxWidth()
+                          .solidGlassCard(RoundedCornerShape(24.dp))
+                          .padding(12.dp)
+                  ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier.size(6.dp, 18.dp).clip(RoundedCornerShape(3.dp))
+                                .background(Brush.verticalGradient(listOf(AccentBright, CinedorMagenta)))
+                        )
+                        Text("Episodes", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = TextPrimary)
+                        Text("${currentSeason.episodes.size} episodes", fontSize = 12.sp, color = TextMuted)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    // Season picker
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -888,10 +957,10 @@ fun DetailPlayerScreen(
                         if (seasons.size > 1 && currentSeason != null) {
                             Box {
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = ObsidianSurface,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color.Transparent,
                                     modifier = Modifier
-                                        .border(1.dp, ObsidianBorder, RoundedCornerShape(8.dp))
+                                        .glassBubble(RoundedCornerShape(14.dp))
                                         .clickable { seasonDropdownExpanded = true }
                                 ) {
                                     Row(
@@ -931,45 +1000,16 @@ fun DetailPlayerScreen(
                         }
                     }
 
-                    // Expandable Subtitles Pill Strip
-                    AnimatedVisibility(visible = subtitlesExpanded && state.captions.isNotEmpty()) {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 10.dp)
-                        ) {
-                            item {
-                                FilterChip(
-                                    selected = state.selectedCaption == null,
-                                    onClick = { onSelectCaption(null) },
-                                    label = { Text("Off", style = MaterialTheme.typography.labelMedium) }
-                                )
-                            }
-                            items(state.captions.distinctBy { it.url }, key = { it.url }) { track ->
-                                FilterChip(
-                                    selected = state.selectedCaption?.url == track.url,
-                                    onClick = { onSelectCaption(track) },
-                                    label = { Text(track.label, style = MaterialTheme.typography.labelMedium) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = CinedorTintedSurface,
-                                        selectedLabelColor = CinedorMagenta,
-                                        containerColor = ObsidianCard,
-                                        labelColor = TextSecondary
-                                    )
-                                )
-                            }
-                        }
-                    }
-
                     // Exact MovieBox Square Episode Row ("All" | "01" | "02" | "03"...) + Expandable Full Episode Grid
-                    if (currentSeason != null && currentSeason.episodes.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(12.dp))
+                    run {
+                        Spacer(modifier = Modifier.height(4.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item {
                                 Box(
                                     modifier = Modifier
-                                        .size(width = 54.dp, height = 50.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (allEpisodesExpanded) CinedorTintedSurface else ObsidianCard)
+                                        .size(width = 54.dp, height = 48.dp)
+                                        .glassFill(RoundedCornerShape(14.dp), 0.12f)
+                                        .glassRim(RoundedCornerShape(14.dp), 0.6f)
                                         .then(
                                             if (allEpisodesExpanded) {
                                                 Modifier.border(
@@ -996,21 +1036,10 @@ fun DetailPlayerScreen(
                                 val selected = state.selectedSeason == ep.season && state.selectedEpisode == ep.episode
                                 Box(
                                     modifier = Modifier
-                                        .size(width = 54.dp, height = 50.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(
-                                            if (selected) CinedorTintedSurface else ObsidianCard
-                                        )
+                                        .size(width = 54.dp, height = 48.dp)
                                         .then(
-                                            if (selected) {
-                                                Modifier.border(
-                                                    1.dp,
-                                                    CinedorMagenta.copy(alpha = 0.5f),
-                                                    RoundedCornerShape(8.dp)
-                                                )
-                                            } else {
-                                                Modifier
-                                            }
+                                            if (selected) Modifier.glassAccent(RoundedCornerShape(14.dp))
+                                            else Modifier.glassFill(RoundedCornerShape(14.dp), 0.12f).glassRim(RoundedCornerShape(14.dp), 0.6f)
                                         )
                                         .clickable { onSelectEpisode(ep.season, ep.episode) }
                                         .testTag("episode_chip_${ep.season}_${ep.episode}"),
@@ -1021,7 +1050,7 @@ fun DetailPlayerScreen(
                                         style = MaterialTheme.typography.titleSmall.copy(
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                         ),
-                                        color = if (selected) CinedorMagenta else TextPrimary
+                                        color = if (selected) Color.White else TextPrimary
                                     )
                                 }
                             }
@@ -1032,9 +1061,7 @@ fun DetailPlayerScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 10.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ObsidianSurface)
-                                    .border(1.dp, ObsidianBorder.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                    .glassFill(RoundedCornerShape(18.dp), 0.08f)
                                     .padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -1054,18 +1081,9 @@ fun DetailPlayerScreen(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .height(44.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(if (selected) CinedorTintedSurface else ObsidianCard)
                                                     .then(
-                                                        if (selected) {
-                                                            Modifier.border(
-                                                                1.dp,
-                                                                CinedorMagenta.copy(alpha = 0.55f),
-                                                                RoundedCornerShape(8.dp)
-                                                            )
-                                                        } else {
-                                                            Modifier
-                                                        }
+                                                        if (selected) Modifier.glassAccent(RoundedCornerShape(12.dp))
+                                                        else Modifier.glassBubble(RoundedCornerShape(12.dp))
                                                     )
                                                     .clickable {
                                                         onSelectEpisode(ep.season, ep.episode)
@@ -1078,7 +1096,7 @@ fun DetailPlayerScreen(
                                                     style = MaterialTheme.typography.labelLarge.copy(
                                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                                     ),
-                                                    color = if (selected) CinedorMagenta else TextPrimary
+                                                    color = if (selected) Color.White else TextPrimary
                                                 )
                                             }
                                         }
@@ -1090,6 +1108,8 @@ fun DetailPlayerScreen(
                             }
                         }
                     }
+                  }
+                  }
                 }
             }
 
@@ -1474,14 +1494,14 @@ private fun OptionSelectorButton(
 ) {
     Row(
         modifier = modifier
-            .glassBubble(RoundedCornerShape(18.dp))
+            .glassFill(RoundedCornerShape(18.dp), 0.1f)
+            .glassRim(RoundedCornerShape(18.dp), 0.6f)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
-                .background(Brush.linearGradient(listOf(CinedorMagenta, CinedorMagenta.copy(alpha = 0.7f)))),
+            modifier = Modifier.size(36.dp).glassAccent(RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center
         ) { Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp)) }
         Spacer(modifier = Modifier.width(10.dp))
@@ -1496,7 +1516,11 @@ private fun OptionSelectorButton(
     }
 }
 
-/** Quality list as a bottom sheet: one row per quality and link, with a coloured quality badge. */
+/** A solid card with a liquid-glass finish: near-opaque frosted fill, top sheen and bright rim. */
+private fun Modifier.solidGlassCard(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    this.glassFill(shape, 0.32f).glassRim(shape)
+
+/** Quality list as a glass bottom sheet: one tile per quality and link, with a glowing badge. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun QualitySheet(
@@ -1505,42 +1529,90 @@ private fun QualitySheet(
     onPick: (com.example.data.model.StreamOption) -> Unit,
     onDismiss: () -> Unit
 ) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF17121A)) {
-        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
-            Text("Quality", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-            Text("Pick a quality — every link of this video is here", color = Color.White.copy(alpha = 0.6f), fontSize = 12.5.sp)
-            Spacer(Modifier.height(14.dp))
-            choices.forEach { c ->
-                val sel = c.stream.url == selectedUrl
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (sel) CinedorMagenta.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
-                        .border(1.dp, if (sel) CinedorMagenta else Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-                        .clickable { onPick(c.stream) }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF141017),
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        dragHandle = {
+            Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(42.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
+        }
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glassSheen(0.5f)
+                .padding(start = 16.dp, end = 16.dp, bottom = 28.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).glassAccent(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Video quality", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+                    Text("${choices.size} options · tap one to switch", color = Color.White.copy(alpha = 0.55f), fontSize = 12.5.sp)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier.fillMaxWidth()
+                    .glassFill(RoundedCornerShape(24.dp), 0.0f)
+                    .glassRim(RoundedCornerShape(24.dp), 0.7f)
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                choices.forEach { c ->
+                    val sel = c.stream.url == selectedUrl
                     val badge = c.badge ?: "AUTO"
-                    val badgeColor = when (badge.uppercase()) {
-                        "4K" -> Color(0xFFFFB020); "FHD" -> Color(0xFF7C4DFF); "HD" -> Color(0xFF2E9BFF); "SD" -> Color(0xFF6B7280)
-                        else -> Color(0xFF22C55E)
+                    val badgeColors = when (badge.uppercase()) {
+                        "4K" -> listOf(Color(0xFFFFD166), Color(0xFFFF9F1C))
+                        "FHD" -> listOf(Color(0xFFA78BFA), Color(0xFF6D28D9))
+                        "HD" -> listOf(Color(0xFF60A5FA), Color(0xFF1D4ED8))
+                        "SD" -> listOf(Color(0xFF9CA3AF), Color(0xFF4B5563))
+                        else -> listOf(Color(0xFF4ADE80), Color(0xFF15803D))
                     }
-                    Box(
-                        Modifier.width(48.dp).clip(RoundedCornerShape(8.dp)).background(badgeColor).padding(vertical = 5.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text(badge, color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp) }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(c.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(
-                            listOf(c.serverText, c.stream.format.uppercase()).filter { it.isNotBlank() }.joinToString(" · "),
-                            color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (sel) Modifier.clip(RoundedCornerShape(18.dp))
+                                    .background(Brush.horizontalGradient(listOf(CinedorMagenta.copy(alpha = 0.32f), CinedorMagenta.copy(alpha = 0.10f))))
+                                    .border(1.dp, Brush.horizontalGradient(listOf(CinedorMagenta, CinedorMagenta.copy(alpha = 0.3f))), RoundedCornerShape(18.dp))
+                                else Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.04f))
+                            )
+                            .clickable { onPick(c.stream) }
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(width = 52.dp, height = 34.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(Brush.verticalGradient(badgeColors))
+                                .glassSheen(1.2f)
+                                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.05f))), RoundedCornerShape(11.dp)),
+                            contentAlignment = Alignment.Center
+                        ) { Text(badge, color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(c.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
+                            Text(
+                                listOf(c.serverText, c.stream.format.uppercase()).filter { it.isNotBlank() }.joinToString(" · "),
+                                color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp
+                            )
+                        }
+                        if (sel) {
+                            Row(
+                                Modifier.glassAccent(CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Playing", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+                        } else {
+                            Box(Modifier.size(22.dp).clip(CircleShape).border(1.5.dp, Color.White.copy(alpha = 0.25f), CircleShape))
+                        }
                     }
-                    if (sel) Icon(Icons.Rounded.Check, contentDescription = "Playing", tint = CinedorMagenta, modifier = Modifier.size(22.dp))
                 }
             }
         }

@@ -1512,4 +1512,4 @@ private fun ChromiumFallbackVideoView(
 
 
 /** Height of the black strip under the video in the small (portrait) player. */
-val PORTRAIT_CONTROLS_STRIP = 46.dp
+val PORTRAIT_CONTROLS_STRIP = 0.dp

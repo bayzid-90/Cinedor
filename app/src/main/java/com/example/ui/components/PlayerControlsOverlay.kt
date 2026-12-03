@@ -615,7 +615,115 @@ internal fun CinedorPlayerControlsOverlay(
                     } else {
                         Spacer(modifier = Modifier.weight(1f))
                     }
+                    // Small player: round buttons at the top right, over the video.
+                    if (!isFullscreen) {
+                    Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TopOverlayActionItem(
+                            icon = Icons.Rounded.Speed,
+                            label = if (playbackSpeed == 1.0f) "Speed" else "Speed ${playbackSpeed}x",
+                            active = playbackSpeed != 1.0f,
+                            onClick = {
+                                interactionTick++
+                                if (onSetSpeed != null) openPanel = PlayerPanel.SPEED else onCycleSpeed()
+                            },
+                            round = true,
+                                testTag = "player_speed_button"
+                        )
 
+                        if (onSetResize != null) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.AspectRatio,
+                                label = "Resize · " + resizeOption.label.substringBefore(' '),
+                                active = resizeOption != VideoResizeOption.FIT || zoomLevel > 1.01f,
+                                onClick = {
+                                    interactionTick++
+                                    openPanel = PlayerPanel.ZOOM
+                                },
+                                round = true,
+                                testTag = "player_zoom_button"
+                            )
+                        }
+
+                        if (streams.isNotEmpty() || videoTracks.size > 1) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.HighQuality,
+                                label = "Quality · " + when {
+                                    videoTracks.size > 1 && videoAuto -> "Auto"
+                                    videoTracks.size > 1 -> videoTracks.firstOrNull { it.selected }?.label ?: "Auto"
+                                    else -> selectedStream.quality.ifBlank { "HD" }
+                                },
+                                active = false,
+                                onClick = {
+                                    interactionTick++
+                                    openPanel = PlayerPanel.QUALITY
+                                },
+                                round = true,
+                                testTag = "player_quality_button"
+                            )
+                        }
+
+                        if (audioTracks.size > 1 || streamLanguages.size > 1) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.Translate,
+                                label = "Audio",
+                                active = false,
+                                onClick = {
+                                    interactionTick++
+                                    openPanel = PlayerPanel.AUDIO
+                                },
+                                round = true,
+                                testTag = "player_audio_button"
+                            )
+                        }
+
+                        run {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.ClosedCaption,
+                                label = "Subtitles",
+                                active = selectedCaption != null,
+                                onClick = {
+                                    interactionTick++
+                                    openPanel = PlayerPanel.CAPTIONS
+                                },
+                                round = true,
+                                testTag = "player_caption_button"
+                            )
+                        }
+
+                        if (AppSettings.pipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.PictureInPictureAlt,
+                                label = "PiP",
+                                active = false,
+                                onClick = {
+                                    interactionTick++
+                                    PipState.requestPip?.invoke()
+                                },
+                                round = true,
+                                testTag = "player_pip_button"
+                            )
+                        }
+
+                        // Lock screen toggle in Fullscreen mode
+                        if (isFullscreen) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.LockOpen,
+                                label = "Lock",
+                                active = false,
+                                onClick = {
+                                    isLocked = true
+                                    controlsVisible = true
+                                    interactionTick++
+                                },
+                                round = true,
+                                testTag = "player_lock_button"
+                            )
+                        }
+                    }
+                    }
                 }
 
                 // Fullscreen Center Transport (-10s • Play/Pause • +10s); Portrait stays clean like MovieBox!
@@ -815,7 +923,8 @@ internal fun CinedorPlayerControlsOverlay(
                             )
                         }
                     }
-                    // Player buttons in one tidy row under the seek bar (labels in fullscreen).
+                    // Full screen: player buttons in one bar under the seek bar, with labels.
+                    if (isFullscreen) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = if (isFullscreen) 6.dp else 2.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -922,6 +1031,7 @@ internal fun CinedorPlayerControlsOverlay(
                                 testTag = "player_lock_button"
                             )
                         }
+                    }
                     }
                 }
             }
@@ -1336,8 +1446,24 @@ private fun TopOverlayActionItem(
     active: Boolean,
     onClick: () -> Unit,
     testTag: String,
-    showLabel: Boolean = false
+    showLabel: Boolean = false,
+    round: Boolean = false
 ) {
+    if (round) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(if (active) CinedorMagenta else Color.Black.copy(alpha = 0.42f))
+                .border(1.dp, Color.White.copy(alpha = if (active) 0f else 0.18f), CircleShape)
+                .clickable(onClick = onClick)
+                .testTag(testTag),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(imageVector = icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        return
+    }
     val tint = if (active) CinedorMagenta else Color.White
     Row(
         modifier = Modifier
