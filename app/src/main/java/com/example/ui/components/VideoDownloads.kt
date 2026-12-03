@@ -147,7 +147,10 @@ fun DownloadQualitySheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = ObsidianSurface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        dragHandle = {
+            Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(42.dp, 5.dp).clip(CircleShape).background(TextMuted.copy(alpha = 0.5f)))
+        }
     ) {
         Column(
             modifier = Modifier
@@ -159,18 +162,17 @@ fun DownloadQualitySheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(CinetorRedSoft),
+                        .size(46.dp)
+                        .glassAccent(RoundedCornerShape(15.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, tint = CinetorRed, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Download, contentDescription = null, tint = OnAccent, modifier = Modifier.size(24.dp))
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Download",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 19.sp),
                         color = TextPrimary
                     )
                     Text(
@@ -192,19 +194,30 @@ fun DownloadQualitySheet(
                     modifier = Modifier.padding(vertical = 16.dp)
                 )
             } else {
-                Text(
-                    text = "Saved inside the app • find it in Me › Downloads",
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                    color = CinetorRed
-                )
-                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassFill(RoundedCornerShape(14.dp), 0.1f)
+                        .glassRim(RoundedCornerShape(14.dp), 0.5f)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.DownloadDone, contentDescription = null, tint = CinetorRed, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Saved inside the app · watch offline from Me › Downloads",
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                        color = TextSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = "Choose a quality",
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                    color = TextMuted
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                    color = TextPrimary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // Only the qualities this video really has are listed.
                     val dlStreams = streams.filter { it.isDownloadable() }
                     // One row per quality AND server (Server 1 and Server 2 files are both listed).
@@ -223,9 +236,11 @@ fun DownloadQualitySheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isStarted) CinetorRedSoft else ObsidianSurfaceVariant.copy(alpha = 0.6f))
-                                .border(1.dp, if (isStarted) CinetorRed.copy(alpha = 0.4f) else ObsidianBorder, RoundedCornerShape(14.dp))
+                                .glassFill(RoundedCornerShape(20.dp), if (isStarted) 0.0f else 0.22f)
+                                .then(
+                                    if (isStarted) Modifier.border(1.dp, CinetorRed.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+                                    else Modifier.glassRim(RoundedCornerShape(20.dp))
+                                )
                                 .clickable(enabled = downloadable && !isStarted) {
                                     if (enqueueVideoDownload(context, title, opt, posterUrl)) {
                                         started.add(opt.url)
@@ -239,21 +254,31 @@ fun DownloadQualitySheet(
                                         Toast.makeText(context, "Couldn't start download", Toast.LENGTH_SHORT).show()
                                     }
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = if (downloadable) Icons.Rounded.HighQuality else Icons.Rounded.Stream,
-                                contentDescription = null,
-                                tint = if (downloadable) CinetorRed else TextMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .then(
+                                        if (downloadable) Modifier.glassAccent(RoundedCornerShape(14.dp))
+                                        else Modifier.glassBubble(RoundedCornerShape(14.dp))
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (downloadable) Icons.Rounded.HighQuality else Icons.Rounded.Stream,
+                                    contentDescription = null,
+                                    tint = if (downloadable) OnAccent else TextMuted,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = step?.label ?: opt.quality.ifBlank { opt.label }.ifBlank { "Auto" },
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
                                         color = if (downloadable && exact) TextPrimary else TextMuted
                                     )
                                     if (step != null) {
@@ -292,16 +317,15 @@ fun DownloadQualitySheet(
                             if (downloadable) {
                                 Box(
                                     modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isStarted) ObsidianSurface else CinetorRed),
+                                        .size(40.dp)
+                                        .then(if (isStarted) Modifier.glassBubble(CircleShape) else Modifier.glassAccent(CircleShape)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = if (isStarted) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                                         contentDescription = "Download ${opt.quality}",
                                         tint = if (isStarted) CinetorRed else OnAccent,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }

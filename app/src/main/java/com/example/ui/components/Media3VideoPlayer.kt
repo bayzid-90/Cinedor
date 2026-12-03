@@ -580,8 +580,6 @@ fun CinePulseVideoPlayer(
         if (!videoReallyPlaying || announcedFor == title) return@LaunchedEffect
         announcedFor = title
         if (stream.label.contains("Live", ignoreCase = true)) return@LaunchedEffect
-        // Only when a video starts from the beginning, not when it is resumed.
-        if (initialPositionMs > 10_000L) return@LaunchedEffect
         CinedorVoice.announce(
             context,
             onStart = { playerForVoice?.volume = 0.15f },
@@ -1124,14 +1122,14 @@ fun CinePulseVideoPlayer(
                 },
                 onSeekTo = { targetMs ->
                     val clamped = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
-                    VoiceReplay.onSeek(exoPlayer.currentPosition, clamped)
+                    VoiceReplay.onSeek(exoPlayer.currentPosition, clamped, durationMs)
                     exoPlayer.seekTo(clamped)
                     currentPositionMs = clamped
                 },
                 onSeekBy = { deltaMs ->
                     val target = (exoPlayer.currentPosition + deltaMs).coerceAtLeast(0L)
                     val clamped = if (durationMs > 0L) target.coerceAtMost(durationMs) else target
-                    VoiceReplay.onSeek(exoPlayer.currentPosition, clamped)
+                    VoiceReplay.onSeek(exoPlayer.currentPosition, clamped, durationMs)
                     exoPlayer.seekTo(clamped)
                     currentPositionMs = clamped
                 },
@@ -1229,12 +1227,14 @@ fun CinePulseVideoPlayer(
                 onTogglePlayPause = { js("if(v.paused||v.ended){v.play();}else{v.pause();}") },
                 onSeekTo = { targetMs ->
                     val clamped = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
+                    VoiceReplay.onSeek(currentPositionMs, clamped, durationMs)
                     js("v.currentTime=${clamped / 1000.0};")
                     currentPositionMs = clamped
                 },
                 onSeekBy = { deltaMs ->
                     val target = (currentPositionMs + deltaMs).coerceAtLeast(0L)
                     val clamped = if (durationMs > 0L) target.coerceAtMost(durationMs) else target
+                    VoiceReplay.onSeek(currentPositionMs, clamped, durationMs)
                     js("v.currentTime=${clamped / 1000.0};")
                     currentPositionMs = clamped
                 },
@@ -1531,7 +1531,12 @@ val PORTRAIT_CONTROLS_STRIP = 0.dp
 /** Counts "back to the start" jumps, so the voice line is said again (not on a small skip). */
 object VoiceReplay {
     var tick by androidx.compose.runtime.mutableIntStateOf(0)
-    fun onSeek(fromMs: Long, toMs: Long) {
-        if (fromMs > 15_000L && toMs < 3_000L) tick++
+    fun onSeek(fromMs: Long, toMs: Long, durationMs: Long = 0L) {
+        // Pulled back to the start (from anywhere a few seconds in): play the line again. On a long
+        // video the very left of the seek bar is hard to hit exactly, so "start" is the first
+        // 1.5 % of the video (at least 5 s, at most 60 s).
+        val startZone = (durationMs * 15 / 1000).coerceIn(5_000L, 60_000L)
+        // A small skip back inside the first minute only counts when it lands on the first 5 s.
+        if (toMs <= startZone && (fromMs > startZone || toMs < 5_000L) && fromMs - toMs > 4_000L) tick++
     }
 }

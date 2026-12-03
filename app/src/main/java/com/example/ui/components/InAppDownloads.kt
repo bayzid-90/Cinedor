@@ -21,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -371,7 +373,7 @@ private fun DownloadRow(
                 }
                 val stateText = when (entry.state) {
                     DownloadState.QUEUED -> "Waiting…"
-                    DownloadState.RUNNING -> "Downloading ${(entry.progress * 100).toInt()}%"
+                    DownloadState.RUNNING -> "Downloading"
                     DownloadState.PAUSED -> "Paused"
                     DownloadState.DONE -> "Downloaded"
                     DownloadState.FAILED -> "Failed"
@@ -386,47 +388,73 @@ private fun DownloadRow(
             }
             if (entry.state == DownloadState.RUNNING) {
                 val bps = DownloadSpeedTracker.speeds[rec.id] ?: 0L
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Rounded.Download,
-                        contentDescription = null,
-                        tint = CinetorRed,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
+                    // Speed chip (MB/s or KB/s) and time left chip.
+                    Row(
+                        modifier = Modifier
+                            .glassAccent(CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, tint = OnAccent, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = if (bps > 0L) "${Formatter.formatShortFileSize(context, bps)}/s" else "Starting…",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 12.sp),
+                            color = OnAccent,
+                            maxLines = 1
+                        )
+                    }
                     val left = entry.totalBytes - entry.downloadedBytes
                     val eta = if (bps > 0L && left > 0L) formatEta(left / bps) else ""
-                    Text(
-                        text = buildString {
-                            append(if (bps > 0L) "${Formatter.formatShortFileSize(context, bps)}/s" else "Starting…")
-                            if (eta.isNotBlank()) append("  ·  $eta left")
-                        },
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
-                        color = CinetorRed,
-                        maxLines = 1
-                    )
+                    if (eta.isNotBlank()) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "$eta left",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+                            color = TextSecondary,
+                            modifier = Modifier
+                                .glassFill(CircleShape, 0.1f)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
             if (!done && entry.state != DownloadState.FAILED) {
                 Spacer(modifier = Modifier.height(8.dp))
                 if (entry.totalBytes > 0L) {
-                    LinearProgressIndicator(
-                        progress = { entry.progress },
-                        color = CinetorRed,
-                        trackColor = CinetorRedSoft,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(CircleShape)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(7.dp)
+                                .clip(CircleShape)
+                                .background(CinetorRedSoft)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(entry.progress.coerceIn(0f, 1f))
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(Brush.horizontalGradient(listOf(CinetorRed.copy(alpha = 0.7f), CinetorRed)))
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            "${(entry.progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 12.sp),
+                            color = TextPrimary
+                        )
+                    }
                 } else {
                     LinearProgressIndicator(
                         color = CinetorRed,
                         trackColor = CinetorRedSoft,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp)
+                            .height(6.dp)
                             .clip(CircleShape)
                     )
                 }
@@ -436,9 +464,8 @@ private fun DownloadRow(
             val running = entry.state == DownloadState.RUNNING || entry.state == DownloadState.QUEUED
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(if (running) CinetorRedSoft else CinetorRed)
+                    .size(42.dp)
+                    .then(if (running) Modifier.glassBubble(CircleShape) else Modifier.glassAccent(CircleShape))
                     .clickable {
                         if (running) CinedorDownloader.pause(context, rec.id)
                         else CinedorDownloader.resume(context, rec.id)
@@ -520,6 +547,12 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
     var durationMs by remember { mutableLongStateOf(0L) }
     var speed by remember { mutableFloatStateOf(1f) }
     var resize by remember { mutableStateOf(VideoResizeOption.FIT) }
+    var pinchAcc by remember { mutableFloatStateOf(1f) }
+    // Leaving full screen: back to the whole picture (a zoom made for landscape would crop the
+    // video badly on the tall portrait screen).
+    androidx.compose.runtime.LaunchedEffect(isFullscreen) {
+        if (!isFullscreen) { resize = VideoResizeOption.FIT; pinchScale = 1f; pinchAcc = 1f }
+    }
     val speeds = remember { listOf(1f, 1.25f, 1.5f, 2f, 0.75f) }
 
     val player = remember(record.filePath) {
@@ -532,9 +565,7 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
     // Downloaded videos also start with the Cinedor voice line (works offline: saved MP3 or phone voice).
     androidx.compose.runtime.LaunchedEffect(record.filePath) {
         kotlinx.coroutines.delay(600) // let the video begin first
-        if (player.currentPosition <= 10_000L) {
-            CinedorVoice.announce(context, onStart = { player.volume = 0.15f }, onDone = { player.volume = 1f })
-        }
+        CinedorVoice.announce(context, onStart = { player.volume = 0.15f }, onDone = { player.volume = 1f })
     }
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
 
@@ -627,7 +658,10 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                     view.scaleY = sc
                 },
                 onRelease = { view -> view.player = null },
-                modifier = Modifier.fillMaxSize()
+                // Portrait: the video sits in the middle at its own 16:9 shape instead of being
+                // blown up to fill the tall screen.
+                modifier = if (isFullscreen) Modifier.fillMaxSize()
+                else Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.Center)
             )
             CinedorPlayerControlsOverlay(
                 title = "${record.title} • ${record.quality}",
@@ -677,7 +711,15 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                 onSelectStream = {},
                 onSelectCaption = {},
                 modifier = if (isFullscreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding(),
-                onPinchZoom = { z -> pinchScale = (pinchScale * z).coerceIn(1f, 3f) },
+                // Like Netflix: pinch out = fill the screen, pinch in = whole picture.
+                onPinchZoom = { z ->
+                    if (isFullscreen) {
+                        pinchAcc *= z
+                        if (pinchAcc > 1.12f && resize != VideoResizeOption.ZOOM) { resize = VideoResizeOption.ZOOM; pinchScale = 1f; pinchAcc = 1f }
+                        else if (pinchAcc < 0.89f && resize != VideoResizeOption.FIT) { resize = VideoResizeOption.FIT; pinchScale = 1f; pinchAcc = 1f }
+                        else if (pinchAcc > 1.6f || pinchAcc < 0.6f) pinchAcc = 1f
+                    }
+                },
                 onHoldSpeed = { holding ->
                     player.playbackParameters = PlaybackParameters(if (holding) 2f else speed)
                 },
@@ -743,13 +785,39 @@ fun DownloadsPage(modifier: Modifier = Modifier) {
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Storage bar
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        // Storage card: how much Cinedor uses and how much space is left, in one glass card.
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .glassFill(RoundedCornerShape(22.dp), 0.3f)
+                .glassRim(RoundedCornerShape(22.dp))
+                .padding(14.dp)
+        ) {
             val usedOther = (totalBytes - freeBytes - usedBytes).coerceAtLeast(0L)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).glassAccent(RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, tint = OnAccent, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Storage", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = TextSecondary)
+                    Text(
+                        "Cinedor uses ${Formatter.formatShortFileSize(context, usedBytes)}",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
+                        color = TextPrimary
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(Formatter.formatShortFileSize(context, freeBytes), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp), color = TextPrimary)
+                    Text("free of ${Formatter.formatShortFileSize(context, totalBytes)}", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TextSecondary)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
+                    .height(10.dp)
                     .clip(CircleShape)
                     .background(ObsidianSurfaceVariant)
             ) {
@@ -759,70 +827,83 @@ fun DownloadsPage(modifier: Modifier = Modifier) {
                     if (appFrac > 0f) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(appFrac.coerceAtLeast(0.01f))
-                                .height(8.dp)
-                                .background(CinetorRed)
+                                .fillMaxWidth(appFrac.coerceAtLeast(0.015f))
+                                .fillMaxSize()
+                                .background(Brush.horizontalGradient(listOf(CinetorRed.copy(alpha = 0.75f), CinetorRed)))
                         )
                     }
                     if (otherFrac > 0f) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(otherFrac / (1f - appFrac).coerceAtLeast(0.01f))
-                                .height(8.dp)
-                                .background(Color(0xFF6E6F78))
+                                .fillMaxSize()
+                                .background(Color(0xFF6E6F78).copy(alpha = 0.8f))
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(CinetorRed)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "Cinedor ${Formatter.formatShortFileSize(context, usedBytes)}",
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                    color = TextSecondary,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "Free ${Formatter.formatShortFileSize(context, freeBytes)} of ${Formatter.formatShortFileSize(context, totalBytes)}",
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                    color = TextSecondary
-                )
+                Box(Modifier.size(8.dp).clip(CircleShape).background(CinetorRed))
+                Spacer(Modifier.width(5.dp))
+                Text("Cinedor", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TextSecondary)
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF6E6F78)))
+                Spacer(Modifier.width(5.dp))
+                Text("Other apps", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TextSecondary)
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(ObsidianSurfaceVariant))
+                Spacer(Modifier.width(5.dp))
+                Text("Free", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TextSecondary)
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Filter chips
+        // Filter tabs: full width, each tab takes an equal share, with a count bubble.
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .glassFill(CircleShape, 0.2f)
+                .glassRim(CircleShape, 0.7f)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             listOf("Active" to activeList.size, "Completed" to doneList.size, "Failed" to failedList.size)
                 .forEachIndexed { idx, (label, count) ->
                     val sel = filter == idx
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .height(34.dp)
-                            .clip(CircleShape)
-                            .background(if (sel) CinetorRed else ChipBg)
-                            .clickable { filter = idx }
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
+                            .weight(1f)
+                            .height(42.dp)
+                            .then(if (sel) Modifier.glassAccent(CircleShape) else Modifier.clip(CircleShape))
+                            .clickable { filter = idx },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "$label $count",
+                            text = label,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 13.sp
                             ),
-                            color = if (sel) OnAccent else TextPrimary.copy(alpha = 0.8f)
+                            color = if (sel) OnAccent else TextPrimary.copy(alpha = 0.85f),
+                            maxLines = 1
                         )
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (sel) Color.White.copy(alpha = 0.25f) else ObsidianSurfaceVariant)
+                                .padding(horizontal = 7.dp, vertical = 1.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "$count",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                                color = if (sel) OnAccent else TextSecondary
+                            )
+                        }
                     }
                 }
         }

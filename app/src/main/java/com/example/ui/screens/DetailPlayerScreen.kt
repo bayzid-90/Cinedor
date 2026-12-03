@@ -1372,29 +1372,34 @@ private fun MovieBoxActionPill(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
-    // Solid liquid-glass tile: icon on top, label underneath. The main action (Download) and
-    // anything switched on are coloured glass.
-    val shape = RoundedCornerShape(18.dp)
+    // Round glass button with the label underneath (like a big icon frame). The main action
+    // (Download) and anything switched on are coloured glass.
     Column(
         modifier = modifier
-            .height(62.dp)
-            .then(if (active) Modifier.glassAccent(shape) else Modifier.glassFill(shape, 0.28f).glassRim(shape))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
             .testTag(testTag),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (active) Color.White else TextPrimary,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(modifier = Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .then(if (active) Modifier.glassAccent(CircleShape) else Modifier.glassFill(CircleShape, 0.28f).glassRim(CircleShape)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active) Color.White else TextPrimary,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp),
-            color = if (active) Color.White else TextPrimary,
+            color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
