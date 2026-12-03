@@ -228,7 +228,18 @@ fun AppUpdatePrompt(manualCheck: Boolean = false, onFinished: () -> Unit = {}) {
     var speed by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(Unit) {
-        val latest = AppUpdater.fetchLatest()
+        var latest = AppUpdater.fetchLatest()
+        // Forced update from the Admin panel, but GitHub couldn't be reached: still show the
+        // update window (with the always-current download link), so nobody is left on an old build.
+        val minCode = RemoteConsole.config?.minVersionCode ?: 0
+        if (latest == null && minCode > AppUpdater.currentVersionCode) {
+            latest = AppUpdateInfo(
+                versionCode = minCode,
+                versionName = "Cinedor 1.0.$minCode",
+                apkUrl = "https://github.com/bayzid-90/Cinedor/releases/latest/download/Cinedor.apk",
+                notes = ""
+            )
+        }
         if (latest != null && latest.versionCode > AppUpdater.currentVersionCode) {
             info = latest
         } else {
