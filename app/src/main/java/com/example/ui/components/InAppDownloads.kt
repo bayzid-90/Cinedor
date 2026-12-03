@@ -529,9 +529,12 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
             playWhenReady = true
         }
     }
-    // Downloaded videos also start with the Cinedor voice line.
+    // Downloaded videos also start with the Cinedor voice line (works offline: saved MP3 or phone voice).
     androidx.compose.runtime.LaunchedEffect(record.filePath) {
-        CinedorVoice.announce(context, onStart = { player.volume = 0.15f }, onDone = { player.volume = 1f })
+        kotlinx.coroutines.delay(600) // let the video begin first
+        if (player.currentPosition <= 10_000L) {
+            CinedorVoice.announce(context, onStart = { player.volume = 0.15f }, onDone = { player.volume = 1f })
+        }
     }
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
 

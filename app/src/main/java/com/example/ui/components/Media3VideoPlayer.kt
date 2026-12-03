@@ -580,6 +580,8 @@ fun CinePulseVideoPlayer(
         if (!videoReallyPlaying || announcedFor == title) return@LaunchedEffect
         announcedFor = title
         if (stream.label.contains("Live", ignoreCase = true)) return@LaunchedEffect
+        // Only when a video starts from the beginning, not when it is resumed.
+        if (initialPositionMs > 10_000L) return@LaunchedEffect
         CinedorVoice.announce(
             context,
             onStart = { playerForVoice?.volume = 0.15f },

@@ -30,11 +30,35 @@ object CinedorVoice {
         val intro = RemoteConsole.config?.voiceIntro ?: com.example.data.remote.VoiceIntro()
         if (!intro.enabled) return
         if (intro.audioUrl.isNotBlank()) {
-            playAudio(intro.audioUrl, intro.text, context, onStart, onDone)
+            val saved = savedAudio(context, intro.audioUrl)
+            if (saved.exists() && saved.length() > 0) playAudio(saved.absolutePath, intro.text, context, onStart, onDone)
+            else {
+                playAudio(intro.audioUrl, intro.text, context, onStart, onDone)
+                saveAudioCopy(context.applicationContext, intro.audioUrl, saved)
+            }
         } else {
             speak(context.applicationContext, intro.text, onStart, onDone)
         }
     }
+
+    /** Where the Admin's voice MP3 is kept on the phone, so downloaded videos say it offline too. */
+    private fun savedAudio(context: Context, url: String) =
+        java.io.File(context.filesDir, "voice_intro_" + Integer.toHexString(url.hashCode()) + ".mp3")
+
+    private fun saveAudioCopy(context: Context, url: String, target: java.io.File) {
+        Thread {
+            runCatching {
+                val tmp = java.io.File(target.parentFile, target.name + ".part")
+                java.net.URL(url).openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                if (tmp.length() > 0) tmp.renameTo(target)
+            }
+        }.start()
+    }
+
+    private fun online(context: Context): Boolean = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(false)
 
     fun stop() {
         runCatching { tts?.stop() }
@@ -78,8 +102,15 @@ object CinedorVoice {
                     override fun onStart(utteranceId: String?) { main.post(onStart) }
                     override fun onDone(utteranceId: String?) { main.post(onDone) }
                     @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) { main.post(onDone) }
+                    override fun onError(utteranceId: String?) {
+                        // The online voice failed (e.g. no internet): say it again with a phone voice.
+                        if (utteranceId == "cinedor_intro") main.post {
+                            pickBestVoice(t, allowOnline = false)
+                            t.speak(spoken(text), TextToSpeech.QUEUE_FLUSH, null, "cinedor_intro_offline")
+                        } else main.post(onDone)
+                    }
                 })
+                pickBestVoice(t, allowOnline = online(context))
                 t.speak(spoken(text), TextToSpeech.QUEUE_FLUSH, null, "cinedor_intro")
             }
             Unit
@@ -89,7 +120,7 @@ object CinedorVoice {
         if (tts == null) {
             tts = TextToSpeech(context) { status ->
                 if (status == TextToSpeech.SUCCESS) {
-                    tts?.let { pickBestVoice(it) }
+                    tts?.let { pickBestVoice(it, allowOnline = online(context)) }
                     ready = true
                     pending?.invoke()
                 }
@@ -110,11 +141,12 @@ object CinedorVoice {
         }.replace(Regex("(?i)\\bfrom\\b"), "from,")
 
     /** The most natural English voice on the phone (high-quality / online voices sound real). */
-    private fun pickBestVoice(t: TextToSpeech) {
+    private fun pickBestVoice(t: TextToSpeech, allowOnline: Boolean = true) {
         runCatching {
             t.language = Locale.US
             val voices = t.voices.orEmpty().filter { v ->
-                v.locale.language == "en" && !v.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+                v.locale.language == "en" && !v.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) &&
+                    (allowOnline || !v.isNetworkConnectionRequired)
             }
             val best = voices.maxByOrNull { v ->
                 var score = v.quality
