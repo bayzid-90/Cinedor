@@ -41,6 +41,33 @@ object CinedorVoice {
         }
     }
 
+    /**
+     * Gets the voice ready at app start (saves the Admin's MP3 on the phone, or starts the phone's
+     * voice engine), so the line plays the moment a video starts instead of after a delay.
+     */
+    fun warmUp(context: Context) {
+        val app = context.applicationContext
+        val intro = RemoteConsole.config?.voiceIntro ?: com.example.data.remote.VoiceIntro()
+        if (!intro.enabled) return
+        if (intro.audioUrl.isNotBlank()) {
+            val saved = savedAudio(app, intro.audioUrl)
+            if (!(saved.exists() && saved.length() > 0)) saveAudioCopy(app, intro.audioUrl, saved)
+        }
+        // The phone voice is the fallback either way: start its engine now (it takes a second or two).
+        main.post {
+            if (tts == null) {
+                tts = TextToSpeech(app) { status ->
+                    if (status == TextToSpeech.SUCCESS) {
+                        tts?.let { pickBestVoice(it, allowOnline = online(app)) }
+                        ready = true
+                        pending?.invoke()
+                    }
+                    pending = null
+                }
+            }
+        }
+    }
+
     /** Where the Admin's voice MP3 is kept on the phone, so downloaded videos say it offline too. */
     private fun savedAudio(context: Context, url: String) =
         java.io.File(context.filesDir, "voice_intro_" + Integer.toHexString(url.hashCode()) + ".mp3")

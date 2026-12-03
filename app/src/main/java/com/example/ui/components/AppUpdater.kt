@@ -81,6 +81,36 @@ object AppUpdater {
     val currentVersionName: String get() = BuildConfig.VERSION_NAME
 
     suspend fun fetchLatest(): AppUpdateInfo? = withContext(Dispatchers.IO) {
+        fetchFromApi() ?: fetchFromReleasePage()
+    }
+
+    /**
+     * Backup check when GitHub's API says no (it allows only 60 checks an hour per network, and
+     * mobile networks share one address): the public "latest release" page redirects to its tag.
+     */
+    private fun fetchFromReleasePage(): AppUpdateInfo? = runCatching {
+        val conn = (URL("https://github.com/bayzid-90/Cinedor/releases/latest").openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 8000
+            readTimeout = 8000
+            setRequestProperty("User-Agent", "Cinedor-App")
+        }
+        try {
+            val loc = conn.getHeaderField("Location").orEmpty()
+            val tag = loc.substringAfter("/releases/tag/", "").substringBefore('?')
+            val code = Regex("(\\d+)").findAll(tag).lastOrNull()?.value?.toIntOrNull() ?: return@runCatching null
+            AppUpdateInfo(
+                versionCode = code,
+                versionName = "Cinedor 1.0.$code",
+                apkUrl = "https://github.com/bayzid-90/Cinedor/releases/download/$tag/Cinedor.apk",
+                notes = ""
+            )
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
+
+    private fun fetchFromApi(): AppUpdateInfo? =
         runCatching {
             val conn = (URL(LATEST_URL).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
@@ -113,7 +143,6 @@ object AppUpdater {
                 conn.disconnect()
             }
         }.getOrNull()
-    }
 
     fun startDownload(context: Context, info: AppUpdateInfo): Long? = runCatching {
         val name = "Cinedor-${info.versionCode}.apk"

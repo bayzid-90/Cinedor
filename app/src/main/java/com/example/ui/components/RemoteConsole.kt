@@ -188,7 +188,10 @@ private fun openLink(context: Context, url: String) {
 @Composable
 fun ConsolePrompts() {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { RemoteConsole.refresh() }
+    LaunchedEffect(Unit) {
+        RemoteConsole.refresh()
+        CinedorVoice.warmUp(context)
+    }
     val cfg = RemoteConsole.config ?: return
     // Popups wait until the splash is gone and Home has had a moment to show.
     var settled by remember { mutableStateOf(false) }

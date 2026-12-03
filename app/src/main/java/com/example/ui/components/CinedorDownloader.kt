@@ -22,13 +22,16 @@ import kotlin.coroutines.coroutineContext
 
 /**
  * Cinedor's own video downloader.
- * - Splits big files into 4 parts downloaded at the same time (much faster than one connection)
+ * - Splits big files into 8 parts downloaded at the same time; a connection that finishes early
+ *   takes over half of the biggest part left, so one slow connection can't hold up the end
  * - Pause / Resume at any time, and continues after the app restarts
  * - Retries broken connections automatically
  */
 object CinedorDownloader {
     private const val PREFS = "cinedor_downloader"
-    private const val PARTS = 4
+    private const val PARTS = 8
+    /** A part with more than this left is split in two when another connection becomes free. */
+    private const val MIN_STEAL_BYTES = 3L * 1024 * 1024
     private const val MIN_SPLIT_BYTES = 8L * 1024 * 1024
     private const val UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 
@@ -40,7 +43,7 @@ object CinedorDownloader {
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val lock = Any()
 
-    private class Part(val start: Long, val end: Long, @Volatile var pos: Long)
+    private class Part(val start: Long, @Volatile var end: Long, @Volatile var pos: Long)
 
     private class Task(
         val id: Long,
@@ -71,10 +74,10 @@ object CinedorDownloader {
                     val h = o.optJSONObject("headers") ?: JSONObject()
                     val headers = h.keys().asSequence().associateWith { h.optString(it) }
                     val pa = o.optJSONArray("parts") ?: JSONArray()
-                    val parts = MutableList(pa.length()) { j ->
+                    val parts: MutableList<Part> = java.util.concurrent.CopyOnWriteArrayList(List(pa.length()) { j ->
                         val p = pa.getJSONObject(j)
                         Part(p.getLong("s"), p.getLong("e"), p.getLong("p"))
-                    }
+                    })
                     val t = Task(
                         id = o.getLong("id"),
                         url = o.getString("url"),
@@ -135,7 +138,7 @@ object CinedorDownloader {
         load(context)
         val t = tasks[id] ?: return Triple(DownloadState.FAILED, 0L, 0L)
         val done = if (t.single || t.parts.isEmpty()) File(t.filePath).let { if (it.exists()) it.length() else 0L }
-        else t.parts.sumOf { (it.pos - it.start).coerceAtLeast(0L) }
+        else t.parts.sumOf { (minOf(it.pos, it.end + 1) - it.start).coerceAtLeast(0L) }
         val state = if (t.state == DownloadState.RUNNING && jobs[id]?.isActive != true) DownloadState.PAUSED else t.state
         return Triple(state, done, t.total)
     }
@@ -218,18 +221,26 @@ object CinedorDownloader {
                 if (t.single) runSingle(t) else {
                     // A failing part (expired link "410", no internet...) only marks the download as
                     // failed; it must never escape and crash the app.
-                    t.parts.filter { it.pos <= it.end }
-                        .map { p ->
-                            async {
+                    // Each connection downloads its part, then takes over half of the biggest part
+                    // still left, so no slow connection holds up the end of the download.
+                    val first = t.parts.filter { it.pos <= it.end }
+                    val workers = maxOf(first.size, PARTS)
+                    val queue = java.util.concurrent.ConcurrentLinkedQueue(first)
+                    List(workers) {
+                        async {
+                            var p: Part? = queue.poll() ?: steal(t)
+                            while (p != null && isActive) {
                                 try {
                                     runPart(t, p)
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
                                 } catch (_: Throwable) {
+                                    break
                                 }
+                                p = queue.poll() ?: steal(t)
                             }
                         }
-                        .awaitAll()
+                    }.awaitAll()
                 }
                 saver.cancel()
                 val complete = if (t.single) true else t.parts.all { it.pos > it.end }
@@ -270,16 +281,27 @@ object CinedorDownloader {
         if (ranges && total >= MIN_SPLIT_BYTES) {
             RandomAccessFile(file, "rw").use { it.setLength(total) }
             val size = total / PARTS
-            t.parts = MutableList(PARTS) { i ->
+            t.parts = java.util.concurrent.CopyOnWriteArrayList(List(PARTS) { i ->
                 val s = i * size
                 val e = if (i == PARTS - 1) total - 1 else (s + size - 1)
                 Part(s, e, s)
-            }
+            })
             t.single = false
         } else {
             t.single = true
-            t.parts = mutableListOf()
+            t.parts = java.util.concurrent.CopyOnWriteArrayList()
         }
+    }
+
+    /** Splits the part with the most left in two and returns the second half (or null). */
+    private fun steal(t: Task): Part? = synchronized(t) {
+        val victim = t.parts.maxByOrNull { it.end - it.pos } ?: return null
+        val left = victim.end - victim.pos + 1
+        if (left < MIN_STEAL_BYTES) return null
+        val oldEnd = victim.end
+        val mid = victim.pos + left / 2
+        victim.end = mid - 1
+        Part(mid, oldEnd, mid).also { t.parts.add(it) }
     }
 
     private suspend fun runPart(t: Task, p: Part) {
