@@ -950,55 +950,41 @@ fun DetailPlayerScreen(
                                 .background(Brush.verticalGradient(listOf(AccentBright, CinedorMagenta)))
                         )
                         Text("Episodes", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = TextPrimary)
-                        Text("${currentSeason.episodes.size} episodes", fontSize = 12.sp, color = TextMuted)
+                        Text("${currentSeason.title} · ${currentSeason.episodes.size} episodes", fontSize = 12.sp, color = TextMuted, maxLines = 1)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    // Season picker
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (seasons.size > 1 && currentSeason != null) {
-                            Box {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = Color.Transparent,
+                    // Season picker: every season as a glass chip in one swipeable row (no dropdown).
+                    if (seasons.size > 1 && currentSeason != null) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(bottom = 10.dp)
+                        ) {
+                            items(seasons, key = { "season_" + it.seasonNumber }) { se ->
+                                val sel = se.seasonNumber == currentSeason.seasonNumber
+                                val shape = RoundedCornerShape(16.dp)
+                                Column(
                                     modifier = Modifier
-                                        .glassBubble(RoundedCornerShape(14.dp))
-                                        .clickable { seasonDropdownExpanded = true }
+                                        .then(if (sel) Modifier.glassAccent(shape) else Modifier.glassFill(shape, 0.12f).glassRim(shape, 0.6f))
+                                        .clickable(enabled = !sel) {
+                                            val firstEp = se.episodes.firstOrNull()?.episode ?: 1
+                                            onSelectEpisode(se.seasonNumber, firstEp)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                        .testTag("season_chip_${se.seasonNumber}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = currentSeason.title,
-                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                                            color = TextPrimary
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Rounded.ExpandMore,
-                                            contentDescription = "Select season",
-                                            tint = TextSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                DropdownMenu(
-                                    expanded = seasonDropdownExpanded,
-                                    onDismissRequest = { seasonDropdownExpanded = false }
-                                ) {
-                                    seasons.forEach { se ->
-                                        DropdownMenuItem(
-                                            text = { Text(se.title) },
-                                            onClick = {
-                                                seasonDropdownExpanded = false
-                                                val firstEp = se.episodes.firstOrNull()?.episode ?: 1
-                                                onSelectEpisode(se.seasonNumber, firstEp)
-                                            }
-                                        )
-                                    }
+                                    Text(
+                                        text = se.title.ifBlank { "Season ${se.seasonNumber}" },
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.5.sp),
+                                        color = if (sel) Color.White else TextPrimary,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "${se.episodes.size} episodes",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                        color = if (sel) Color.White.copy(alpha = 0.85f) else TextMuted,
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }

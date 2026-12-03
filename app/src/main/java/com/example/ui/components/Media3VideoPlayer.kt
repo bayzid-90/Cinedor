@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
@@ -952,6 +953,29 @@ fun CinePulseVideoPlayer(
             )
         }
 
+        // Next Episode button near the end (credits), like Netflix: one tap starts the next one.
+        val remainingMs = if (durationMs > 0L) durationMs - currentPositionMs else Long.MAX_VALUE
+        if (onNextEpisode != null && !videoEnded && playbackError == null && durationMs > 180_000L &&
+            remainingMs in 1L..60_000L && !PipState.inPip && !PipState.inAppMini
+        ) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = if (isFullscreen) 110.dp else 64.dp)
+                    .glassAccent(RoundedCornerShape(50))
+                    .clickable { latestOnNextEpisode?.invoke() }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Next Episode" + (nextEpisodeLabel?.let { " · $it" } ?: ""),
+                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
         // Auto next episode: a 5-second countdown when an episode ends (Cancel stays on this one).
         if (videoEnded && onNextEpisode != null && playbackError == null) {
             var secondsLeft by remember { mutableIntStateOf(5) }
@@ -969,9 +993,11 @@ fun CinePulseVideoPlayer(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 18.dp, bottom = if (isFullscreen) 96.dp else 56.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.Black.copy(alpha = 0.78f))
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .glassSheen(0.6f)
+                        .glassRim(RoundedCornerShape(22.dp))
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
@@ -984,8 +1010,7 @@ fun CinePulseVideoPlayer(
                             "এখনই দেখুন",
                             color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(CrimsonPrimary)
+                                .glassAccent(RoundedCornerShape(50))
                                 .clickable { cancelled = true; latestOnNextEpisode?.invoke() }
                                 .padding(horizontal = 14.dp, vertical = 7.dp)
                         )
@@ -1096,6 +1121,8 @@ fun CinePulseVideoPlayer(
         // Custom MovieBox-faithful auto-hiding controls overlay (zero permanent clutter!)
         if (!isWebViewMode && playbackError == null && exoPlayer != null && !PipState.inPip && !PipState.inAppMini) {
             CinedorPlayerControlsOverlay(
+                nextEpisodeLabel = nextEpisodeLabel,
+                onNextEpisode = onNextEpisode?.let { { latestOnNextEpisode?.invoke() } },
                 title = title,
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
@@ -1210,6 +1237,8 @@ fun CinePulseVideoPlayer(
                 webViewRef?.evaluateJavascript("(function(){var v=document.getElementById('v');if(!v)return;$code})();", null)
             }
             CinedorPlayerControlsOverlay(
+                nextEpisodeLabel = nextEpisodeLabel,
+                onNextEpisode = onNextEpisode?.let { { latestOnNextEpisode?.invoke() } },
                 title = title,
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,

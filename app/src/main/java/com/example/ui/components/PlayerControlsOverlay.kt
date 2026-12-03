@@ -70,6 +70,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -169,7 +170,10 @@ internal fun CinedorPlayerControlsOverlay(
     onSelectVideoTrack: (PlayerTrackOption?) -> Unit = {},
     zoomLevel: Float = 1f,
     onSetZoom: ((Float) -> Unit)? = null,
-    onSetResize: ((VideoResizeOption) -> Unit)? = null
+    onSetResize: ((VideoResizeOption) -> Unit)? = null,
+    /** Series only: "S1 E3" and what to do for the Next Episode button. */
+    nextEpisodeLabel: String? = null,
+    onNextEpisode: (() -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     var containerHeightPx by remember { mutableIntStateOf(1) }
@@ -633,19 +637,7 @@ internal fun CinedorPlayerControlsOverlay(
                                 testTag = "player_speed_button"
                         )
 
-                        if (onSetResize != null) {
-                            TopOverlayActionItem(
-                                icon = Icons.Rounded.AspectRatio,
-                                label = "Resize · " + resizeOption.label.substringBefore(' '),
-                                active = resizeOption != VideoResizeOption.FIT || zoomLevel > 1.01f,
-                                onClick = {
-                                    interactionTick++
-                                    openPanel = PlayerPanel.ZOOM
-                                },
-                                round = true,
-                                testTag = "player_zoom_button"
-                            )
-                        }
+                        // Fit / Fill is the button next to full screen (bottom right), not up here.
 
                         if (streams.isNotEmpty() || videoTracks.size > 1) {
                             TopOverlayActionItem(
@@ -707,6 +699,16 @@ internal fun CinedorPlayerControlsOverlay(
                             )
                         }
 
+                        if (onNextEpisode != null) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.SkipNext,
+                                label = "Next episode",
+                                active = false,
+                                onClick = { interactionTick++; onNextEpisode() },
+                                round = true,
+                                testTag = "player_next_episode_button"
+                            )
+                        }
                         // Lock screen toggle in Fullscreen mode
                         if (isFullscreen) {
                             TopOverlayActionItem(
@@ -1016,6 +1018,16 @@ internal fun CinedorPlayerControlsOverlay(
                             )
                         }
 
+                        if (onNextEpisode != null) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.SkipNext,
+                                label = "Next" + (nextEpisodeLabel?.let { " · $it" } ?: " episode"),
+                                active = false,
+                                onClick = { interactionTick++; onNextEpisode() },
+                                showLabel = isFullscreen,
+                                testTag = "player_next_episode_button"
+                            )
+                        }
                         // Lock screen toggle in Fullscreen mode
                         if (isFullscreen) {
                             TopOverlayActionItem(
