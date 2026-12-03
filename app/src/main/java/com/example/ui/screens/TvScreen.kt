@@ -234,19 +234,15 @@ private fun ChannelTile(ch: TvChannel, favorite: Boolean, onToggleFavorite: () -
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(1.35f).clip(RoundedCornerShape(14.dp))
-                .background(
-                    if (showLogo) Brush.linearGradient(listOf(Color(0xFFF7F7FA), Color(0xFFE4E6EE)))
-                    else Brush.linearGradient(colors)
-                ),
+                .background(Brush.linearGradient(colors)),
             contentAlignment = Alignment.Center
         ) {
             if (showLogo) {
-                AsyncImage(
-                    model = candidates[logoIndex],
-                    contentDescription = ch.name,
-                    contentScale = ContentScale.Fit,
-                    onError = { logoIndex += 1 },
-                    modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 8.dp)
+                // Background adapts to the logo (dark behind white logos), next address on failure.
+                com.example.ui.components.ChannelLogo(
+                    candidates, ch.name,
+                    Modifier.fillMaxSize(),
+                    padding = 14.dp
                 )
             } else {
                 val initials = ch.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }.uppercase()

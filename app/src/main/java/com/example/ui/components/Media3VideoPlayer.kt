@@ -934,8 +934,10 @@ fun CinePulseVideoPlayer(
                 onRelease = { view ->
                     view.player = null
                 },
+                // Small player: the video sits above a strip where the player buttons live.
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(bottom = if (!isFullscreen && !PipState.inPip && !PipState.inAppMini) PORTRAIT_CONTROLS_STRIP else 0.dp)
                     .clipToBounds()
             )
         }
@@ -1505,3 +1507,7 @@ private fun ChromiumFallbackVideoView(
         modifier = modifier
     )
 }
+
+
+/** Height of the black strip under the video in the small (portrait) player. */
+val PORTRAIT_CONTROLS_STRIP = 46.dp

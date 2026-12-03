@@ -82,6 +82,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -251,9 +252,15 @@ fun DetailPlayerScreen(
                     .fillMaxSize()
                     .background(Color.Black)
             } else {
+                // 16:9 video plus a strip below it for the player buttons, so nothing covers the picture.
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
+                    .layout { measurable, constraints ->
+                        val w = constraints.maxWidth
+                        val h = w * 9 / 16 + com.example.ui.components.PORTRAIT_CONTROLS_STRIP.roundToPx()
+                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                        layout(w, h) { placeable.place(0, 0) }
+                    }
                     .background(Color.Black)
             }
         ) {
@@ -635,6 +642,7 @@ fun DetailPlayerScreen(
                     // Audio & dubs: one selector; the language choices open under it.
                     var audioOpen by remember { mutableStateOf(false) }
                     OptionSelectorButton(
+                        modifier = Modifier.fillMaxWidth(),
                         icon = Icons.Rounded.Translate,
                         title = "Audio & Dubs",
                         value = state.selectedStream?.audioLanguage?.ifBlank { null } ?: "Original",
@@ -857,33 +865,18 @@ fun DetailPlayerScreen(
                         val current = choices.firstOrNull { it.stream.url == state.selectedStream?.url }
                         Box(modifier = Modifier.padding(bottom = 10.dp)) {
                             OptionSelectorButton(
+                                modifier = Modifier.fillMaxWidth(),
                                 icon = Icons.Rounded.HighQuality,
                                 title = "Quality",
                                 value = current?.let { c -> listOf(c.title, c.serverText).filter { it.isNotBlank() }.joinToString(" · ") } ?: "Auto",
                                 onClick = { qualityOpen = true }
                             )
-                            DropdownMenu(expanded = qualityOpen, onDismissRequest = { qualityOpen = false }) {
-                                choices.forEach { choice ->
-                                    val selected = choice.stream.url == state.selectedStream?.url
-                                    DropdownMenuItem(
-                                        text = {
-                                            Column {
-                                                Text(
-                                                    (choice.badge?.let { "$it  " } ?: "") + choice.title,
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                    color = if (selected) CinedorMagenta else TextPrimary
-                                                )
-                                                Text(
-                                                    listOf(choice.serverText, choice.stream.format.uppercase()).filter { it.isNotBlank() }.joinToString(" · "),
-                                                    fontSize = 11.sp, color = TextSecondary
-                                                )
-                                            }
-                                        },
-                                        trailingIcon = { if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = CinedorMagenta) },
-                                        onClick = { qualityOpen = false; if (!selected) onSelectStream(choice.stream) }
-                                    )
-                                }
-                            }
+                            if (qualityOpen) QualitySheet(
+                                choices = choices,
+                                selectedUrl = state.selectedStream?.url,
+                                onPick = { st -> qualityOpen = false; if (st.url != state.selectedStream?.url) onSelectStream(st) },
+                                onDismiss = { qualityOpen = false }
+                            )
                         }
                     }
 
@@ -1469,31 +1462,87 @@ private fun DetailMetaChips(rating: String, chips: List<String>) {
 }
 
 
-/** A tidy full-width selector: icon, title, current value and an arrow. */
+/** A tidy selector card: coloured icon tile, small caption, the current choice in bold, and an arrow. */
 @Composable
 private fun OptionSelectorButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     value: String,
     onClick: () -> Unit,
-    expanded: Boolean = false
+    expanded: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glassBubble(RoundedCornerShape(16.dp))
+        modifier = modifier
+            .glassBubble(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = CinedorMagenta, modifier = Modifier.size(20.dp))
+        Box(
+            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
+                .background(Brush.linearGradient(listOf(CinedorMagenta, CinedorMagenta.copy(alpha = 0.7f)))),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp)) }
         Spacer(modifier = Modifier.width(10.dp))
-        Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        Spacer(modifier = Modifier.weight(1f))
-        Text(value, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = TextSecondary, fontSize = 11.5.sp, maxLines = 1)
+            Text(value, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Icon(
             if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
             contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp)
         )
+    }
+}
+
+/** Quality list as a bottom sheet: one row per quality and link, with a coloured quality badge. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun QualitySheet(
+    choices: List<QualityLadder.Choice>,
+    selectedUrl: String?,
+    onPick: (com.example.data.model.StreamOption) -> Unit,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF17121A)) {
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
+            Text("Quality", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+            Text("Pick a quality — every link of this video is here", color = Color.White.copy(alpha = 0.6f), fontSize = 12.5.sp)
+            Spacer(Modifier.height(14.dp))
+            choices.forEach { c ->
+                val sel = c.stream.url == selectedUrl
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (sel) CinedorMagenta.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
+                        .border(1.dp, if (sel) CinedorMagenta else Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                        .clickable { onPick(c.stream) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val badge = c.badge ?: "AUTO"
+                    val badgeColor = when (badge.uppercase()) {
+                        "4K" -> Color(0xFFFFB020); "FHD" -> Color(0xFF7C4DFF); "HD" -> Color(0xFF2E9BFF); "SD" -> Color(0xFF6B7280)
+                        else -> Color(0xFF22C55E)
+                    }
+                    Box(
+                        Modifier.width(48.dp).clip(RoundedCornerShape(8.dp)).background(badgeColor).padding(vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text(badge, color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(c.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(
+                            listOf(c.serverText, c.stream.format.uppercase()).filter { it.isNotBlank() }.joinToString(" · "),
+                            color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp
+                        )
+                    }
+                    if (sel) Icon(Icons.Rounded.Check, contentDescription = "Playing", tint = CinedorMagenta, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
     }
 }

@@ -1172,22 +1172,8 @@ private fun HomeLiveNow(onPlay: (com.example.data.remote.TvChannel) -> Unit, onV
                             .clip(CircleShape)
                             .background(Brush.linearGradient(listOf(Color(0xFF4FACFE), Color(0xFFB06AB3), Color(0xFFE5578A))))
                             .padding(3.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center
                     ) {
-                        var logoOk by remember(ch.logo) { mutableStateOf(ch.logo.isNotBlank()) }
-                        if (logoOk) {
-                            coil.compose.AsyncImage(
-                                model = ch.logo, contentDescription = ch.name,
-                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                                onError = { logoOk = false },
-                                modifier = Modifier.fillMaxSize().padding(12.dp)
-                            )
-                        } else {
-                            Text(ch.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }.uppercase(),
-                                color = Color(0xFF333333), fontWeight = FontWeight.Black, fontSize = 18.sp)
-                        }
+                        com.example.ui.components.ChannelLogo(ch.logoCandidates, ch.name, Modifier.fillMaxSize().clip(CircleShape))
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(ch.name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
