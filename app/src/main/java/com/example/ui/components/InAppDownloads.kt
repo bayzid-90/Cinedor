@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import kotlinx.coroutines.launch
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
@@ -33,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Movie
@@ -457,6 +459,28 @@ private fun DownloadRow(
                     tint = if (running) CinetorRed else OnAccent,
                     modifier = Modifier.size(20.dp)
                 )
+            }
+        }
+        if (entry.state == DownloadState.DONE) {
+            // Save a copy to the Gallery (Movies/Cinedor) to watch, share or move it anywhere.
+            val saveCtx = androidx.compose.ui.platform.LocalContext.current
+            val saveScope = androidx.compose.runtime.rememberCoroutineScope()
+            var saving by remember { mutableStateOf(false) }
+            IconButton(enabled = !saving, onClick = {
+                saving = true
+                android.widget.Toast.makeText(saveCtx, "Saving to Gallery…", android.widget.Toast.LENGTH_SHORT).show()
+                saveScope.launch {
+                    val r = GallerySaver.save(saveCtx, entry.record)
+                    saving = false
+                    android.widget.Toast.makeText(
+                        saveCtx,
+                        if (r.isSuccess) "Saved to Gallery · Movies/Cinedor" else "Couldn't save: " + (r.exceptionOrNull()?.message ?: "error"),
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }) {
+                if (saving) androidx.compose.material3.CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp), color = CinetorRed)
+                else Icon(Icons.Rounded.SaveAlt, contentDescription = "Save to Gallery", tint = TextMuted)
             }
         }
         IconButton(onClick = onDelete) {
