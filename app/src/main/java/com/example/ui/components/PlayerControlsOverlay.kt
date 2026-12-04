@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.DropdownMenu
@@ -629,6 +630,16 @@ internal fun CinedorPlayerControlsOverlay(
                     } else {
                         Spacer(modifier = Modifier.weight(1f))
                     }
+                    if (isFullscreen) {
+                        TopOverlayActionItem(
+                            icon = Icons.Rounded.Cast,
+                            label = "Cast",
+                            active = false,
+                            onClick = { interactionTick++; CastState.open = true },
+                            showLabel = true,
+                            testTag = "player_cast_button"
+                        )
+                    }
                     // Fullscreen: PiP sits at the top right corner.
                     if (isFullscreen && AppSettings.pipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         TopOverlayActionItem(
@@ -649,6 +660,14 @@ internal fun CinedorPlayerControlsOverlay(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        TopOverlayActionItem(
+                            icon = Icons.Rounded.Cast,
+                            label = "Cast",
+                            active = false,
+                            onClick = { interactionTick++; CastState.open = true },
+                            round = true,
+                            testTag = "player_cast_button_small"
+                        )
                         TopOverlayActionItem(
                             icon = Icons.Rounded.Speed,
                             label = if (playbackSpeed == 1.0f) "Speed" else "Speed ${playbackSpeed}x",

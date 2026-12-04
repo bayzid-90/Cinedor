@@ -277,7 +277,7 @@ fun DownloadQualitySheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = step?.label ?: opt.quality.ifBlank { opt.label }.ifBlank { "Auto" },
+                                        text = (step?.label?.let { l -> QualityLadder.variantOf(opt).let { v -> if (v.isNotBlank()) "$l $v" else l } }) ?: opt.quality.ifBlank { opt.label }.ifBlank { "Auto" },
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
                                         color = if (downloadable && exact) TextPrimary else TextMuted
                                     )

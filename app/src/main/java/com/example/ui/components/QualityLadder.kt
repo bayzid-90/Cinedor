@@ -67,9 +67,13 @@ object QualityLadder {
     fun serverOf(option: StreamOption): Int? =
         Regex("Server\\s*(\\d)", RegexOption.IGNORE_CASE).find(option.label)?.groupValues?.get(1)?.toIntOrNull()
 
-    /** One choice per quality AND server, so 720p from Server 1 and from Server 2 both show. */
-    data class Choice(val step: Step?, val server: Int?, val stream: StreamOption) {
-        val title: String get() = step?.label ?: stream.quality.ifBlank { "Auto" }
+    /** "HEVC" for x265 / HEVC files (smaller files of the same quality), else "". */
+    fun variantOf(option: StreamOption): String =
+        if (Regex("hevc|x265|10\\s?-?bit", RegexOption.IGNORE_CASE).containsMatchIn(option.quality + " " + option.label)) "HEVC" else ""
+
+    /** One choice per quality, variant (HEVC) AND server, so 720p and 720p HEVC, Server 1 and 2 all show. */
+    data class Choice(val step: Step?, val server: Int?, val stream: StreamOption, val variant: String = "") {
+        val title: String get() = (step?.label ?: stream.quality.ifBlank { "Auto" }) + if (variant.isNotBlank() && step != null) " $variant" else ""
         val badge: String? get() = step?.badge
         // Viewers never see the word "Server": the two sources show as Link 1 / Link 2.
         val serverText: String get() = server?.let { "Link $it" } ?: ""
@@ -78,9 +82,9 @@ object QualityLadder {
     fun choices(streams: List<StreamOption>, preferAudio: String? = null): List<Choice> {
         val pool = preferAudio?.let { a -> streams.filter { it.audioLanguage == a }.ifEmpty { streams } } ?: streams
         return pool
-            .groupBy { (stepFor(valueOf(it))?.value ?: 0) to (serverOf(it) ?: 0) }
-            .map { (key, list) -> Choice(stepFor(key.first), serverOf(list.first()), list.first()) }
-            .sortedWith(compareByDescending<Choice> { it.step?.value ?: 0 }.thenBy { it.server ?: 0 })
+            .groupBy { Triple(stepFor(valueOf(it))?.value ?: 0, serverOf(it) ?: 0, variantOf(it)) }
+            .map { (key, list) -> Choice(stepFor(key.first), serverOf(list.first()), list.first(), key.third) }
+            .sortedWith(compareByDescending<Choice> { it.step?.value ?: 0 }.thenBy { it.variant }.thenBy { it.server ?: 0 })
     }
 
     /** Same idea for video tracks inside an HLS stream (labels like "720p"). */

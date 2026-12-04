@@ -240,6 +240,16 @@ fun DetailPlayerScreen(
         )
     }
 
+    if (com.example.ui.components.CastState.open) {
+        val castDetail: MediaDetail? = (state.detailState as? UiState.Success)?.data
+        com.example.ui.components.CastSheet(
+            title = (castDetail?.item ?: item).title,
+            stream = state.selectedStream,
+            onDismiss = { com.example.ui.components.CastState.open = false },
+            onCasted = { if (PipState.videoPlaying) PipState.togglePlay?.invoke() }
+        )
+    }
+
     // The page takes the colour of the poster (or the channel logo for a live channel).
     val posterTint = com.example.ui.components.rememberPosterTint(item.posterUrl.ifBlank { item.backdropUrl })
     Column(
