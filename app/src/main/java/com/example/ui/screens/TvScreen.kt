@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.TvFavorites
 import com.example.data.remote.TvChannel
 import com.example.data.remote.TvChannels
+import com.example.ui.components.TvRemote
 import com.example.data.remote.TvHealth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -87,8 +88,9 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
     remember { TvFavorites.load(context) }
     val favKeys by TvFavorites.keys.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
-        TvHealth.lastChecked?.let { channels = it; return@LaunchedEffect }
+        TvHealth.lastChecked?.let { TvRemote.setChannels(TvChannels.load(context)); channels = it; return@LaunchedEffect }
         val list = TvChannels.load(context)
+        TvRemote.setChannels(list)
         channels = TvHealth.applyKnown(context, list)
         // Official logos are filled in as soon as they are ready (first time needs a download).
         val withLogos = TvChannels.withLogos(context, list)
@@ -213,6 +215,7 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
                 items(shown.distinctBy { it.id }, key = { it.id }) { ch ->
                     ChannelTile(
                         ch = ch,
+                        number = TvRemote.numberOf(ch),
                         favorite = TvFavorites.keyOf(ch) in favKeys,
                         onToggleFavorite = { TvFavorites.toggle(context, ch) }
                     ) { onPlay(ch) }
@@ -223,7 +226,7 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ChannelTile(ch: TvChannel, favorite: Boolean, onToggleFavorite: () -> Unit, onClick: () -> Unit) {
+private fun ChannelTile(ch: TvChannel, number: Int, favorite: Boolean, onToggleFavorite: () -> Unit, onClick: () -> Unit) {
     val colors = tilePalettes[ch.name.hashCode().mod(tilePalettes.size)]
     val candidates = remember(ch.logo, ch.logos) { ch.logoCandidates }
     var logoIndex by remember(candidates) { mutableStateOf(0) }
@@ -273,7 +276,7 @@ private fun ChannelTile(ch: TvChannel, favorite: Boolean, onToggleFavorite: () -
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(ch.name, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text((if (number > 0) "$number. " else "") + ch.name, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             if (TvHealth.isDown(ch)) "অফলাইন হতে পারে"
             else ch.sources.firstOrNull()?.quality?.takeIf { it != "Live" } ?: ch.group,

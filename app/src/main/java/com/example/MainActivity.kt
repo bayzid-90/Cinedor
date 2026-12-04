@@ -274,6 +274,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Remote control: channel keys / numbers on live TV, media keys and left-right seek while a video plays. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.example.ui.components.TvRemote.handle(this, event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onDestroy() {
         if (pipReceiverOn) runCatching { unregisterReceiver(pipActionReceiver) }
         pipReceiverOn = false
@@ -778,6 +784,10 @@ fun CinedorMainShell() {
     LaunchedEffect(selectedDetail?.id) {
         if (selectedDetail != null) com.example.ui.components.FullscreenAds.maybeShow()
     }
+    androidx.compose.runtime.SideEffect {
+        com.example.ui.components.TvRemote.liveChannelId = selectedDetail?.takeIf { it.source == "tv" }?.id
+        com.example.ui.components.TvRemote.openChannel = { viewModel.openTvChannel(it) }
+    }
     if (selectedDetail != null) {
         val detailDocId = sanitizeLocalDocId(selectedDetail.id, selectedDetail.title)
         val inWatchlist = watchlist.any { it.id == detailDocId || it.contentId == selectedDetail.id }
@@ -891,6 +901,7 @@ fun CinedorMainShell() {
                     }
                 }
             }
+            if (!mini) com.example.ui.components.TvRemoteOverlay()
             if (!mini) {
                 SnackbarHost(
                     hostState = snackbarHostState,

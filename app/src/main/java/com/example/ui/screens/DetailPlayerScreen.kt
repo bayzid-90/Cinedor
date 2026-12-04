@@ -270,6 +270,8 @@ fun DetailPlayerScreen(
                 // 16:9 video plus a strip below it for the player buttons, so nothing covers the picture.
                 Modifier
                     .fillMaxWidth()
+                    .padding(start = 10.dp, end = 10.dp, top = 6.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
                     .layout { measurable, constraints ->
                         val w = constraints.maxWidth
                         val h = (w * 0.5f).toInt() + com.example.ui.components.PORTRAIT_CONTROLS_STRIP.roundToPx()
