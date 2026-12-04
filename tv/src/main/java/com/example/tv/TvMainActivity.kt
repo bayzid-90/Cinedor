@@ -78,6 +78,20 @@ class TvMainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { CinedorTvTheme { TvRoot(vm) } }
     }
+
+    private val usedKeys = HashSet<Int>()
+
+    /** Live TV: channel keys, up/down and number keys are handled here, before the video view sees them. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        when (event.action) {
+            android.view.KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && vm.onPlayerKey(event.keyCode)) {
+                usedKeys.add(event.keyCode)
+                return true
+            }
+            android.view.KeyEvent.ACTION_UP -> if (usedKeys.remove(event.keyCode)) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
 }
 
 @Composable
@@ -104,11 +118,18 @@ private fun TvRoot(vm: TvViewModel) {
                 title = "Update needed",
                 message = "A newer Cinedor TV is available. Please install the latest version to keep watching."
             )
-            player != null -> PlayerScreen(
-                req = player!!,
-                onProgress = { pos, dur -> player?.let { vm.saveProgress(it, pos, dur) } },
-                onClose = vm::closePlayer
-            )
+            player != null -> {
+                val channelInput by vm.channelInput.collectAsStateWithLifecycle()
+                val channelBanner by vm.channelBanner.collectAsStateWithLifecycle()
+                PlayerScreen(
+                    req = player!!,
+                    onProgress = { pos, dur -> player?.let { vm.saveProgress(it, pos, dur) } },
+                    onClose = vm::closePlayer,
+                    onControlsVisible = { vm.playerControlsVisible = it },
+                    channelInput = channelInput,
+                    channelBanner = channelBanner
+                )
+            }
             detail != null -> {
                 val d = detail!!
                 BackHandler(onBack = vm::closeDetail)

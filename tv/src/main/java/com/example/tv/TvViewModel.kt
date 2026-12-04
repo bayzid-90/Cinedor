@@ -53,7 +53,9 @@ data class PlayRequest(
     val season: Int = 0,
     val episode: Int = 0,
     val startPositionMs: Long = 0L,
-    val isLive: Boolean = false
+    val isLive: Boolean = false,
+    /** Live TV: the channel's number in the list (1, 2, 3 …), shown on screen and used by the remote. */
+    val channelNumber: Int = 0
 )
 
 data class DetailUi(
@@ -286,11 +288,77 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         if (streams.isEmpty()) return
-        _player.value = PlayRequest(channel.name, streams, isLive = true)
+        val list = (_channels.value as? Load.Ready)?.data.orEmpty()
+        val idx = list.indexOf(channel).let { if (it >= 0) it else list.indexOfFirst { c -> c.id == channel.id } }
+        currentChannelIdx = idx
+        _player.value = PlayRequest(channel.name, streams, isLive = true, channelNumber = if (idx >= 0) idx + 1 else 0)
+        if (idx >= 0) showBanner("${idx + 1}  ·  ${channel.name}")
+    }
+
+    // ---- Remote control while a live channel plays: CH+/CH-, up/down, or type the channel number.
+    private val _channelInput = MutableStateFlow("")
+    val channelInput: StateFlow<String> = _channelInput.asStateFlow()
+    private val _channelBanner = MutableStateFlow<String?>(null)
+    val channelBanner: StateFlow<String?> = _channelBanner.asStateFlow()
+    private var currentChannelIdx = -1
+    private var zapJob: Job? = null
+    private var bannerJob: Job? = null
+    /** Set by the player screen: true while its on-screen controls are showing. */
+    @Volatile var playerControlsVisible = false
+
+    private fun showBanner(text: String) {
+        _channelBanner.value = text
+        bannerJob?.cancel()
+        bannerJob = viewModelScope.launch { kotlinx.coroutines.delay(3_000); _channelBanner.value = null }
+    }
+
+    private fun zap(delta: Int) {
+        val list = (_channels.value as? Load.Ready)?.data.orEmpty()
+        if (list.isEmpty()) return
+        val cur = currentChannelIdx.takeIf { it in list.indices } ?: if (delta > 0) -1 else 0
+        playChannel(list[((cur + delta) % list.size + list.size) % list.size])
+    }
+
+    private fun typeDigit(d: Int) {
+        _channelInput.value = (_channelInput.value + d).takeLast(4)
+        zapJob?.cancel()
+        zapJob = viewModelScope.launch { kotlinx.coroutines.delay(1_800); confirmChannelInput() }
+    }
+
+    private fun confirmChannelInput() {
+        zapJob?.cancel()
+        val n = _channelInput.value.toIntOrNull()
+        _channelInput.value = ""
+        val list = (_channels.value as? Load.Ready)?.data.orEmpty()
+        when {
+            n == null -> Unit
+            n in 1..list.size -> playChannel(list[n - 1])
+            else -> showBanner("No channel $n")
+        }
+    }
+
+    /** Remote / keyboard keys while a live channel is playing. Returns true when the key was used. */
+    fun onPlayerKey(keyCode: Int): Boolean {
+        val req = _player.value ?: return false
+        if (!req.isLive) return false
+        return when (keyCode) {
+            android.view.KeyEvent.KEYCODE_CHANNEL_UP, android.view.KeyEvent.KEYCODE_PAGE_UP -> { zap(+1); true }
+            android.view.KeyEvent.KEYCODE_CHANNEL_DOWN, android.view.KeyEvent.KEYCODE_PAGE_DOWN -> { zap(-1); true }
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> if (!playerControlsVisible) { zap(+1); true } else false
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> if (!playerControlsVisible) { zap(-1); true } else false
+            in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> { typeDigit(keyCode - android.view.KeyEvent.KEYCODE_0); true }
+            in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> { typeDigit(keyCode - android.view.KeyEvent.KEYCODE_NUMPAD_0); true }
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                if (_channelInput.value.isNotEmpty()) { confirmChannelInput(); true } else false
+            else -> false
+        }
     }
 
     fun closePlayer() {
         _player.value = null
+        _channelInput.value = ""
+        _channelBanner.value = null
+        playerControlsVisible = false
     }
 
     fun saveProgress(req: PlayRequest, positionMs: Long, durationMs: Long) {

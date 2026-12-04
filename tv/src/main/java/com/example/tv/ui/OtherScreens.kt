@@ -147,13 +147,21 @@ fun LiveTvScreen(state: Load<List<TvChannel>>, onPlay: (TvChannel) -> Unit, onRe
             }
             val firstFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) { firstFocus.focusSoon() }
+            // Every channel keeps one number (its place in the full list), also inside a group.
+            val numbers = remember(all) { all.withIndex().associate { (i, c) -> c to i + 1 } }
             Column(Modifier.fillMaxSize()) {
                 Text(
                     "Live TV",
                     color = TvColors.Text,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 48.dp, top = 36.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(start = 48.dp, top = 36.dp)
+                )
+                Text(
+                    "While watching: type a channel number · CH+ / CH− or ▲ ▼ to change channel",
+                    color = TvColors.TextDim,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 48.dp, bottom = 6.dp)
                 )
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp),
@@ -174,6 +182,7 @@ fun LiveTvScreen(state: Load<List<TvChannel>>, onPlay: (TvChannel) -> Unit, onRe
                     itemsIndexed(shown, key = { i, c -> "${c.id}_$i" }) { _, ch ->
                         ChannelCard(
                             ch = ch,
+                            number = numbers[ch] ?: 0,
                             favorite = TvFavorites.keyOf(ch) in favKeys,
                             onToggleFavorite = { TvFavorites.toggle(context, ch) }
                         ) { onPlay(ch) }
@@ -185,7 +194,7 @@ fun LiveTvScreen(state: Load<List<TvChannel>>, onPlay: (TvChannel) -> Unit, onRe
 }
 
 @Composable
-private fun ChannelCard(ch: TvChannel, favorite: Boolean, onToggleFavorite: () -> Unit, onClick: () -> Unit) {
+private fun ChannelCard(ch: TvChannel, number: Int, favorite: Boolean, onToggleFavorite: () -> Unit, onClick: () -> Unit) {
     Column {
         TvFocusBox(onClick = onClick) {
             Box(
@@ -205,6 +214,19 @@ private fun ChannelCard(ch: TvChannel, favorite: Boolean, onToggleFavorite: () -
                 } else {
                     Text(ch.name, color = TvColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 }
+                if (number > 0) {
+                    Text(
+                        "$number",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
                 Text(
                     "LIVE",
                     color = Color.White,
@@ -221,7 +243,7 @@ private fun ChannelCard(ch: TvChannel, favorite: Boolean, onToggleFavorite: () -
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                ch.name + if (TvHealth.isDown(ch)) "  · offline?" else "",
+                (if (number > 0) "$number. " else "") + ch.name + if (TvHealth.isDown(ch)) "  · offline?" else "",
                 color = TvColors.Text,
                 fontSize = 13.sp,
                 maxLines = 1,

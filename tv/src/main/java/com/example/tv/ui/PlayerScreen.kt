@@ -52,7 +52,10 @@ import kotlinx.coroutines.delay
 fun PlayerScreen(
     req: PlayRequest,
     onProgress: (positionMs: Long, durationMs: Long) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onControlsVisible: (Boolean) -> Unit = {},
+    channelInput: String = "",
+    channelBanner: String? = null
 ) {
     val context = LocalContext.current
     var streamIndex by remember(req) { mutableIntStateOf(0) }
@@ -143,6 +146,7 @@ fun PlayerScreen(
                     isFocusable = true
                     isFocusableInTouchMode = true
                     descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+                    setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> onControlsVisible(v == View.VISIBLE) })
                 }
             },
             update = { view ->
@@ -151,8 +155,29 @@ fun PlayerScreen(
             },
             modifier = Modifier.fillMaxSize()
         )
+        // Live TV: the channel number being typed (big, top right) and the channel banner after a change.
+        if (channelInput.isNotEmpty()) {
+            Text(
+                channelInput,
+                color = Color.White,
+                fontSize = 64.sp,
+                modifier = Modifier.align(Alignment.TopEnd).padding(40.dp)
+                    .background(Color.Black.copy(alpha = 0.65f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                    .padding(horizontal = 24.dp, vertical = 8.dp)
+            )
+        }
+        channelBanner?.let { b ->
+            Text(
+                b,
+                color = Color.White,
+                fontSize = 22.sp,
+                modifier = Modifier.align(Alignment.BottomStart).padding(40.dp)
+                    .background(Color.Black.copy(alpha = 0.65f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
+            )
+        }
         Text(
-            req.title + if (req.streams.size > 1) "  ·  ${stream.label.ifBlank { stream.quality }}" else "",
+            (if (req.channelNumber > 0) "${req.channelNumber}  ·  " else "") + req.title + if (req.streams.size > 1) "  ·  ${stream.label.ifBlank { stream.quality }}" else "",
             color = Color.White.copy(alpha = 0.8f),
             fontSize = 14.sp,
             modifier = Modifier.align(Alignment.TopStart).padding(24.dp)
