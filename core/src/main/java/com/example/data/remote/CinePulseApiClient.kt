@@ -798,7 +798,7 @@ class CinePulseApiClient(
         // Server 2's copy of a Server 1 title (started now, added below when it arrives).
         val server2MatchDeferred = async {
             if (!fast && !isMovieLinkBdItem && Server2Client.enabled) {
-                withTimeoutOrNull(8_000L) {
+                withTimeoutOrNull(10_000L) {
                     Server2Client.streamsByTitle(item.title, item.year, !isMovie, effectiveSe, effectiveEp)
                 }.orEmpty()
             } else emptyList()
@@ -847,8 +847,9 @@ class CinePulseApiClient(
             val mbDeferred = async { if (fast) null else withTimeoutOrNull(8_000L) { movieBoxMatch() } }
             // Full pass: the movie's own 480p / 720p / 1080p / 4K files join the player's links.
             val filesDeferred = async { if (fast) emptyList() else runCatching { Server2Client.qualities(item) }.getOrDefault(emptyList()) }
+            // The 480p / 720p / 1080p / 4K files are added even when the player gave no link of its own.
             val own = runCatching { Server2Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList())
-                .let { base -> if (fast || base.isEmpty()) base else base + (withTimeoutOrNull(9_000L) { filesDeferred.await() }.orEmpty()) }
+                .let { base -> if (fast) base else (base + (withTimeoutOrNull(12_000L) { filesDeferred.await() }.orEmpty())).distinctBy { it.url } }
             if (own.isNotEmpty() && fast) {
                 val quick = own.map { tagServer(it, 2) }.distinctBy { it.url } to emptyList<CaptionTrack>()
                 streamCache[streamCacheKey] = TimedCacheEntry(quick, System.currentTimeMillis() + CACHE_TTL_MS)
@@ -1034,7 +1035,7 @@ class CinePulseApiClient(
         }
 
         // Add Server 2's qualities of the same title (Server 1 titles).
-        val s2Wait = if (collectedStreams.isEmpty()) 8_000L else 4_000L
+        val s2Wait = if (collectedStreams.isEmpty()) 10_000L else 7_000L
         val s2Extra = if (fast) emptyList() else withTimeoutOrNull(s2Wait) { server2MatchDeferred.await() }.orEmpty()
         if (!server2MatchDeferred.isCompleted) server2MatchDeferred.cancel()
         collectedStreams.addAll(s2Extra.map { decorateStream(tagServer(it, 2)) })

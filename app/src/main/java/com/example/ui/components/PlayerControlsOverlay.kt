@@ -467,8 +467,9 @@ internal fun CinedorPlayerControlsOverlay(
             }
         }
 
-        // Brightness / volume: a slim vertical bar at the edge you swipe on (volume left, brightness right)
-        val hudOnLeft = gestureHud?.first != Icons.Rounded.BrightnessMedium
+        // Brightness / volume: a slim vertical bar on the OPPOSITE edge from the swipe
+        // (swipe left half = volume -> bar on the right; swipe right half = brightness -> bar on the left)
+        val hudOnLeft = gestureHud?.first == Icons.Rounded.BrightnessMedium
         AnimatedVisibility(
             visible = gestureHud != null,
             enter = fadeIn(tween(100)),
@@ -534,19 +535,20 @@ internal fun CinedorPlayerControlsOverlay(
             enter = fadeIn(tween(150)),
             exit = fadeOut(tween(200)),
             modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 22.dp)
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (isFullscreen) 28.dp else 16.dp)
         ) {
-            IconButton(
-                onClick = {
-                    isLocked = false
-                    controlsVisible = true
-                    interactionTick++
-                },
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(24.dp))
                     .background(Color.Black.copy(alpha = 0.65f))
+                    .clickable {
+                        isLocked = false
+                        controlsVisible = true
+                        interactionTick++
+                    }
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
                     .testTag("player_unlock_button")
             ) {
                 Icon(
@@ -555,6 +557,8 @@ internal fun CinedorPlayerControlsOverlay(
                     tint = Color.White,
                     modifier = Modifier.size(22.dp)
                 )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text("Unlock", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             }
         }
 
@@ -617,6 +621,20 @@ internal fun CinedorPlayerControlsOverlay(
                         )
                     } else {
                         Spacer(modifier = Modifier.weight(1f))
+                    }
+                    // Fullscreen: PiP sits at the top right corner.
+                    if (isFullscreen && AppSettings.pipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        TopOverlayActionItem(
+                            icon = Icons.Rounded.PictureInPictureAlt,
+                            label = "PiP",
+                            active = false,
+                            onClick = {
+                                interactionTick++
+                                PipState.requestPip?.invoke()
+                            },
+                            showLabel = true,
+                            testTag = "player_pip_button"
+                        )
                     }
                     // Small player: round buttons at the top right, over the video.
                     if (!isFullscreen) {
@@ -818,6 +836,7 @@ internal fun CinedorPlayerControlsOverlay(
                             bottom = if (isFullscreen) 10.dp else 2.dp
                         )
                 ) {
+                    val seekBarContent: @Composable (Modifier) -> Unit = { seekMod ->
                     SleekVideoSeekBar(
                         positionMs = effectivePos,
                         bufferedMs = bufferedPositionMs,
@@ -836,10 +855,41 @@ internal fun CinedorPlayerControlsOverlay(
                             onSeekTo(targetMs)
                             interactionTick++
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (isFullscreen) 30.dp else 26.dp)
+                        modifier = seekMod
                     )
+                    }
+
+                    if (isFullscreen) {
+                        // Fullscreen: elapsed / total at the left end, remaining time at the right end of the seek bar.
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = formatPlayerTime(effectivePos),
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+                                color = Color.White,
+                                maxLines = 1,
+                                modifier = Modifier.testTag("player_play_pause")
+                            )
+                            Text(
+                                text = " / " + formatPlayerTime(safeDuration),
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
+                                color = Color.White.copy(alpha = 0.62f),
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            seekBarContent(Modifier.weight(1f).height(30.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            if (safeDuration > 0L) {
+                                Text(
+                                    text = "-" + formatPlayerTime((safeDuration - effectivePos).coerceAtLeast(0L)),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    } else {
+                    seekBarContent(Modifier.fillMaxWidth().height(26.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -925,6 +975,7 @@ internal fun CinedorPlayerControlsOverlay(
                             )
                         }
                     }
+                    }
                     // Full screen: player buttons in one bar under the seek bar, with labels.
                     if (isFullscreen) {
                     Row(
@@ -932,6 +983,21 @@ internal fun CinedorPlayerControlsOverlay(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Lock screen toggle in Fullscreen mode
+                        if (isFullscreen) {
+                            TopOverlayActionItem(
+                                icon = Icons.Rounded.LockOpen,
+                                label = "Lock",
+                                active = false,
+                                onClick = {
+                                    isLocked = true
+                                    controlsVisible = true
+                                    interactionTick++
+                                },
+                                showLabel = isFullscreen,
+                                testTag = "player_lock_button"
+                            )
+                        }
                         TopOverlayActionItem(
                             icon = Icons.Rounded.Speed,
                             label = if (playbackSpeed == 1.0f) "Speed" else "Speed ${playbackSpeed}x",
@@ -1004,20 +1070,6 @@ internal fun CinedorPlayerControlsOverlay(
                             )
                         }
 
-                        if (AppSettings.pipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            TopOverlayActionItem(
-                                icon = Icons.Rounded.PictureInPictureAlt,
-                                label = "PiP",
-                                active = false,
-                                onClick = {
-                                    interactionTick++
-                                    PipState.requestPip?.invoke()
-                                },
-                                showLabel = isFullscreen,
-                                testTag = "player_pip_button"
-                            )
-                        }
-
                         if (onNextEpisode != null) {
                             TopOverlayActionItem(
                                 icon = Icons.Rounded.SkipNext,
@@ -1026,21 +1078,6 @@ internal fun CinedorPlayerControlsOverlay(
                                 onClick = { interactionTick++; onNextEpisode() },
                                 showLabel = isFullscreen,
                                 testTag = "player_next_episode_button"
-                            )
-                        }
-                        // Lock screen toggle in Fullscreen mode
-                        if (isFullscreen) {
-                            TopOverlayActionItem(
-                                icon = Icons.Rounded.LockOpen,
-                                label = "Lock",
-                                active = false,
-                                onClick = {
-                                    isLocked = true
-                                    controlsVisible = true
-                                    interactionTick++
-                                },
-                                showLabel = isFullscreen,
-                                testTag = "player_lock_button"
                             )
                         }
                         TopOverlayActionItem(

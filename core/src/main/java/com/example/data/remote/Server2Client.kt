@@ -307,13 +307,23 @@ object Server2Client {
         if (!enabled) return emptyList()
         val name = matchName(title)
         if (name.length < 2) return emptyList()
-        val hits = runCatching { search(title.substringBefore(" (").substringBefore(" [").trim()) }.getOrDefault(emptyList())
-        val best = hits.firstOrNull { h ->
-            matchName(h.title) == name &&
-                (year.isBlank() || h.year.isBlank() || h.year == year) &&
-                ((kindOf(h) != "movies") == isSeries || (h.mediaType == MediaCategoryType.SERIES) == isSeries ||
-                    (year.isNotBlank() && h.year == year))
-        } ?: return emptyList()
+        val q1 = title.substringBefore(" (").substringBefore(" [").trim()
+        var hits = runCatching { search(q1) }.getOrDefault(emptyList())
+        // Nothing found with the raw title: try the cleaned name (no year / language words).
+        if (hits.isEmpty() && name != q1.lowercase()) hits = runCatching { search(name) }.getOrDefault(emptyList())
+        fun kindOk(h: MediaItem) = (kindOf(h) != "movies") == isSeries || (h.mediaType == MediaCategoryType.SERIES) == isSeries ||
+            (year.isNotBlank() && h.year == year)
+        fun yearOk(h: MediaItem) = year.isBlank() || h.year.isBlank() || h.year == year
+        val compact = name.replace(" ", "")
+        // 1) exact name, 2) same letters ignoring spaces ("spider man" / "spiderman"), 3) same year and one name starts with the other.
+        val best = hits.firstOrNull { h -> matchName(h.title) == name && yearOk(h) && kindOk(h) }
+            ?: hits.firstOrNull { h -> matchName(h.title).replace(" ", "") == compact && yearOk(h) && kindOk(h) }
+            ?: hits.firstOrNull { h ->
+                val hn = matchName(h.title).replace(" ", "")
+                year.isNotBlank() && h.year == year && kindOk(h) && compact.length >= 4 && hn.length >= 4 &&
+                    (hn.startsWith(compact) || compact.startsWith(hn))
+            }
+            ?: return emptyList()
         // The movie's own 480p / 720p / 1080p / 4K files come together with the player's links.
         return kotlinx.coroutines.coroutineScope {
             val own = async { runCatching { streams(best, season, episode) }.getOrDefault(emptyList()) }
