@@ -756,7 +756,10 @@ class CinePulseApiClient(
         season: Int,
         episode: Int,
         lang: String = "en",
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        // fast = start-up pass: only this title's own server, nothing waits for the other server.
+        // The full pass (fast = false) runs right after and adds the other server's qualities.
+        fast: Boolean = false
     ): Pair<List<StreamOption>, List<CaptionTrack>> = withContext(Dispatchers.Default) {
         supervisorScope {
         val effectiveSe = if (isMovie) 0 else season.coerceAtLeast(1)
@@ -765,9 +768,11 @@ class CinePulseApiClient(
         val isMovieBoxItem = !isMovieLinkBdItem
         val hasDirectId = item.id.isNotBlank() && item.id.all(Char::isDigit)
 
-        val streamCacheKey = "${item.source}:${item.id}:${item.title}:$effectiveSe:$effectiveEp:$lang"
+        val fullCacheKey = "${item.source}:${item.id}:${item.title}:$effectiveSe:$effectiveEp:$lang"
+        val streamCacheKey = if (fast) "$fullCacheKey:fast" else fullCacheKey
         if (!forceRefresh) {
-            streamCache.getFresh(streamCacheKey)?.let { return@supervisorScope it }
+            streamCache.getFresh(fullCacheKey)?.let { return@supervisorScope it }
+            if (fast) streamCache.getFresh(streamCacheKey)?.let { return@supervisorScope it }
         }
 
         // Every quality of BOTH servers is shown together: the same title is looked up on the
@@ -792,7 +797,7 @@ class CinePulseApiClient(
 
         // Server 2's copy of a Server 1 title (started now, added below when it arrives).
         val server2MatchDeferred = async {
-            if (!isMovieLinkBdItem && Server2Client.enabled) {
+            if (!fast && !isMovieLinkBdItem && Server2Client.enabled) {
                 withTimeoutOrNull(8_000L) {
                     Server2Client.streamsByTitle(item.title, item.year, !isMovie, effectiveSe, effectiveEp)
                 }.orEmpty()
@@ -839,8 +844,16 @@ class CinePulseApiClient(
 
         // Server 2 title: its own links + Server 1's copy of the same title.
         if (isMovieLinkBdItem && Server2Client.enabled && item.id.startsWith("/")) {
-            val mbDeferred = async { withTimeoutOrNull(8_000L) { movieBoxMatch() } }
+            val mbDeferred = async { if (fast) null else withTimeoutOrNull(8_000L) { movieBoxMatch() } }
+            // Full pass: the movie's own 480p / 720p / 1080p / 4K files join the player's links.
+            val filesDeferred = async { if (fast) emptyList() else runCatching { Server2Client.qualities(item) }.getOrDefault(emptyList()) }
             val own = runCatching { Server2Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList())
+                .let { base -> if (fast || base.isEmpty()) base else base + (withTimeoutOrNull(9_000L) { filesDeferred.await() }.orEmpty()) }
+            if (own.isNotEmpty() && fast) {
+                val quick = own.map { tagServer(it, 2) }.distinctBy { it.url } to emptyList<CaptionTrack>()
+                streamCache[streamCacheKey] = TimedCacheEntry(quick, System.currentTimeMillis() + CACHE_TTL_MS)
+                return@supervisorScope quick
+            }
             if (own.isNotEmpty()) {
                 // Don't hold playback back long: the other server gets ~4 s more at most.
                 val mb = withTimeoutOrNull(4_000L) { mbDeferred.await() }.also { if (it == null) mbDeferred.cancel() }
@@ -1022,7 +1035,7 @@ class CinePulseApiClient(
 
         // Add Server 2's qualities of the same title (Server 1 titles).
         val s2Wait = if (collectedStreams.isEmpty()) 8_000L else 4_000L
-        val s2Extra = withTimeoutOrNull(s2Wait) { server2MatchDeferred.await() }.orEmpty()
+        val s2Extra = if (fast) emptyList() else withTimeoutOrNull(s2Wait) { server2MatchDeferred.await() }.orEmpty()
         if (!server2MatchDeferred.isCompleted) server2MatchDeferred.cancel()
         collectedStreams.addAll(s2Extra.map { decorateStream(tagServer(it, 2)) })
 
@@ -1030,6 +1043,7 @@ class CinePulseApiClient(
         fun fastStartScore(option: StreamOption): Int {
             val res = Regex("(\\d{3,4})").find(option.quality)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 720
             val qualityScore = when {
+                option.quality.contains("best", ignoreCase = true) -> 150 // huge file: never the first pick
                 res in 700..760 -> 400 // 720p: crisp + instant <1s mobile startup
                 res >= 1000 -> 350     // 1080p: ultra HD one tap away (or primary if no 720p)
                 res in 460..560 -> 280 // 480p: fast fallback
@@ -1046,7 +1060,8 @@ class CinePulseApiClient(
         }
 
         // "Auto" HLS links: each quality inside them becomes its own choice.
-        val rankedStreams = HlsVariants.expand(collectedStreams.distinctBy { it.url })
+        val uniqueStreams = collectedStreams.distinctBy { it.url }
+        val rankedStreams = (if (fast) uniqueStreams else HlsVariants.expand(uniqueStreams))
             .sortedByDescending { fastStartScore(it) }
         val dedupedCaptions = collectedCaptions.distinctBy { it.url }
 

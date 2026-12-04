@@ -452,7 +452,8 @@ fun CinePulseVideoPlayer(
     var textTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
     var videoTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
     var videoAuto by remember { mutableStateOf(true) }
-    var preservedPositionMs by remember(initialPositionMs) { mutableLongStateOf(initialPositionMs) }
+    // title carries the episode ("… • S1 E3"): a new episode never inherits the last one's position.
+    var preservedPositionMs by remember(initialPositionMs, title) { mutableLongStateOf(initialPositionMs) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
 

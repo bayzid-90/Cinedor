@@ -79,6 +79,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -179,10 +180,11 @@ internal fun CinedorPlayerControlsOverlay(
     var containerHeightPx by remember { mutableIntStateOf(1) }
     var gestureHud by remember { mutableStateOf<Pair<ImageVector, Int>?>(null) }
     var gestureHudTick by remember { mutableIntStateOf(0) }
-    var brightness by remember {
-        mutableFloatStateOf(
-            ctx.findHostActivityForPlayer()?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
-        )
+    var brightness by remember { mutableFloatStateOf(PlayerBrightness.current(ctx)) }
+    // The brightness set by swiping only lives while a video is open; leaving gives the phone's own back.
+    DisposableEffect(Unit) {
+        PlayerBrightness.enter()
+        onDispose { PlayerBrightness.leave(ctx.findHostActivityForPlayer()) }
     }
     val audioManager = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
     var volumeAcc by remember { mutableFloatStateOf(0f) }
@@ -287,13 +289,10 @@ internal fun CinedorPlayerControlsOverlay(
                         onPinchZoom(zoom)
                     } else if (kotlin.math.abs(pan.y) > kotlin.math.abs(pan.x) * 1.4f) {
                         val delta = -pan.y / containerHeightPx.toFloat()
-                        if (centroid.x < containerWidthPx / 2f) {
+                        // Left side = volume, right side = brightness.
+                        if (centroid.x >= containerWidthPx / 2f) {
                             brightness = (brightness + delta).coerceIn(0.02f, 1f)
-                            ctx.findHostActivityForPlayer()?.window?.let { w ->
-                                val lp = w.attributes
-                                lp.screenBrightness = brightness
-                                w.attributes = lp
-                            }
+                            PlayerBrightness.apply(ctx.findHostActivityForPlayer(), brightness)
                             gestureHud = Icons.Rounded.BrightnessMedium to (brightness * 100).toInt()
                         } else if (audioManager != null) {
                             val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -468,8 +467,8 @@ internal fun CinedorPlayerControlsOverlay(
             }
         }
 
-        // Brightness / volume: a slim vertical bar at the edge you swipe on (brightness left, volume right)
-        val hudOnLeft = gestureHud?.first == Icons.Rounded.BrightnessMedium
+        // Brightness / volume: a slim vertical bar at the edge you swipe on (volume left, brightness right)
+        val hudOnLeft = gestureHud?.first != Icons.Rounded.BrightnessMedium
         AnimatedVisibility(
             visible = gestureHud != null,
             enter = fadeIn(tween(100)),
@@ -888,7 +887,8 @@ internal fun CinedorPlayerControlsOverlay(
                             )
                         }
 
-                        IconButton(
+                        // Full screen has "Resize" and "Exit" in the labelled bar below: only portrait keeps these two here.
+                        if (!isFullscreen) IconButton(
                             onClick = {
                                 interactionTick++
                                 val nextIdx = (resizeOption.ordinal + 1) % VideoResizeOption.entries.size
@@ -908,7 +908,7 @@ internal fun CinedorPlayerControlsOverlay(
                             )
                         }
 
-                        IconButton(
+                        if (!isFullscreen) IconButton(
                             onClick = {
                                 interactionTick++
                                 onToggleFullscreen()
@@ -1043,6 +1043,17 @@ internal fun CinedorPlayerControlsOverlay(
                                 testTag = "player_lock_button"
                             )
                         }
+                        TopOverlayActionItem(
+                            icon = Icons.Rounded.FullscreenExit,
+                            label = "Exit",
+                            active = false,
+                            onClick = {
+                                interactionTick++
+                                onToggleFullscreen()
+                            },
+                            showLabel = isFullscreen,
+                            testTag = "player_fullscreen_button"
+                        )
                     }
                     }
                 }
@@ -1741,6 +1752,58 @@ private fun PanelOptionCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+
+/**
+ * The screen brightness changed by swiping in the player. It is kept while a player is on screen
+ * (also across the portrait / full screen switch) and handed back to the phone's own setting
+ * a moment after the last player closes, so the whole app never stays at the video's brightness.
+ */
+object PlayerBrightness {
+    private var users = 0
+    private var override = -1f
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** The brightness (0..1) a swipe starts from: the one set in the player, else the phone's own. */
+    fun current(context: Context): Float {
+        if (override >= 0f) return override
+        val system = runCatching {
+            android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
+        }.getOrNull()
+        return (system ?: 0.5f).coerceIn(0.02f, 1f)
+    }
+
+    fun apply(activity: android.app.Activity?, value: Float) {
+        override = value
+        activity?.window?.let { w ->
+            val lp = w.attributes
+            lp.screenBrightness = value
+            w.attributes = lp
+        }
+    }
+
+    fun enter() {
+        users++
+        handler.removeCallbacksAndMessages(null)
+        // A new player (e.g. portrait -> full screen) keeps the brightness chosen so far.
+    }
+
+    fun leave(activity: android.app.Activity?) {
+        users = (users - 1).coerceAtLeast(0)
+        if (users == 0) {
+            handler.postDelayed({
+                if (users == 0) {
+                    override = -1f
+                    activity?.window?.let { w ->
+                        val lp = w.attributes
+                        lp.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                        w.attributes = lp
+                    }
+                }
+            }, 400L)
         }
     }
 }

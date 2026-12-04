@@ -1186,7 +1186,10 @@ class CinePulseViewModel(
                     season = season,
                     episode = episode,
                     lang = lang,
-                    forceRefresh = forceRefresh
+                    forceRefresh = forceRefresh,
+                    // Start-up pass: playback begins as soon as this title's own server answers;
+                    // the other server's qualities are added a moment later (see below).
+                    fast = !forceRefresh
                 )
                 // Nothing came back: one quick fresh try before giving up.
                 if (fetchedStreams.isEmpty()) {
@@ -1219,6 +1222,23 @@ class CinePulseViewModel(
                             null
                         }
                     )
+                }
+
+                // The other server's qualities join the list while the video is already playing.
+                if (resolvedStreams.isNotEmpty() && !forceRefresh) launch {
+                    val full = runCatching {
+                        apiClient.getStreams(item = item, isMovie = isMovie, season = season, episode = episode, lang = lang)
+                    }.getOrNull() ?: return@launch
+                    if (full.first.isEmpty()) return@launch
+                    _detailState.update { cur ->
+                        val sameTarget = cur.selectedItem?.id == item.id && cur.isMovie == isMovie &&
+                            (isMovie || (cur.selectedSeason == season && cur.selectedEpisode == episode))
+                        if (!sameTarget) cur
+                        else cur.copy(
+                            streams = (full.first + cur.streams).distinctBy { it.url },
+                            captions = if (cur.captions.isEmpty()) full.second else cur.captions
+                        )
+                    }
                 }
 
                 // Get the next episode's links ready in the background, so "next" starts at once.

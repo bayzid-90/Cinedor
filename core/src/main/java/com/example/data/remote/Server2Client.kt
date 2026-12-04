@@ -314,7 +314,41 @@ object Server2Client {
                 ((kindOf(h) != "movies") == isSeries || (h.mediaType == MediaCategoryType.SERIES) == isSeries ||
                     (year.isNotBlank() && h.year == year))
         } ?: return emptyList()
-        return runCatching { streams(best, season, episode) }.getOrDefault(emptyList())
+        // The movie's own 480p / 720p / 1080p / 4K files come together with the player's links.
+        return kotlinx.coroutines.coroutineScope {
+            val own = async { runCatching { streams(best, season, episode) }.getOrDefault(emptyList()) }
+            val files = async { runCatching { qualities(best) }.getOrDefault(emptyList()) }
+            (own.await() + files.await()).distinctBy { it.url }
+        }
+    }
+
+    /**
+     * The site's own download files of a MOVIE (480p, 720p, 1080p, 4K, Best Quality), each as a direct
+     * MP4 address. The worker opens every quality button for us (/qualities). Series only have season
+     * packs on the site, so their episodes keep using the player's links.
+     */
+    suspend fun qualities(item: MediaItem): List<StreamOption> = withContext(Dispatchers.IO) {
+        if (!enabled || kindOf(item) != "movies") return@withContext emptyList()
+        val path = item.detailPath.ifBlank { item.id }
+        if (!path.startsWith("/")) return@withContext emptyList()
+        val j = get("/qualities?path=" + URLEncoder.encode(path, "UTF-8")) ?: return@withContext emptyList()
+        val arr = j.optJSONArray("streams") ?: return@withContext emptyList()
+        val language = languageOf(item.title)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val url = o.optString("url")
+            if (!url.startsWith("http")) return@mapNotNull null
+            val quality = o.optString("quality").ifBlank { "HD" }
+            StreamOption(
+                id = "s2q_$i",
+                label = "$quality • Server 2",
+                quality = quality,
+                url = url,
+                format = "MP4",
+                audioLanguage = language,
+                sizeText = o.optString("size")
+            )
+        }
     }
 
     /** Playable links for a movie, or for one episode of a series. */
