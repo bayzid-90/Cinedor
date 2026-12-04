@@ -78,6 +78,8 @@ private val tilePalettes = listOf(
     listOf(Color(0xFF2DD4BF), Color(0xFF0F766E)), listOf(Color(0xFFFACC15), Color(0xFFA16207))
 )
 
+private var lastConsoleRefresh = 0L
+
 /** Live TV: Bangladeshi and other channels from the playlist, grouped, with search. */
 @Composable
 fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
@@ -88,8 +90,33 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
     var checking by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     remember { TvFavorites.load(context) }
     val favKeys by TvFavorites.keys.collectAsStateWithLifecycle()
+    // Opening the TV tab fetches the newest Admin settings (at most once a minute), so channels added
+    // in the Admin panel show up without restarting the app.
     LaunchedEffect(Unit) {
-        TvHealth.lastChecked?.let { TvRemote.setChannels(TvChannels.load(context)); channels = it; return@LaunchedEffect }
+        val now = System.currentTimeMillis()
+        if (now - lastConsoleRefresh > 60_000L) {
+            lastConsoleRefresh = now
+            runCatching { com.example.ui.components.RemoteConsole.refresh() }
+        }
+    }
+    // Whenever the settings change, put the Admin channels at the top of the list.
+    val consoleNow = com.example.ui.components.RemoteConsole.config
+    LaunchedEffect(consoleNow, channels == null) {
+        val cur = channels ?: return@LaunchedEffect
+        val have = cur.map { it.id }.toSet()
+        val missing = TvChannels.adminChannels.filter { it.id !in have }
+        if (missing.isNotEmpty()) channels = missing + cur
+        TvRemote.setChannels(TvChannels.load(context))
+    }
+    LaunchedEffect(Unit) {
+        TvHealth.lastChecked?.let { checked ->
+            // Channels added in the Admin panel after the last check must still show up (first, like always).
+            val all = TvChannels.load(context)
+            TvRemote.setChannels(all)
+            val have = checked.map { it.id }.toSet()
+            channels = all.filter { it.id !in have && it.id.startsWith("admin_") } + checked
+            return@LaunchedEffect
+        }
         val list = TvChannels.load(context)
         TvRemote.setChannels(list)
         channels = TvHealth.applyKnown(context, list)
