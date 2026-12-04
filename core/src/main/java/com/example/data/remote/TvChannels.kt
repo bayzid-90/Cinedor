@@ -66,8 +66,40 @@ object TvChannels {
         )
     }
 
+    /** Changes made in the Admin panel to any channel ("tvOverrides"): new link / logo / name, or hidden. */
+    data class ChannelOverride(
+        val name: String = "", val url: String = "", val logo: String = "",
+        val hidden: Boolean = false, val referer: String = "", val userAgent: String = ""
+    )
+    @Volatile var overrides: Map<String, ChannelOverride> = emptyMap()
+
+    /** Key that matches a channel to its override: the name in lower case letters and digits only. */
+    fun keyOf(name: String): String = name.lowercase().replace(Regex("[^a-z0-9]"), "")
+
+    /** Applies the Admin overrides. Safe to call twice on the same list. */
+    fun applyOverrides(list: List<TvChannel>): List<TvChannel> {
+        val o = overrides
+        if (o.isEmpty()) return list
+        val byNewName = o.values.filter { it.name.isNotBlank() }.associateBy { keyOf(it.name) }
+        return list.mapNotNull { ch ->
+            val ov = o[keyOf(ch.name)] ?: byNewName[keyOf(ch.name)] ?: return@mapNotNull ch
+            if (ov.hidden) return@mapNotNull null
+            var out = ch
+            if (ov.name.isNotBlank()) out = out.copy(name = ov.name)
+            if (ov.url.startsWith("http")) {
+                val first = TvSource(ov.url, "Live", ov.userAgent, ov.referer)
+                out = out.copy(sources = listOf(first) + out.sources.filter { it.url != ov.url })
+            }
+            if (ov.logo.startsWith("http")) {
+                out = out.copy(logo = ov.logo, logos = (listOf(ch.logo) + ch.logos).filter { it.isNotBlank() && it != ov.logo }.distinct())
+            }
+            out
+        }
+    }
+
     /** Admin channels first, then the playlists; a playlist channel with the same name is dropped. */
-    private fun withAdmin(list: List<TvChannel>): List<TvChannel> {
+    private fun withAdmin(listIn: List<TvChannel>): List<TvChannel> {
+        val list = applyOverrides(listIn)
         val admin = adminChannels
         if (admin.isEmpty()) return list
         val names = admin.map { it.name.lowercase().replace(Regex("[^a-z0-9]"), "") }.toSet()
@@ -75,6 +107,7 @@ object TvChannels {
     }
 
     private const val INDIA_URL = "https://iptv-org.github.io/iptv/countries/in.m3u"
+    private const val BD_URL = "https://iptv-org.github.io/iptv/countries/bd.m3u"
     private const val LOGOS_URL = "https://iptv-org.github.io/api/logos.json"
     private const val LOGO_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
@@ -113,6 +146,7 @@ object TvChannels {
         if (!force) cache?.let { return@withContext withAdmin(it) }
         coroutineScope {
             val india = async { remotePlaylist(context, INDIA_URL, "tv_india.m3u").orEmpty() }
+            val bd = async { remotePlaylist(context, BD_URL, "tv_bd.m3u").orEmpty() }
             val extra = async {
                 playlistUrl.takeIf { it.startsWith("http") }?.let { remotePlaylist(context, it, "tv_extra.m3u") }.orEmpty()
             }
@@ -120,7 +154,7 @@ object TvChannels {
                 context.assets.open(name).bufferedReader().use { it.readText() }
             }.getOrDefault("")
             val bundled = asset("tv_channels.m3u") + "\n" + asset("tv_more.m3u") + "\n" + asset("tv_bdxi.m3u")
-            val list = parse(bundled + "\n" + extra.await() + "\n" + india.await())
+            val list = parse(bundled + "\n" + extra.await() + "\n" + bd.await() + "\n" + india.await())
             if (list.isNotEmpty()) cache = list
             withAdmin(list)
         }

@@ -80,6 +80,13 @@ private val tilePalettes = listOf(
 
 private var lastConsoleRefresh = 0L
 
+/** Admin panel changes on top of a channel list: edited/hidden channels and the channels added by hand. */
+private fun withConsole(list: List<TvChannel>): List<TvChannel> {
+    val edited = TvChannels.applyOverrides(list)
+    val have = edited.map { it.id }.toSet()
+    return TvChannels.adminChannels.filter { it.id !in have } + edited
+}
+
 /** Live TV: Bangladeshi and other channels from the playlist, grouped, with search. */
 @Composable
 fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
@@ -103,9 +110,7 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
     val consoleNow = com.example.ui.components.RemoteConsole.config
     LaunchedEffect(consoleNow, channels == null) {
         val cur = channels ?: return@LaunchedEffect
-        val have = cur.map { it.id }.toSet()
-        val missing = TvChannels.adminChannels.filter { it.id !in have }
-        if (missing.isNotEmpty()) channels = missing + cur
+        channels = withConsole(cur)
         TvRemote.setChannels(TvChannels.load(context))
     }
     LaunchedEffect(Unit) {
@@ -113,8 +118,7 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
             // Channels added in the Admin panel after the last check must still show up (first, like always).
             val all = TvChannels.load(context)
             TvRemote.setChannels(all)
-            val have = checked.map { it.id }.toSet()
-            channels = all.filter { it.id !in have && it.id.startsWith("admin_") } + checked
+            channels = withConsole(checked)
             return@LaunchedEffect
         }
         val list = TvChannels.load(context)
@@ -129,10 +133,10 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
         val checked = TvHealth.check(context, withLogos) { done, total, current ->
             withContext(Dispatchers.Main) {
                 checking = done to total
-                channels = current
+                channels = withConsole(current)
             }
         }
-        channels = checked
+        channels = withConsole(checked)
         checking = null
     }
 

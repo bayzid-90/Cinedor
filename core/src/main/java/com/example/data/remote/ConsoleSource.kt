@@ -226,6 +226,7 @@ object ConsoleSource {
         Server2Client.baseUrl = root.optString("server2Url", "").trim()
         TvChannels.playlistUrl = root.optString("tvPlaylistUrl", "").trim()
         TvChannels.adminChannels = parseAdminChannels(root.optJSONArray("tvChannels"))
+        TvChannels.overrides = parseChannelOverrides(root.optJSONArray("tvOverrides"))
         TitleEdits.update(root.optJSONObject("titleEdits"))
         return ConsoleConfig(
             premium = popup(root.optJSONObject("premium")),
@@ -297,6 +298,25 @@ object ConsoleSource {
                 }
 
     /** Live TV channels added one by one in the Admin panel. */
+    private fun parseChannelOverrides(arr: org.json.JSONArray?): Map<String, TvChannels.ChannelOverride> {
+        if (arr == null) return emptyMap()
+        val out = LinkedHashMap<String, TvChannels.ChannelOverride>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val key = o.optString("key").trim().ifBlank { TvChannels.keyOf(o.optString("orig")) }
+            if (key.isBlank()) continue
+            out[key] = TvChannels.ChannelOverride(
+                name = o.optString("name").trim(),
+                url = o.optString("url").trim(),
+                logo = o.optString("logo").trim(),
+                hidden = o.optBoolean("hidden", false),
+                referer = o.optString("referer").trim(),
+                userAgent = o.optString("userAgent").trim()
+            )
+        }
+        return out
+    }
+
     private fun parseAdminChannels(arr: org.json.JSONArray?): List<TvChannel> {
         if (arr == null) return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
