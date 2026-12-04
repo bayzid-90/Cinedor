@@ -58,6 +58,7 @@ import com.example.data.local.TvFavorites
 import com.example.data.remote.TvChannel
 import com.example.data.remote.TvChannels
 import com.example.ui.components.TvRemote
+import com.example.ui.components.tvFocus
 import com.example.data.remote.TvHealth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -232,7 +233,7 @@ private fun ChannelTile(ch: TvChannel, number: Int, favorite: Boolean, onToggleF
     var logoIndex by remember(candidates) { mutableStateOf(0) }
     val showLogo = logoIndex < candidates.size
     Column(
-        Modifier.glassBubble(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(10.dp),
+        Modifier.glassBubble(RoundedCornerShape(20.dp)).tvFocus(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(

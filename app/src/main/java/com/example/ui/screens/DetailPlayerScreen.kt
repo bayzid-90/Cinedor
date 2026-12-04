@@ -274,7 +274,7 @@ fun DetailPlayerScreen(
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
                     .layout { measurable, constraints ->
                         val w = constraints.maxWidth
-                        val h = (w * 0.5f).toInt() + com.example.ui.components.PORTRAIT_CONTROLS_STRIP.roundToPx()
+                        val h = (w * 0.5625f).toInt() + com.example.ui.components.PORTRAIT_CONTROLS_STRIP.roundToPx()
                         val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
                         layout(w, h) { placeable.place(0, 0) }
                     }

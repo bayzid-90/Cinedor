@@ -4,6 +4,13 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -185,4 +192,15 @@ fun DialogBackdropBlur(radius: Int = 48) {
             window.attributes = window.attributes.apply { blurBehindRadius = radius }
         }
     }
+}
+
+/**
+ * Highlight for remote-control navigation (Android TV / boxes): a white outline and a small zoom on
+ * the focused card. Put it BEFORE .clickable. Touch never focuses, so phones are unaffected.
+ */
+fun Modifier.tvFocus(shape: Shape): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    this.onFocusChanged { focused = it.isFocused }
+        .graphicsLayer { val z = if (focused) 1.06f else 1f; scaleX = z; scaleY = z }
+        .then(if (focused) Modifier.border(3.dp, Color.White, shape) else Modifier)
 }

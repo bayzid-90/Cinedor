@@ -426,7 +426,7 @@ fun PosterCard(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .tvFocus(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
             .testTag("poster_card_${item.id.take(16)}"),
         verticalAlignment = Alignment.Bottom
     ) {
@@ -555,7 +555,7 @@ fun ContinueWatchingCard(
         modifier = modifier
             .width(170.dp)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .tvFocus(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
             .testTag("continue_watching_${history.id.take(16)}")
     ) {
         Box(
@@ -679,7 +679,7 @@ fun SportsMatchCard(
                 if (match.isLive) CinetorRed.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.06f),
                 RoundedCornerShape(22.dp)
             )
-            .clickable(onClick = onClick)
+            .tvFocus(RoundedCornerShape(20.dp)).clickable(onClick = onClick)
             .padding(14.dp)
     ) {
         Column {
@@ -913,7 +913,7 @@ fun UpcomingReleaseCard(
         modifier = modifier
             .width(106.dp)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .tvFocus(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
