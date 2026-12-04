@@ -327,21 +327,26 @@ object Server2Client {
         // The movie's own 480p / 720p / 1080p / 4K files come together with the player's links.
         return kotlinx.coroutines.coroutineScope {
             val own = async { runCatching { streams(best, season, episode) }.getOrDefault(emptyList()) }
-            val files = async { runCatching { qualities(best) }.getOrDefault(emptyList()) }
+            val files = async { runCatching { qualities(best, season, episode) }.getOrDefault(emptyList()) }
             (own.await() + files.await()).distinctBy { it.url }
         }
     }
 
     /**
-     * The site's own download files of a MOVIE (480p, 720p, 1080p, 4K, Best Quality), each as a direct
-     * MP4 address. The worker opens every quality button for us (/qualities). Series only have season
-     * packs on the site, so their episodes keep using the player's links.
+     * The site's own download files (480p, 720p, 1080p, 4K, Best Quality), each as a direct MP4
+     * address: a movie's buttons, or the buttons of ONE episode. The worker opens every quality
+     * button for us (/qualities).
      */
-    suspend fun qualities(item: MediaItem): List<StreamOption> = withContext(Dispatchers.IO) {
-        if (!enabled || kindOf(item) != "movies") return@withContext emptyList()
+    suspend fun qualities(item: MediaItem, season: Int = 0, episode: Int = 0): List<StreamOption> = withContext(Dispatchers.IO) {
+        if (!enabled) return@withContext emptyList()
+        val isMovie = kindOf(item) == "movies"
+        // A series / anime / drama: the site lists 480p / 720p / 1080p buttons for EACH episode.
+        if (!isMovie && episode <= 0) return@withContext emptyList()
         val path = item.detailPath.ifBlank { item.id }
         if (!path.startsWith("/")) return@withContext emptyList()
-        val j = get("/qualities?path=" + URLEncoder.encode(path, "UTF-8")) ?: return@withContext emptyList()
+        val query = "/qualities?path=" + URLEncoder.encode(path, "UTF-8") +
+            if (isMovie) "" else "&ep=$episode&season=${season.coerceAtLeast(0)}"
+        val j = get(query) ?: return@withContext emptyList()
         val arr = j.optJSONArray("streams") ?: return@withContext emptyList()
         val language = languageOf(item.title)
         (0 until arr.length()).mapNotNull { i ->

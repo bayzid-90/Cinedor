@@ -476,17 +476,23 @@ internal fun CinedorPlayerControlsOverlay(
             exit = fadeOut(tween(250)),
             modifier = Modifier
                 .align(if (hudOnLeft) Alignment.CenterStart else Alignment.CenterEnd)
+                .then(if (isFullscreen) Modifier.fillMaxHeight() else Modifier)
                 .padding(horizontal = if (isFullscreen) 28.dp else 14.dp)
         ) {
             val hud = gestureHud
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = if (isFullscreen) Modifier.fillMaxHeight() else Modifier
+            ) {
                 if (hud != null) {
+                    // Fullscreen: a tall bar that runs from the upper part down to the seek bar line.
+                    if (isFullscreen) Spacer(modifier = Modifier.weight(0.16f))
                     Icon(hud.first, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.height(10.dp))
                     Box(
                         modifier = Modifier
                             .width(3.dp)
-                            .height(if (isFullscreen) 150.dp else 90.dp)
+                            .then(if (isFullscreen) Modifier.weight(0.5f) else Modifier.height(90.dp))
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.25f)),
                         contentAlignment = Alignment.BottomCenter
@@ -499,6 +505,7 @@ internal fun CinedorPlayerControlsOverlay(
                                 .background(Color.White)
                         )
                     }
+                    if (isFullscreen) Spacer(modifier = Modifier.weight(0.34f))
                 }
             }
         }
@@ -751,7 +758,10 @@ internal fun CinedorPlayerControlsOverlay(
                     val sideIcon = if (isFullscreen) 28.dp else 24.dp
                     Row(
                         modifier = Modifier.align(Alignment.Center),
-                        horizontalArrangement = Arrangement.spacedBy(if (isFullscreen) 44.dp else 30.dp),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            // Fullscreen: -10 / +10 sit well apart from play (about a quarter of the width each side).
+                            if (isFullscreen) (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.25f - 59f).coerceAtLeast(44f).dp else 30.dp
+                        ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(

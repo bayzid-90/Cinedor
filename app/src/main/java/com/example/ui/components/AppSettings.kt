@@ -108,4 +108,8 @@ object PipState {
     var inAppMini by mutableStateOf(false)
     /** Set by the player so the PiP button can request PiP. */
     var requestPip: (() -> Unit)? = null
+    /** Set by the player: jump forward / back by milliseconds (used by the PiP window buttons). */
+    var seekBy: ((Long) -> Unit)? = null
+    /** Set by the player: play / pause (used by the PiP window button). */
+    var togglePlay: (() -> Unit)? = null
 }

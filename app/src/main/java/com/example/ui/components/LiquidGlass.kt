@@ -43,7 +43,7 @@ object LiquidGlass {
 }
 
 /** Soft colour lights over the theme background (static, drawn once). Glass needs colour behind it. */
-fun Modifier.glassBackground(): Modifier = drawWithCache {
+fun Modifier.glassBackground(tint: Color? = null): Modifier = drawWithCache {
     val p = ThemeState.current
     val base = p.background
     val w = size.width
@@ -58,12 +58,16 @@ fun Modifier.glassBackground(): Modifier = drawWithCache {
         center = Offset(w * x, h * y), radius = r * rad
     )
     val k = if (dark) 1f else 0.85f
+    // With a poster colour the page glows in that colour (other lights are toned down).
+    val acc = tint ?: p.accent
+    val accDark = tint?.let { lerp(it, Color.Black, 0.45f) } ?: p.accentDark
+    val o = if (tint != null) 0.4f else 1f
     val lights = listOf(
-        glow(p.accent, 0.42f * k, 0.02f, 0.04f, 0.62f),
-        glow(violet, 0.30f * k, 1.02f, 0.30f, 0.58f),
-        glow(peach, 0.26f * k, 0.10f, 0.62f, 0.52f),
-        glow(sky, 0.24f * k, 0.95f, 0.88f, 0.55f),
-        glow(p.accentDark, 0.28f * k, 0.45f, 1.05f, 0.50f)
+        glow(acc, (if (tint != null) 0.62f else 0.42f) * k, 0.02f, 0.04f, 0.78f),
+        glow(violet, 0.30f * k * o, 1.02f, 0.30f, 0.58f),
+        glow(peach, 0.26f * k * o, 0.10f, 0.62f, 0.52f),
+        glow(sky, 0.24f * k * o, 0.95f, 0.88f, 0.55f),
+        glow(accDark, (if (tint != null) 0.50f else 0.28f) * k, 0.45f, 1.05f, 0.62f)
     )
     onDrawBehind {
         drawRect(base)

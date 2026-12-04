@@ -846,7 +846,7 @@ class CinePulseApiClient(
         if (isMovieLinkBdItem && Server2Client.enabled && item.id.startsWith("/")) {
             val mbDeferred = async { if (fast) null else withTimeoutOrNull(8_000L) { movieBoxMatch() } }
             // Full pass: the movie's own 480p / 720p / 1080p / 4K files join the player's links.
-            val filesDeferred = async { if (fast) emptyList() else runCatching { Server2Client.qualities(item) }.getOrDefault(emptyList()) }
+            val filesDeferred = async { if (fast) emptyList() else runCatching { Server2Client.qualities(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList()) }
             // The 480p / 720p / 1080p / 4K files are added even when the player gave no link of its own.
             val own = runCatching { Server2Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList())
                 .let { base -> if (fast) base else (base + (withTimeoutOrNull(12_000L) { filesDeferred.await() }.orEmpty())).distinctBy { it.url } }

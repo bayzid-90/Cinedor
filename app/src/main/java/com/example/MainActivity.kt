@@ -213,16 +213,71 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val pipActionReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            when (intent?.getIntExtra("pip_action", -1)) {
+                0 -> com.example.ui.components.PipState.seekBy?.invoke(-10_000L)
+                1 -> com.example.ui.components.PipState.togglePlay?.invoke()
+                2 -> com.example.ui.components.PipState.seekBy?.invoke(10_000L)
+            }
+            // Refresh the play / pause icon once the player has changed state.
+            window.decorView.postDelayed({ updatePipParams() }, 250)
+        }
+    }
+    private var pipReceiverOn = false
+
+    /** The picture-in-picture window: back 10 s, play / pause, forward 10 s (and the system's own expand button). */
+    private fun buildPipParams(): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        return runCatching {
+            fun action(code: Int, icon: Int, title: String): android.app.RemoteAction {
+                val pi = android.app.PendingIntent.getBroadcast(
+                    this, code,
+                    android.content.Intent("com.example.PIP_CONTROL").setPackage(packageName).putExtra("pip_action", code),
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                )
+                return android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), title, title, pi)
+            }
+            val playing = com.example.ui.components.PipState.videoPlaying
+            PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .setActions(
+                    listOf(
+                        action(0, android.R.drawable.ic_media_rew, "Back 10 seconds"),
+                        action(1, if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (playing) "Pause" else "Play"),
+                        action(2, android.R.drawable.ic_media_ff, "Forward 10 seconds")
+                    )
+                )
+                .build()
+        }.getOrNull()
+    }
+
+    private fun updatePipParams() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val params = buildPipParams() ?: return
+        runCatching { setPictureInPictureParams(params) }
+    }
+
     private fun enterPipIfAllowed() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (!com.example.ui.components.AppSettings.pipEnabled) return
         runCatching {
-            enterPictureInPictureMode(
-                PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build()
-            )
+            val params = buildPipParams() ?: PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+            if (!pipReceiverOn) {
+                androidx.core.content.ContextCompat.registerReceiver(
+                    this, pipActionReceiver, android.content.IntentFilter("com.example.PIP_CONTROL"),
+                    androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                pipReceiverOn = true
+            }
+            enterPictureInPictureMode(params)
         }
+    }
+
+    override fun onDestroy() {
+        if (pipReceiverOn) runCatching { unregisterReceiver(pipActionReceiver) }
+        pipReceiverOn = false
+        super.onDestroy()
     }
 
     override fun onUserLeaveHint() {

@@ -240,10 +240,12 @@ fun DetailPlayerScreen(
         )
     }
 
+    // The page takes the colour of the poster (or the channel logo for a live channel).
+    val posterTint = com.example.ui.components.rememberPosterTint(item.posterUrl.ifBlank { item.backdropUrl })
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (isFullscreen || PipState.inPip || miniMode) Modifier.background(Color.Black) else Modifier.glassBackground())
+            .then(if (isFullscreen || PipState.inPip || miniMode) Modifier.background(Color.Black) else Modifier.glassBackground(posterTint))
             .then(
                 if (isFullscreen || PipState.inPip || miniMode) Modifier else Modifier.statusBarsPadding().navigationBarsPadding()
             )
@@ -260,7 +262,7 @@ fun DetailPlayerScreen(
                     .fillMaxWidth()
                     .layout { measurable, constraints ->
                         val w = constraints.maxWidth
-                        val h = w * 9 / 16 + com.example.ui.components.PORTRAIT_CONTROLS_STRIP.roundToPx()
+                        val h = (w * 0.5f).toInt() + com.example.ui.components.PORTRAIT_CONTROLS_STRIP.roundToPx()
                         val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
                         layout(w, h) { placeable.place(0, 0) }
                     }

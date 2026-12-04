@@ -785,6 +785,15 @@ fun CinePulseVideoPlayer(
             }
         }
         exoPlayer.addListener(listener)
+        // Buttons of the system picture-in-picture window act on this player.
+        PipState.seekBy = { delta ->
+            runCatching {
+                val dur = exoPlayer.duration
+                val target = exoPlayer.currentPosition + delta
+                exoPlayer.seekTo(if (dur > 0) target.coerceIn(0L, dur) else target.coerceAtLeast(0L))
+            }
+        }
+        PipState.togglePlay = { runCatching { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() } }
 
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) {
@@ -824,6 +833,8 @@ fun CinePulseVideoPlayer(
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             exoPlayer.removeListener(listener)
             PipState.videoPlaying = false
+            PipState.seekBy = null
+            PipState.togglePlay = null
             exoPlayer.release()
         }
     }
