@@ -81,6 +81,11 @@ fun CollectionHomeScreen(
         else -> Quad("Anime", "Sub & Dub anime", listOf(Color(0xFF8B5CF6), Color(0xFF4C1D95)), Icons.Rounded.AutoAwesome)
     }
     val all = (itemsState as? UiState.Success)?.data.orEmpty()
+    // Keep the same slider while more titles keep arriving (it refreshes once when 12+ are in).
+    val hero = remember(kind, all.size >= 12) {
+        all.filter { it.backdropUrl.isNotBlank() || it.posterUrl.isNotBlank() }
+            .sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }.take(10)
+    }
     val mine = remember(history, kind) { history.filter { it.toMediaItem().kind == kind } }
 
     Column(modifier.fillMaxSize().glassBackground()) {
@@ -91,12 +96,18 @@ fun CollectionHomeScreen(
                 .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp, start = 16.dp, end = 16.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(colors)),
-                contentAlignment = Alignment.Center
-            ) { Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+            // The real Cinedor logo, then the page name.
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.cinedor_logo),
+                contentDescription = "Cinedor",
+                modifier = Modifier.size(48.dp)
+            )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
+                Text(
+                    "CINEDOR", color = colors.first(), fontWeight = FontWeight.Black, fontSize = 11.sp,
+                    letterSpacing = 3.sp
+                )
                 Text(title, color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 24.sp)
                 Text(if (all.isEmpty()) subtitle else "$subtitle • ${all.size} titles", color = TextSecondary, fontSize = 12.sp)
             }
@@ -131,8 +142,6 @@ fun CollectionHomeScreen(
                     }
                 }
                 else -> {
-                    val hero = all.filter { it.backdropUrl.isNotBlank() || it.posterUrl.isNotBlank() }
-                        .sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }.take(10)
                     if (hero.isNotEmpty()) item(key = "hero") {
                         HeroBannerCarousel(
                             banners = hero,

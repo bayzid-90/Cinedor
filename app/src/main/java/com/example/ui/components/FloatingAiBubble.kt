@@ -71,12 +71,10 @@ fun BoxScope.FloatingAiBubble(areaWidthPx: Float, areaHeightPx: Float, onOpen: (
             .align(Alignment.TopStart)
             .offset { IntOffset(x.value.roundToInt(), y.roundToInt()) }
             .size(58.dp)
-            .shadow(12.dp, CircleShape, spotColor = CinetorRed, ambientColor = CinetorRed)
+            .shadow(10.dp, CircleShape, spotColor = Color.Black, ambientColor = Color.Black)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(AccentBright, CinetorRed, CinetorRedDark)))
-            .padding(3.5.dp)
-            .clip(CircleShape)
-            .background(Color(0xFF1A1030))
+            .background(Color(0xFF14101F))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
             .pointerInput(Unit) {
                 detectTapGestures(onTap = {
                     seen = true
@@ -104,7 +102,7 @@ fun BoxScope.FloatingAiBubble(areaWidthPx: Float, areaHeightPx: Float, onOpen: (
         Image(
             painter = painterResource(com.example.R.drawable.cinedor_logo),
             contentDescription = "Cinedor Ai",
-            modifier = Modifier.fillMaxSize().padding(9.dp)
+            modifier = Modifier.fillMaxSize().padding(10.dp)
         )
         if (!seen) {
             Box(

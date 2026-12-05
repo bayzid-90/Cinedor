@@ -58,7 +58,10 @@ class CinePulseApiClient(
 ) {
     companion object {
         private const val TAG = "CinedorHybrid"
-        const val BASE_URL = "https://inepulse-edge.siamvai9474737.workers.dev"
+        /** Server 1 (Cinedor's own worker; needs no API key). */
+        const val BASE_URL = "https://serverofficial.cinedor.workers.dev"
+        /** The earlier Server 1 worker, only tried when the new one fails. */
+        private const val LEGACY_URL = "https://inepulse-edge.siamvai9474737.workers.dev"
         private const val PLACEHOLDER_KEY = "YOUR_CINEPULSE_API_KEY"
         private const val CACHE_TTL_MS = 180_000L
     }
@@ -69,7 +72,7 @@ class CinePulseApiClient(
     private val activeApiKey: String
         get() = runtimeApiKey.ifBlank { defaultApiKey }
 
-    val isApiKeyConfigured: Boolean
+    private val hasLegacyKey: Boolean
         get() {
             val k = activeApiKey
             return k.isNotBlank() &&
@@ -77,6 +80,10 @@ class CinePulseApiClient(
                 !k.contains("paste_full_key", ignoreCase = true) &&
                 !k.contains("...")
         }
+
+    /** Server 1 now needs no key, so it is always asked first. */
+    val isApiKeyConfigured: Boolean
+        get() = true
 
     fun updateRuntimeApiKey(newKey: String) {
         val cleaned = newKey.trim()
@@ -128,39 +135,47 @@ class CinePulseApiClient(
 
     private suspend fun getJson(path: String, queryParams: Map<String, String> = emptyMap()): Pair<String, Long> =
         withContext(Dispatchers.IO) {
-            if (!isApiKeyConfigured) {
+            // New Server 1 first; the earlier worker only as a back-up (it needs the key).
+            val bases = if (hasLegacyKey) listOf(BASE_URL, LEGACY_URL) else listOf(BASE_URL)
+            var last: Exception? = null
+            for (base in bases) {
+                try {
+                    return@withContext getJsonFrom(base, path, queryParams)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    last = e
+                }
+            }
+            throw last ?: CinePulseApiException(message = "Cinedor API unreachable", httpCode = 502)
+        }
+
+    private fun getJsonFrom(base: String, path: String, queryParams: Map<String, String>): Pair<String, Long> {
+        val urlBuilder = (base + path).toHttpUrl().newBuilder()
+        queryParams.forEach { (k, v) ->
+            if (v.isNotBlank()) urlBuilder.addQueryParameter(k, v)
+        }
+        val request = Request.Builder().url(urlBuilder.build()).get().build()
+        val start = System.currentTimeMillis()
+        httpClient.newCall(request).execute().use { response ->
+            val latency = System.currentTimeMillis() - start
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val authError = response.code == 401 || response.code == 403
+                val serverDetail = extractServerErrorMessage(body)
                 throw CinePulseApiException(
-                    message = "API key not configured. Add CINEPULSE_API_KEY in AI Studio Secrets.",
-                    isAuthMissing = true,
-                    httpCode = 401
+                    message = when {
+                        authError -> "Authentication failed (HTTP ${response.code})."
+                        serverDetail.isNotBlank() -> "$serverDetail (HTTP ${response.code})"
+                        else -> "Cinedor API returned HTTP ${response.code}"
+                    },
+                    isAuthMissing = authError,
+                    httpCode = response.code
                 )
             }
-
-            val urlBuilder = (BASE_URL + path).toHttpUrl().newBuilder()
-            queryParams.forEach { (k, v) ->
-                if (v.isNotBlank()) urlBuilder.addQueryParameter(k, v)
-            }
-            val request = Request.Builder().url(urlBuilder.build()).get().build()
-            val start = System.currentTimeMillis()
-            httpClient.newCall(request).execute().use { response ->
-                val latency = System.currentTimeMillis() - start
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    val authError = response.code == 401 || response.code == 403
-                    val serverDetail = extractServerErrorMessage(body)
-                    throw CinePulseApiException(
-                        message = when {
-                            authError -> "Authentication failed (HTTP ${response.code}). Verify CINEPULSE_API_KEY in AI Studio Secrets."
-                            serverDetail.isNotBlank() -> "$serverDetail (HTTP ${response.code})"
-                            else -> "Cinedor API returned HTTP ${response.code}"
-                        },
-                        isAuthMissing = authError,
-                        httpCode = response.code
-                    )
-                }
-                body to latency
-            }
+            return body to latency
         }
+    }
 
     suspend fun getHome(
         source: ContentSource,
@@ -816,7 +831,7 @@ class CinePulseApiClient(
                 option.url.contains("aoneroom.com", ignoreCase = true)
 
             if (isWorkerUrl && isApiKeyConfigured) {
-                headers["x-api-key"] = activeApiKey
+                if (activeApiKey.isNotBlank()) headers["x-api-key"] = activeApiKey
                 headers["User-Agent"] = MovieBoxDirectClient.CHROME_USER_AGENT
                 headers.putAll(option.headers)
                 return option.copy(headers = headers)

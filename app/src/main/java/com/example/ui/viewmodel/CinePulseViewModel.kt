@@ -42,8 +42,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 
 sealed interface UiState<out T> {
@@ -716,6 +718,8 @@ class CinePulseViewModel(
      * K-Drama / C-Drama / Anime collections (Me tab tiles). Several sources are asked together and
      * only titles of that kind are kept, so no movies, songs or clips show up in a drama list.
      */
+    private val collectionCache = HashMap<com.example.data.model.ContentKind, List<MediaItem>>()
+
     fun openCollection(kind: com.example.data.model.ContentKind) {
         val title = when (kind) {
             com.example.data.model.ContentKind.KDRAMA -> "K-Drama"
@@ -724,50 +728,73 @@ class CinePulseViewModel(
             com.example.data.model.ContentKind.SERIES -> "TV Series"
             com.example.data.model.ContentKind.MOVIE -> "Movies"
         }
+        // Titles seen last time show at once; fresh ones are added as each server answers.
+        val cached = collectionCache[kind].orEmpty()
         _exploreState.update {
             it.copy(
                 query = "", suggestions = emptyList(), selectedPlatform = null, selectedCategoryChip = null,
-                activeCatalogTitle = title, itemsState = UiState.Loading, page = 1, canLoadMore = false
+                activeCatalogTitle = title,
+                itemsState = if (cached.isNotEmpty()) UiState.Success(cached) else UiState.Loading,
+                page = 1, canLoadMore = false
             )
         }
         viewModelScope.launch {
             val prefs = preferences.value
-            val result = runCatching {
+            val seen = LinkedHashMap<String, MediaItem>()
+            val lock = kotlinx.coroutines.sync.Mutex()
+            // Every finished request adds its titles right away (no waiting for the slowest one).
+            suspend fun add(list: List<MediaItem>) {
+                // Anime comes from the anime channels already, so it is not re-judged title by title.
+                val keep = if (kind == com.example.data.model.ContentKind.ANIME) list else list.filter { it.kind == kind }
+                if (keep.isEmpty()) return
+                lock.withLock {
+                    keep.forEach { seen.putIfAbsent(it.title.lowercase().trim(), it) }
+                    val snap = seen.values.toList()
+                    _exploreState.update { if (it.activeCatalogTitle == title) it.copy(itemsState = UiState.Success(snap)) else it }
+                }
+            }
+            runCatching {
                 kotlinx.coroutines.coroutineScope {
-                    val jobs = when (kind) {
+                    val jobs = mutableListOf<kotlinx.coroutines.Deferred<Unit>>()
+                    fun go(block: suspend () -> List<MediaItem>) {
+                        jobs += async { add(runCatching { block() }.getOrDefault(emptyList())) }
+                    }
+                    when (kind) {
                         com.example.data.model.ContentKind.KDRAMA, com.example.data.model.ContentKind.CDRAMA -> {
                             val korean = kind == com.example.data.model.ContentKind.KDRAMA
                             val countries = if (korean) listOf("South Korea") else listOf("China", "Taiwan")
                             val words = if (korean) listOf("Korean drama", "K-drama") else listOf("Chinese drama", "C-drama")
-                            countries.flatMap { c ->
-                                (1..3).map { pg ->
-                                    async {
-                                        runCatching {
-                                            apiClient.filterCatalog(ContentSource.MOVIEBOX, "tv", "", "", pg, prefs.safeMode, prefs.language.code, c)
-                                        }.getOrDefault(emptyList())
-                                    }
+                            countries.forEach { c ->
+                                (1..3).forEach { pg ->
+                                    go { apiClient.filterCatalog(ContentSource.MOVIEBOX, "tv", "", "", pg, prefs.safeMode, prefs.language.code, c) }
                                 }
-                            } + words.map { w ->
-                                async { runCatching { apiClient.search(w, 1, prefs.source, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList()) }
                             }
+                            words.forEach { w ->
+                                go { apiClient.search(w, 1, prefs.source, prefs.safeMode, prefs.language.code) }
+                                go { com.example.data.remote.Server2Client.search(w) }
+                            }
+                            // Server 2: dramas and series pages.
+                            (1..3).forEach { pg -> go { com.example.data.remote.Server2Client.catalog("drama", pg) } }
+                            (1..2).forEach { pg -> go { com.example.data.remote.Server2Client.catalog("tv", pg) } }
                         }
-                        com.example.data.model.ContentKind.ANIME -> (1..3).map { pg -> async { runCatching { fetchCategoryPage("Anime", pg) }.getOrDefault(emptyList()) } }
-                        com.example.data.model.ContentKind.SERIES -> (1..2).map { pg -> async { runCatching { fetchCategoryPage("Series", pg) }.getOrDefault(emptyList()) } }
-                        com.example.data.model.ContentKind.MOVIE -> (1..2).map { pg -> async { runCatching { fetchCategoryPage("Movies", pg) }.getOrDefault(emptyList()) } }
+                        com.example.data.model.ContentKind.ANIME -> {
+                            (1..4).forEach { pg -> go { fetchCategoryPage("Anime", pg) } }
+                            // Server 2: anime pages (each site page mixes everything, so read a few).
+                            (1..3).forEach { pg -> go { com.example.data.remote.Server2Client.catalog("anime", pg) } }
+                            go { com.example.data.remote.Server2Client.search("anime") }
+                        }
+                        com.example.data.model.ContentKind.SERIES -> (1..2).forEach { pg -> go { fetchCategoryPage("Series", pg) } }
+                        com.example.data.model.ContentKind.MOVIE -> (1..2).forEach { pg -> go { fetchCategoryPage("Movies", pg) } }
                     }
-                    jobs.flatMap { it.await() }
-                        .filter { it.kind == kind }
-                        .distinctBy { it.title.lowercase().trim() }
+                    jobs.forEach { it.await() }
                 }
             }
+            val finalList = lock.withLock { seen.values.toList() }
+            if (finalList.isNotEmpty()) collectionCache[kind] = finalList
             _exploreState.update {
                 if (it.activeCatalogTitle != title) it
-                else it.copy(
-                    itemsState = result.fold(
-                        onSuccess = { list -> UiState.Success(list) },
-                        onFailure = { e -> UiState.Error(com.example.data.remote.NetworkErrors.friendly(e)) }
-                    )
-                )
+                else if (finalList.isEmpty() && it.itemsState is UiState.Loading) it.copy(itemsState = UiState.Success(emptyList()))
+                else it
             }
         }
     }

@@ -322,9 +322,7 @@ fun CinedorAiScreen(
                 androidx.compose.foundation.Image(
                     painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.cinedor_logo),
                     contentDescription = null,
-                    modifier = Modifier.size(42.dp).clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(CinetorRed, com.example.ui.theme.CinetorRedDark)))
-                        .padding(2.5.dp).clip(CircleShape).background(Color(0xFF1A1030)).padding(6.dp)
+                    modifier = Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF14101F)).padding(6.dp)
                 )
                 Box(
                     Modifier.align(Alignment.BottomEnd).size(12.dp).clip(CircleShape)
@@ -405,9 +403,7 @@ private fun AiAvatar() {
     androidx.compose.foundation.Image(
         painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.cinedor_logo),
         contentDescription = null,
-        modifier = Modifier.size(30.dp).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(CinetorRed, com.example.ui.theme.CinetorRedDark)))
-            .padding(2.dp).clip(CircleShape).background(Color(0xFF1A1030)).padding(4.dp)
+        modifier = Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF14101F)).padding(4.dp)
     )
 }
 
