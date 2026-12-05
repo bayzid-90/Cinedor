@@ -103,7 +103,7 @@ class CinePulseApiClient(
     private val detailCache = ConcurrentHashMap<String, TimedCacheEntry<MediaDetail>>()
     private val streamCache = ConcurrentHashMap<String, TimedCacheEntry<Pair<List<StreamOption>, List<CaptionTrack>>>>()
 
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+    private val httpClient: OkHttpClient = OkHttpClient.Builder().dns(com.example.data.remote.SmartDns)
         .connectionPool(HttpPools.register(ConnectionPool(12, 5, TimeUnit.MINUTES)))
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(9, TimeUnit.SECONDS)

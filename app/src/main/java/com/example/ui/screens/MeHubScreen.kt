@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -934,6 +935,26 @@ private fun SettingsPage(
 
     SettingsCard("Internet speed") {
         com.example.ui.components.NetSpeedCard()
+    }
+
+    SettingsCard("Network & DNS Bypass") {
+        Text("In-app DNS bypass", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TextPrimary)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            com.example.data.remote.SmartDns.Mode.entries.forEach { m ->
+                SmallChip(m.label, AppSettings.dnsMode == m) { AppSettings.setDns(context, m) }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            "Wi-Fi বা ISP কোনো লাইভ টিভি / ভিডিও সার্ভার ব্লক করলে DNS-over-HTTPS দিয়ে চুপচাপ পাশ কাটিয়ে যায়। " +
+                "Auto সবচেয়ে দ্রুত provider নিজেই বেছে নেয়। কোনো চ্যানেল না চললে অন্য একটা দিয়ে দেখুন।",
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+            color = TextSecondary
+        )
     }
 
     SettingsCard("Appearance") {

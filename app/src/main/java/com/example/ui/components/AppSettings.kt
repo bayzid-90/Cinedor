@@ -36,6 +36,9 @@ object AppSettings {
         private set
     var subtitleBackground by mutableStateOf(true)
         private set
+    /** In-app DNS bypass (see SmartDns). */
+    var dnsMode by mutableStateOf(com.example.data.remote.SmartDns.Mode.AUTO)
+        private set
 
     fun load(context: Context) {
         if (loaded) return
@@ -49,6 +52,9 @@ object AppSettings {
         pipEnabled = p.getBoolean("pip", true)
         subtitleSize = p.getInt("subSize", 1).coerceIn(0, 3)
         subtitleBackground = p.getBoolean("subBg", true)
+        dnsMode = runCatching { com.example.data.remote.SmartDns.Mode.valueOf(p.getString("dns", "AUTO") ?: "AUTO") }
+            .getOrDefault(com.example.data.remote.SmartDns.Mode.AUTO)
+        com.example.data.remote.SmartDns.mode = dnsMode
         ThemeState.current = CinedorPalettes[themeIndex]
         loaded = true
     }
@@ -64,7 +70,15 @@ object AppSettings {
             .putBoolean("pip", pipEnabled)
             .putInt("subSize", subtitleSize)
             .putBoolean("subBg", subtitleBackground)
+            .putString("dns", dnsMode.name)
             .apply()
+    }
+
+    fun setDns(context: Context, m: com.example.data.remote.SmartDns.Mode) {
+        dnsMode = m
+        com.example.data.remote.SmartDns.mode = m
+        com.example.data.remote.HttpPools.evictAll()
+        save(context)
     }
 
     fun setSkip(context: Context, sec: Int) { doubleTapSkipSec = sec; save(context) }

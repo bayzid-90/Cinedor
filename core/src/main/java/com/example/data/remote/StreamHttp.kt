@@ -45,7 +45,7 @@ object StreamHttp {
 
     /** OkHttp client for video: Chrome TLS 1.2 + HTTP/1.1 + the CDN DNS fallback. */
     val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        OkHttpClient.Builder().dns(com.example.data.remote.SmartDns)
             .connectionPool(HttpPools.register(ConnectionPool(8, 5, TimeUnit.MINUTES)))
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)

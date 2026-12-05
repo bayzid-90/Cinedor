@@ -17,7 +17,7 @@ data class YtVideo(val id: String, val title: String, val channel: String, val t
  * search is not asked twice.
  */
 object YouTubeMusic {
-    private val client = OkHttpClient.Builder()
+    private val client = OkHttpClient.Builder().dns(com.example.data.remote.SmartDns)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()

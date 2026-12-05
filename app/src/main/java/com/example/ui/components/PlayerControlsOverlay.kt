@@ -831,22 +831,9 @@ internal fun CinedorPlayerControlsOverlay(
                     }
 
                     if (isFullscreen) {
-                        // Fullscreen: elapsed / total at the left end, remaining time at the right end of the seek bar.
+                        // Fullscreen: seek bar with the remaining time at its right end.
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = formatPlayerTime(effectivePos),
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-                                color = Color.White,
-                                maxLines = 1,
-                                modifier = Modifier.testTag("player_play_pause")
-                            )
-                            Text(
-                                text = " / " + formatPlayerTime(safeDuration),
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
-                                color = Color.White.copy(alpha = 0.62f),
-                                maxLines = 1
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             seekBarContent(Modifier.weight(1f).height(30.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             if (safeDuration > 0L) {

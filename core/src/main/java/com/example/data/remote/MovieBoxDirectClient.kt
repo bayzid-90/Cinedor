@@ -94,7 +94,7 @@ class MovieBoxDirectClient {
                     }.getOrDefault(emptyList())
                     if (aliIps.isNotEmpty()) return aliIps
                 }
-                return Dns.SYSTEM.lookup(hostname)
+                return SmartDns.lookup(hostname)
             }
         }
 
@@ -114,7 +114,7 @@ class MovieBoxDirectClient {
                     }
                     if (popAddrs.isNotEmpty()) return popAddrs
                 }
-                return Dns.SYSTEM.lookup(hostname)
+                return SmartDns.lookup(hostname)
             }
         }
 
@@ -226,7 +226,7 @@ class MovieBoxDirectClient {
         }
     }
 
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+    private val httpClient: OkHttpClient = OkHttpClient.Builder().dns(com.example.data.remote.SmartDns)
         .connectionPool(HttpPools.register(ConnectionPool(12, 5, TimeUnit.MINUTES)))
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(7, TimeUnit.SECONDS)

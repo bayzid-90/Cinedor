@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
         // Fast poster loading: many parallel image requests, large memory + disk cache,
         // RGB565 bitmaps (half the memory) and a very short fade-in.
         Coil.setImageLoader {
-            val imageClient = okhttp3.OkHttpClient.Builder()
+            val imageClient = okhttp3.OkHttpClient.Builder().dns(com.example.data.remote.SmartDns)
                 .dispatcher(okhttp3.Dispatcher().apply {
                     maxRequests = 64
                     maxRequestsPerHost = 24
