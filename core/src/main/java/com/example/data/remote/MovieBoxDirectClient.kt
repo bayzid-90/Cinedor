@@ -518,16 +518,19 @@ class MovieBoxDirectClient {
     ): List<MediaItem> {
         val channelId = when (category.lowercase()) {
             "tv", "series", "drama", "dramas" -> 2
-            "anime" -> 6
+            // Channel 6 is music videos, not anime: anime = series channel + genre "Anime".
+            "anime" -> 2
             "short", "shorts" -> 7
             else -> 1
         }
+        val animeGenre = category.equals("anime", true) && (genre.isBlank() || genre.equals("All", true))
         val payload = JSONObject().apply {
             put("channelId", channelId)
             put("page", page)
             put("perPage", 24)
             put("sort", "ForYou")
-            if (genre.isNotBlank() && !genre.equals("All", ignoreCase = true)) {
+            if (animeGenre) put("genre", "Anime")
+            else if (genre.isNotBlank() && !genre.equals("All", ignoreCase = true)) {
                 put("genre", genre)
             }
             if (year.isNotBlank() && !year.equals("All", ignoreCase = true)) {

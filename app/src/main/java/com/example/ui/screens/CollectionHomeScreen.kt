@@ -81,7 +81,9 @@ fun CollectionHomeScreen(
     onRemoveHistory: (String) -> Unit,
     onSearch: () -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    loadingMore: Boolean = false,
+    onLoadMore: () -> Unit = {}
 ) {
     val (title, subtitle, colors, icon) = when (kind) {
         ContentKind.KDRAMA -> Quad("K-Drama", "Korean dramas", listOf(Color(0xFFFF4F8B), Color(0xFFB0124F)), Icons.Rounded.Favorite)
@@ -174,6 +176,13 @@ fun CollectionHomeScreen(
                         ) {
                             rowItems.forEach { m -> PosterCard(item = m, onClick = { onOpenMedia(m) }, modifier = Modifier.weight(1f)) }
                             repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    // Endless scroll: reaching the bottom loads more titles.
+                    item(key = "more_" + all.size) {
+                        androidx.compose.runtime.LaunchedEffect(all.size, loadingMore) { if (!loadingMore) onLoadMore() }
+                        Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                            if (loadingMore) CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
                         }
                     }
                 }

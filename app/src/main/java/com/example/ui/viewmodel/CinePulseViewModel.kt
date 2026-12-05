@@ -725,89 +725,146 @@ class CinePulseViewModel(
      * only titles of that kind are kept, so no movies, songs or clips show up in a drama list.
      */
     private val collectionCache = HashMap<com.example.data.model.ContentKind, List<MediaItem>>()
+    private var collectionKind: com.example.data.model.ContentKind? = null
+    private var collectionPage = 0
+    private val collectionSeen = LinkedHashMap<String, MediaItem>()
+    private val collectionLock = kotlinx.coroutines.sync.Mutex()
+    private var collectionJob: Job? = null
+    private val _collectionLoadingMore = MutableStateFlow(false)
+    val collectionLoadingMore: StateFlow<Boolean> = _collectionLoadingMore.asStateFlow()
+
+    private fun collectionTitle(kind: com.example.data.model.ContentKind) = when (kind) {
+        com.example.data.model.ContentKind.KDRAMA -> "K-Drama"
+        com.example.data.model.ContentKind.CDRAMA -> "C-Drama"
+        com.example.data.model.ContentKind.ANIME -> "Anime"
+        com.example.data.model.ContentKind.SERIES -> "TV Series"
+        com.example.data.model.ContentKind.MOVIE -> "Movies"
+    }
+
+    private fun notMusic(m: MediaItem): Boolean {
+        val gl = m.genres.joinToString(" ").lowercase()
+        return !isJunkTitle(m.title) && "music" !in gl && "bollywood" !in gl && "song" !in gl
+    }
+
+    /**
+     * The requests for one page of a collection. MovieBox's own filters are used (country "Korea",
+     * "China"/"Taiwan"/"Hong Kong"; genre "Anime" for series and films), plus Server 2's pages.
+     */
+    private fun collectionRequests(kind: com.example.data.model.ContentKind, page: Int): List<Pair<Boolean, suspend () -> List<MediaItem>>> {
+        val prefs = preferences.value
+        val out = mutableListOf<Pair<Boolean, suspend () -> List<MediaItem>>>()
+        fun mb(category: String, genre: String = "", country: String = "") {
+            out += true to { apiClient.filterCatalog(ContentSource.MOVIEBOX, category, genre, "", page, prefs.safeMode, prefs.language.code, country) }
+        }
+        when (kind) {
+            com.example.data.model.ContentKind.KDRAMA -> {
+                mb("tv", country = "Korea")
+                out += true to { com.example.data.remote.Server2Client.catalog("drama", page) }
+                if (page == 1) {
+                    out += false to { apiClient.search("Korean drama", 1, prefs.source, prefs.safeMode, prefs.language.code) }
+                    out += false to { com.example.data.remote.Server2Client.search("Korean") }
+                }
+            }
+            com.example.data.model.ContentKind.CDRAMA -> {
+                mb("tv", country = "China")
+                mb("tv", country = "Taiwan")
+                mb("tv", country = "Hong Kong")
+                out += true to { com.example.data.remote.Server2Client.catalog("drama", page) }
+                if (page == 1) {
+                    out += false to { apiClient.search("Chinese drama", 1, prefs.source, prefs.safeMode, prefs.language.code) }
+                    out += false to { com.example.data.remote.Server2Client.search("Chinese") }
+                }
+            }
+            com.example.data.model.ContentKind.ANIME -> {
+                mb("tv", genre = "Anime")
+                mb("movies", genre = "Anime")
+                mb("tv", genre = "Animation", country = "Japan")
+                out += true to { com.example.data.remote.Server2Client.catalog("anime", page) }
+            }
+            com.example.data.model.ContentKind.SERIES -> out += true to { fetchCategoryPage("Series", page) }
+            com.example.data.model.ContentKind.MOVIE -> out += true to { fetchCategoryPage("Movies", page) }
+        }
+        return out
+    }
+
+    /** Runs the given pages' requests together; every answer is shown the moment it arrives. */
+    private suspend fun loadCollectionPages(kind: com.example.data.model.ContentKind, pages: IntRange) {
+        val title = collectionTitle(kind)
+        kotlinx.coroutines.coroutineScope {
+            pages.flatMap { pg -> collectionRequests(kind, pg) }.map { (trusted, block) ->
+                async {
+                    val list = runCatching { block() }.getOrDefault(emptyList())
+                    val keep = when (kind) {
+                        // MovieBox's genre/country filters and Server 2's /anime/ pages are already the right kind.
+                        com.example.data.model.ContentKind.ANIME -> list.filter {
+                            notMusic(it) && (it.kind == kind || it.id.startsWith("/anime/") || (trusted && it.isSeriesLike) || looksLikeAnime(it) ||
+                                it.genres.any { g -> g.contains("anim", true) })
+                        }
+                        else -> list.filter { it.kind == kind }
+                    }
+                    if (keep.isNotEmpty() && collectionKind == kind) {
+                        collectionLock.withLock {
+                            keep.forEach { collectionSeen.putIfAbsent(it.title.lowercase().trim(), it) }
+                            val snap = collectionSeen.values.toList()
+                            _exploreState.update { if (it.activeCatalogTitle == title) it.copy(itemsState = UiState.Success(snap)) else it }
+                        }
+                    }
+                }
+            }.forEach { it.await() }
+        }
+    }
 
     fun openCollection(kind: com.example.data.model.ContentKind) {
-        val title = when (kind) {
-            com.example.data.model.ContentKind.KDRAMA -> "K-Drama"
-            com.example.data.model.ContentKind.CDRAMA -> "C-Drama"
-            com.example.data.model.ContentKind.ANIME -> "Anime"
-            com.example.data.model.ContentKind.SERIES -> "TV Series"
-            com.example.data.model.ContentKind.MOVIE -> "Movies"
-        }
+        val title = collectionTitle(kind)
+        collectionJob?.cancel()
+        collectionKind = kind
+        collectionPage = 3
+        collectionSeen.clear()
+        _collectionLoadingMore.value = false
         // Titles seen last time show at once; fresh ones are added as each server answers.
         val cached = collectionCache[kind].orEmpty()
+        cached.forEach { collectionSeen.putIfAbsent(it.title.lowercase().trim(), it) }
         _exploreState.update {
             it.copy(
                 query = "", suggestions = emptyList(), selectedPlatform = null, selectedCategoryChip = null,
                 activeCatalogTitle = title,
                 itemsState = if (cached.isNotEmpty()) UiState.Success(cached) else UiState.Loading,
-                page = 1, canLoadMore = false
+                page = 1, canLoadMore = true
             )
         }
-        viewModelScope.launch {
-            val prefs = preferences.value
-            val seen = LinkedHashMap<String, MediaItem>()
-            val lock = kotlinx.coroutines.sync.Mutex()
-            // Every finished request adds its titles right away (no waiting for the slowest one).
-            suspend fun add(list: List<MediaItem>, trusted: Boolean = false) {
-                // Anime: items from the anime channels are trusted unless they are songs / mashups / music;
-                // anything else must really look like anime. Server 2's /anime/ pages are anime.
-                fun notMusic(m: MediaItem): Boolean {
-                    val gl = m.genres.joinToString(" ").lowercase()
-                    return !isJunkTitle(m.title) && "music" !in gl && "bollywood" !in gl
-                }
-                val keep = if (kind == com.example.data.model.ContentKind.ANIME)
-                    list.filter { if (trusted || it.id.startsWith("/anime/")) notMusic(it) else looksLikeAnime(it) }
-                else list.filter { it.kind == kind }
-                if (keep.isEmpty()) return
-                lock.withLock {
-                    keep.forEach { seen.putIfAbsent(it.title.lowercase().trim(), it) }
-                    val snap = seen.values.toList()
-                    _exploreState.update { if (it.activeCatalogTitle == title) it.copy(itemsState = UiState.Success(snap)) else it }
-                }
+        _collectionLoadingMore.value = true
+        collectionJob = viewModelScope.launch {
+            try {
+                loadCollectionPages(kind, 1..3)
+            } finally {
+                if (collectionKind == kind) _collectionLoadingMore.value = false
             }
-            runCatching {
-                kotlinx.coroutines.coroutineScope {
-                    val jobs = mutableListOf<kotlinx.coroutines.Deferred<Unit>>()
-                    fun go(trusted: Boolean = false, block: suspend () -> List<MediaItem>) {
-                        jobs += async { add(runCatching { block() }.getOrDefault(emptyList()), trusted) }
-                    }
-                    when (kind) {
-                        com.example.data.model.ContentKind.KDRAMA, com.example.data.model.ContentKind.CDRAMA -> {
-                            val korean = kind == com.example.data.model.ContentKind.KDRAMA
-                            val countries = if (korean) listOf("South Korea") else listOf("China", "Taiwan")
-                            val words = if (korean) listOf("Korean drama", "K-drama") else listOf("Chinese drama", "C-drama")
-                            countries.forEach { c ->
-                                (1..3).forEach { pg ->
-                                    go { apiClient.filterCatalog(ContentSource.MOVIEBOX, "tv", "", "", pg, prefs.safeMode, prefs.language.code, c) }
-                                }
-                            }
-                            words.forEach { w ->
-                                go { apiClient.search(w, 1, prefs.source, prefs.safeMode, prefs.language.code) }
-                                go { com.example.data.remote.Server2Client.search(w) }
-                            }
-                            // Server 2: dramas and series pages.
-                            (1..3).forEach { pg -> go { com.example.data.remote.Server2Client.catalog("drama", pg) } }
-                            (1..2).forEach { pg -> go { com.example.data.remote.Server2Client.catalog("tv", pg) } }
-                        }
-                        com.example.data.model.ContentKind.ANIME -> {
-                            (1..4).forEach { pg -> go(trusted = true) { fetchCategoryPage("Anime", pg) } }
-                            // Server 2: anime pages (each site page mixes everything, so read a few).
-                            (1..3).forEach { pg -> go(trusted = true) { com.example.data.remote.Server2Client.catalog("anime", pg) } }
-                        }
-                        com.example.data.model.ContentKind.SERIES -> (1..2).forEach { pg -> go { fetchCategoryPage("Series", pg) } }
-                        com.example.data.model.ContentKind.MOVIE -> (1..2).forEach { pg -> go { fetchCategoryPage("Movies", pg) } }
-                    }
-                    jobs.forEach { it.await() }
-                }
-            }
-            val finalList = lock.withLock { seen.values.toList() }
-            if (finalList.isNotEmpty()) collectionCache[kind] = finalList
+            val finalList = collectionLock.withLock { collectionSeen.values.toList() }
+            if (finalList.isNotEmpty()) collectionCache[kind] = finalList.take(400)
             _exploreState.update {
                 if (it.activeCatalogTitle != title) it
-                else if (finalList.isEmpty() && it.itemsState is UiState.Loading) it.copy(itemsState = UiState.Success(emptyList()))
+                else if (finalList.isEmpty()) it.copy(itemsState = UiState.Success(emptyList()))
                 else it
             }
+        }
+    }
+
+    /** Endless scroll on the K-Drama / C-Drama / Anime pages: two more pages from every source. */
+    fun loadMoreCollection() {
+        val kind = collectionKind ?: return
+        if (_collectionLoadingMore.value) return
+        if (collectionPage >= 40) return
+        _collectionLoadingMore.value = true
+        val from = collectionPage + 1
+        collectionPage += 2
+        collectionJob = viewModelScope.launch {
+            try {
+                loadCollectionPages(kind, from..collectionPage)
+            } finally {
+                _collectionLoadingMore.value = false
+            }
+            val all = collectionLock.withLock { collectionSeen.values.toList() }
+            if (all.isNotEmpty()) collectionCache[kind] = all.take(400)
         }
     }
 

@@ -342,6 +342,7 @@ fun CinedorMainShell() {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val homeState by viewModel.homeState.collectAsStateWithLifecycle()
     val exploreState by viewModel.exploreState.collectAsStateWithLifecycle()
+    val collectionLoadingMore by viewModel.collectionLoadingMore.collectAsStateWithLifecycle()
     val reelsState by viewModel.reelsState.collectAsStateWithLifecycle()
     val detailState by viewModel.detailState.collectAsStateWithLifecycle()
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
@@ -701,6 +702,8 @@ fun CinedorMainShell() {
                                 },
                                 onRemoveHistory = { viewModel.removeHistoryItem(it) },
                                 onSearch = { collectionSel = null },
+                                loadingMore = collectionLoadingMore,
+                                onLoadMore = { viewModel.loadMoreCollection() },
                                 onRetry = {
                                     viewModel.openCollection(
                                         when (collectionSel) {
