@@ -54,6 +54,18 @@
     q5: "কিভাবে আপডেট করব?", a5: "নতুন ভার্সন আসলে Cinedor এ Update উইন্ডো আসবে। Update now চাপুন — ডাউনলোড আর My List থেকে যাবে।",
     q6: "সমস্যা হলে কোথায় জানাব?", a6: "Cinedor খুলে Me → Feedback এ লিখুন। আমরা সেখানেই উত্তর দিই আর ঠিক হলে জানিয়ে দিই।",
     fn_h: "দেখা শুরু করতে রেডি?", fn_p: "ফ্রি, দ্রুত আর প্রতি সপ্তাহে আপডেট।", fn_b: "APK ডাউনলোড",
+    nav_donate: "ডোনেট",
+    dn_k: "Cinedor-কে সাপোর্ট করুন", dn_h: "Cinedor ফ্রি রাখতে সাহায্য করুন",
+    dn_p: "Cinedor সবার জন্য ফ্রি, আর এটা বানায় ছোট একটি টিম। আপনার ডোনেশন, ২০ টাকা হলেও, সরাসরি অ্যাপের কাজেই লাগে।",
+    w1t: "দ্রুত সার্ভার", w1p: "সার্ভার, স্টোরেজ আর CDN এর খরচ প্রতি মাসে লাগে। এগুলোর জন্যই ভিডিও দ্রুত চলে, বাফারিং কম হয়।",
+    w2t: "প্রতি সপ্তাহে নতুন টাইটেল", w2p: "নতুন মুভি, K-Drama আর অ্যানিমে খুঁজে, যাচাই করে যোগ করতে সময় আর টাকা দুটোই লাগে।",
+    w3t: "নতুন ফিচার", w3p: "Cinedor AI, আরও ভালো প্লেয়ার, সাবটাইটেল, ডাউনলোড, সারা বছর ধরে বানানো আর টেস্ট করা হয়।",
+    w4t: "কম বিজ্ঞাপন, নিরাপদ অ্যাপ", w4p: "ডোনেশন থাকলে বিজ্ঞাপন কম রাখা যায়, আপনার প্রাইভেসি বাঁচে, আর ডেটা কখনো বিক্রি করতে হয় না।",
+    dn_t: "৩টা সহজ ধাপে ডোনেট করুন", dn_any: "যেকোনো পরিমাণ সাহায্য করে। আপনি ঠিক করুন।",
+    dn_t1: "QR স্ক্যান", dn_t2: "বিকাশ / নগদ",
+    dn_cap: "১. বিকাশ বা যেকোনো ব্যাংক অ্যাপ খুলুন  ·  ২. এই QR স্ক্যান করুন  ·  ৩. সেন্ড মানি। ব্যস!", dn_copy: "কপি",
+    dn_note: "১. নম্বর কপি করুন  ·  ২. বিকাশ বা নগদ খুলুন  ·  ৩. “Send Money” দিন। ব্যস!",
+    dn_thx: "ধন্যবাদ! ডোনেট করতে না পারলে বন্ধুকে Cinedor শেয়ার করলেও অনেক সাহায্য হয়।",
     legal: "Cinedor কোনো ফাইল হোস্ট করে না। নাম আর পোস্টার তাদের মালিকদের।",
   };
 
@@ -69,6 +81,20 @@
   const start = saved || ((navigator.language || "").toLowerCase().startsWith("bn") ? "bn" : "en");
   if (start === "bn") setLang("bn"); else document.documentElement.lang = "en";
   $("#lang").addEventListener("click", () => setLang(document.documentElement.lang === "bn" ? "en" : "bn"));
+
+  /* ---------------- Donate ---------------- */
+  $$("[data-don]").forEach((b) => b.addEventListener("click", () => {
+    $$("[data-don]").forEach((x) => x.classList.toggle("on", x === b));
+    $$("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== b.dataset.don; });
+  }));
+  $$("[data-amt]").forEach((b) => b.addEventListener("click", () => {
+    $$("[data-amt]").forEach((x) => x.classList.toggle("on", x === b));
+    const p = $(".don-pick"); if (p) p.textContent = "৳" + b.dataset.amt;
+  }));
+  $$("[data-copy]").forEach((b) => b.addEventListener("click", () => {
+    const done = () => { b.classList.add("done"); const t = b.innerHTML; b.textContent = "✓"; setTimeout(() => { b.classList.remove("done"); b.innerHTML = t; }, 1400); };
+    if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(done, () => {}); else done();
+  }));
 
   $$("[data-year]").forEach((el) => (el.textContent = new Date().getFullYear()));
 

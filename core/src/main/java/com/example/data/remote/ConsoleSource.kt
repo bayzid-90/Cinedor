@@ -24,6 +24,28 @@ data class PopupConfig(
     val backdrop: String = ""
 )
 
+/**
+ * Premium plans system ("premiumSystem" in the config, switched on/off in the Admin panel).
+ * Free users watch up to [freeMaxQuality]p; Premium (paid code) or a friend-invite trial unlocks
+ * every quality. Off = everything is unlocked for everyone.
+ */
+data class PremiumSystem(
+    val enabled: Boolean = false,
+    val freeMaxQuality: Int = 720,
+    val referralDays: Int = 3,
+    val price1m: String = "25",
+    val price3m: String = "50",
+    val price12m: String = "120",
+    /** How to pay, e.g. "bKash / Nagad (Send Money): 01XXXXXXXXX". */
+    val payInfo: String = "",
+    val bkash: String = "01334285227",
+    val nagad: String = "01334285227",
+    /** WhatsApp / Telegram / Messenger link where the user sends the payment proof. */
+    val contactUrl: String = "",
+    /** Link put in the invite message. */
+    val shareUrl: String = "https://cinedor.vercel.app"
+)
+
 data class ConsoleConfig(
     val premium: PopupConfig?,
     val announcement: PopupConfig?,
@@ -55,7 +77,8 @@ data class ConsoleConfig(
     /** YouTube playlists the admin added for Music ("musicPlaylists"). */
     val musicPlaylists: List<YtPlaylist> = emptyList(),
     /** OpenSubtitles.com API key (Admin panel): finds subtitles for videos that have none. */
-    val openSubtitlesKey: String = ""
+    val openSubtitlesKey: String = "",
+    val premiumSystem: PremiumSystem = PremiumSystem()
 ) {
     fun sectionOn(key: String): Boolean = sections[key] ?: true
 }
@@ -230,6 +253,21 @@ object ConsoleSource {
         TitleEdits.update(root.optJSONObject("titleEdits"))
         return ConsoleConfig(
             premium = popup(root.optJSONObject("premium")),
+            premiumSystem = root.optJSONObject("premiumSystem").let { o ->
+                if (o == null) PremiumSystem() else PremiumSystem(
+                    enabled = o.optBoolean("enabled", false),
+                    freeMaxQuality = o.optInt("freeMaxQuality", 720).let { if (it < 144) 720 else it },
+                    referralDays = o.optInt("referralDays", 3).coerceIn(1, 365),
+                    price1m = o.optString("price1m", "25").ifBlank { "25" },
+                    price3m = o.optString("price3m", "50").ifBlank { "50" },
+                    price12m = o.optString("price12m", "120").ifBlank { "120" },
+                    payInfo = o.optString("payInfo", "").trim(),
+                    bkash = o.optString("bkash", "01334285227").trim().ifBlank { "01334285227" },
+                    nagad = o.optString("nagad", "01334285227").trim().ifBlank { "01334285227" },
+                    contactUrl = o.optString("contactUrl", "").trim(),
+                    shareUrl = o.optString("shareUrl", "").trim().ifBlank { "https://cinedor.vercel.app" }
+                )
+            },
             announcement = popup(root.optJSONObject("announcement")),
             maintenanceOn = m?.optBoolean("enabled", false) == true,
             maintenanceMessage = m?.optString("message").orEmpty(),

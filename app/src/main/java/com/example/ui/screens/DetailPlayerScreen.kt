@@ -919,6 +919,7 @@ fun DetailPlayerScreen(
                     // Quality: one compact selector; all resolutions and servers in its list.
                     if (state.streams.isNotEmpty()) {
                         var qualityOpen by remember { mutableStateOf(false) }
+                        val ctxForLock = androidx.compose.ui.platform.LocalContext.current
                         val choices = QualityLadder.choices(state.streams, state.selectedStream?.audioLanguage)
                         val current = choices.firstOrNull { it.stream.url == state.selectedStream?.url }
                         Box(modifier = Modifier.padding(bottom = 10.dp)) {
@@ -932,7 +933,11 @@ fun DetailPlayerScreen(
                             if (qualityOpen) QualitySheet(
                                 choices = choices,
                                 selectedUrl = state.selectedStream?.url,
-                                onPick = { st -> qualityOpen = false; if (st.url != state.selectedStream?.url) onSelectStream(st) },
+                                onPick = { st ->
+                                    qualityOpen = false
+                                    if (com.example.ui.components.PremiumAccess.isLocked(st)) com.example.ui.components.PremiumAccess.ask(ctxForLock)
+                                    else if (st.url != state.selectedStream?.url) onSelectStream(st)
+                                },
                                 onDismiss = { qualityOpen = false }
                             )
                         }
@@ -1621,7 +1626,8 @@ private fun QualitySheet(
                         Column(Modifier.weight(1f)) {
                             Text(c.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
                             Text(
-                                listOf(c.serverText, c.stream.format.uppercase()).filter { it.isNotBlank() }.joinToString(" · "),
+                                if (com.example.ui.components.PremiumAccess.isLocked(c.stream)) "🔒 Premium"
+                                else listOf(c.serverText, c.stream.format.uppercase()).filter { it.isNotBlank() }.joinToString(" · "),
                                 color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp
                             )
                         }

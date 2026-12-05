@@ -582,16 +582,9 @@ fun CinePulseVideoPlayer(
         if (!videoReallyPlaying || announcedFor == title) return@LaunchedEffect
         announcedFor = title
         if (stream.label.contains("Live", ignoreCase = true)) return@LaunchedEffect
-        CinedorVoice.announce(
-            context,
-            onStart = { playerForVoice?.volume = 0.15f },
-            onDone = { playerForVoice?.volume = 1f }
-        )
-    }
-    // Taken back to the start (seek bar, skip back, "Start over"): say the line again.
-    LaunchedEffect(VoiceReplay.tick) {
-        if (VoiceReplay.tick == 0 || !videoReallyPlaying) return@LaunchedEffect
-        if (stream.label.contains("Live", ignoreCase = true)) return@LaunchedEffect
+        // Only a fresh start from the beginning: not a resume from a saved spot, not a seek.
+        val startPos = playerForVoice?.currentPosition ?: 0L
+        if (initialPositionMs > 3_000L || startPos > 3_000L) return@LaunchedEffect
         CinedorVoice.announce(
             context,
             onStart = { playerForVoice?.volume = 0.15f },
@@ -599,6 +592,16 @@ fun CinePulseVideoPlayer(
         )
     }
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
+
+    // Quality lock: free users never go above the free limit (also in an HLS stream's auto mode).
+    val qualityCap = PremiumAccess.maxQuality
+    LaunchedEffect(exoPlayer, qualityCap) {
+        val ep = exoPlayer ?: return@LaunchedEffect
+        val b = ep.trackSelectionParameters.buildUpon()
+        ep.trackSelectionParameters =
+            if (qualityCap == Int.MAX_VALUE) b.clearVideoSizeConstraints().build()
+            else b.setMaxVideoSize(qualityCap * 3, qualityCap).build()
+    }
 
     DisposableEffect(exoPlayer) {
         if (exoPlayer == null) {
@@ -1578,6 +1581,6 @@ object VoiceReplay {
         // 1.5 % of the video (at least 5 s, at most 60 s).
         val startZone = (durationMs * 15 / 1000).coerceIn(5_000L, 60_000L)
         // A small skip back inside the first minute only counts when it lands on the first 5 s.
-        if (toMs <= startZone && (fromMs > startZone || toMs < 5_000L) && fromMs - toMs > 4_000L) tick++
+        // The voice line is only for a fresh start: seeking never replays it.
     }
 }

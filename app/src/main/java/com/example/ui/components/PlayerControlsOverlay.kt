@@ -834,6 +834,14 @@ internal fun CinedorPlayerControlsOverlay(
                         // Fullscreen: seek bar with the remaining time at its right end.
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = formatPlayerTime(effectivePos),
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+                                color = Color.White,
+                                maxLines = 1,
+                                modifier = Modifier.testTag("player_play_pause")
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                             seekBarContent(Modifier.weight(1f).height(30.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             if (safeDuration > 0L) {
@@ -1172,14 +1180,16 @@ internal fun CinedorPlayerControlsOverlay(
                                         QualityLadder.pick(streams, step.value, selectedStream.audioLanguage)
                                             ?.let { QualityLadder.stepFor(QualityLadder.valueOf(it))?.label }
                                     }
+                                    val locked = PremiumAccess.isLocked(step.value)
                                     PanelOptionCard(
                                         title = step.label,
                                         badge = step.badge,
-                                        subtitle = if (available) "Available" else "→ ${fallbackLabel ?: "auto"}",
+                                        subtitle = if (locked) "🔒 Premium" else if (available) "Available" else "→ ${fallbackLabel ?: "auto"}",
                                         selected = currentStep == step.value,
                                         compact = !isFullscreen,
                                         dimmed = !available,
                                         onClick = {
+                                            if (locked) { openPanel = null; PremiumAccess.ask(ctx); return@PanelOptionCard }
                                             openPanel = null
                                             interactionTick++
                                             if (useTracks) {
@@ -1208,12 +1218,13 @@ internal fun CinedorPlayerControlsOverlay(
                                         PanelOptionCard(
                                             title = choice.title,
                                             badge = choice.badge,
-                                            subtitle = listOf(choice.serverText, choice.stream.format.uppercase())
+                                            subtitle = if (PremiumAccess.isLocked(choice.stream)) "🔒 Premium" else listOf(choice.serverText, choice.stream.format.uppercase())
                                                 .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Available" },
                                             selected = !useTracks && choice.stream.url == selectedStream.url,
                                             compact = !isFullscreen,
                                             onClick = {
                                                 openPanel = null
+                                                if (PremiumAccess.isLocked(choice.stream)) { PremiumAccess.ask(ctx); return@PanelOptionCard }
                                                 interactionTick++
                                                 if (choice.stream.url != selectedStream.url) onSelectStream(choice.stream)
                                             }

@@ -399,3 +399,38 @@ html.lite .flow .fp, html.lite .card .poster { box-shadow: 0 12px 24px -12px rgb
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+
+/* ================= DONATE ================= */
+.donate { max-width: 560px; margin: 0 auto; padding: 22px; display: grid; gap: 16px; justify-items: center; }
+.don-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.don-chips .glass-chip { padding: 6px 11px; font-weight: 600; font-size: 12.5px; display: inline-flex; gap: 5px; white-space: nowrap; }
+.dc-bkash { color: #ff8fc4; } .dc-nagad { color: #ffb27a; }
+.don-tabs { display: inline-flex; padding: 5px; gap: 4px; border-radius: 999px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
+.don-tabs button { padding: 9px 22px; border-radius: 999px; font-weight: 700; color: var(--muted); cursor: pointer; transition: .2s; }
+.don-tabs button.on { background: linear-gradient(135deg, #f0509a, #d41f7a); color: #fff; }
+.don-pane { width: 100%; display: grid; gap: 12px; justify-items: center; }
+.don-pane[hidden] { display: none; }
+.don-qr { width: min(100%, 360px); padding: 10px; border-radius: 26px; background: #fff; border: 3px solid #f4a6cc; }
+.don-qr img { width: 100%; height: auto; border-radius: 18px; }
+.don-cap { margin: 0; color: var(--muted); text-align: center; font-size: 15px; }
+.don-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.07); }
+.don-row .pill { padding: 5px 12px; border-radius: 9px; font-size: 13px; font-weight: 800; color: #fff; }
+.don-row .pill.bk { background: #e2136e; } .don-row .pill.ng { background: #f26522; }
+.don-num { flex: 1; font-size: 19px; font-weight: 700; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.don-copy { padding: 8px 14px; border-radius: 10px; font-weight: 700; color: #ffd36b; cursor: pointer; background: rgba(255,255,255,.08); }
+.don-copy.done { color: #6ee7b7; }
+
+.why { max-width: 980px; margin: 0 auto 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.why-card { padding: 20px; border-radius: 24px; }
+.why-card h3 { margin: 12px 0 6px; font-size: 18px; }
+.why-card p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+.why-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg, #ff4d5a, #c0081a); box-shadow: 0 8px 20px -8px rgba(255,45,61,.8); }
+.why-ic .ic { width: 22px; height: 22px; }
+.don-title { margin: 0; font-size: 20px; text-align: center; }
+.don-amounts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.don-amounts button { padding: 9px 12px; border-radius: 999px; font-weight: 800; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); cursor: pointer; transition: .2s; }
+.don-amounts button.on { background: linear-gradient(135deg, #f0509a, #d41f7a); border-color: transparent; }
+.don-pick { color: #ffd36b; }
+.don-thanks { margin: 4px 0 0; display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; text-align: left; }
+.don-thanks .ic { color: #ff5a78; fill: #ff5a78; stroke: none; width: 1.4em; height: 1.4em; }

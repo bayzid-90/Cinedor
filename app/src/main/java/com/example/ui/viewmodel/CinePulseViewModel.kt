@@ -1034,7 +1034,7 @@ class CinePulseViewModel(
             detailState = UiState.Success(MediaDetail(item = item, synopsis = item.description)),
             isMovie = true,
             streams = options,
-            selectedStream = options.first(),
+            selectedStream = com.example.ui.components.PremiumAccess.preferred(options),
             isStreamLoading = false,
             resumePositionMs = 0L
         )
@@ -1148,7 +1148,7 @@ class CinePulseViewModel(
                     detailState = UiState.Success(MediaDetail(item = item, synopsis = item.description)),
                     isMovie = true,
                     streams = options,
-                    selectedStream = options.first(),
+                    selectedStream = com.example.ui.components.PremiumAccess.preferred(options),
                     isStreamLoading = false,
                     resumePositionMs = 0L
                 )
@@ -1244,7 +1244,7 @@ class CinePulseViewModel(
                     _detailState.update {
                         it.copy(
                             streams = detail.streams,
-                            selectedStream = detail.streams.first(),
+                            selectedStream = com.example.ui.components.PremiumAccess.preferred(detail.streams),
                             captions = detail.captions,
                             selectedCaption = null,
                             isStreamLoading = false,
@@ -1333,7 +1333,7 @@ class CinePulseViewModel(
                 _detailState.update {
                     it.copy(
                         streams = resolvedStreams,
-                        selectedStream = resolvedStreams.firstOrNull(),
+                        selectedStream = com.example.ui.components.PremiumAccess.preferred(resolvedStreams),
                         failedStreamUrls = emptySet(),
                         captions = captions,
                         selectedCaption = null,

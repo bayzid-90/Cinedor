@@ -404,6 +404,105 @@ object CinedorCloud {
         }.getOrDefault(false to "Something went wrong. Try again.")
     }
 
+    // ------------------------------------------------------------ Invite a friend → free days
+
+    /** This phone's invite code, e.g. REF-1A2B3C4D (stays the same after a reinstall). */
+    fun myReferralCode(context: Context): String = "REF-" + deviceKey(context).take(8).uppercase(Locale.US)
+
+    /** End of the free days earned by inviting friends / using a friend's code (0 = none). */
+    fun trialUntil(context: Context): Long = prefs(context).getLong("trial_until", 0L)
+
+    private fun addTrialDays(context: Context, days: Long) {
+        val p = prefs(context)
+        val base = maxOf(System.currentTimeMillis(), p.getLong("trial_until", 0L))
+        val until = base + days * 86_400_000L
+        p.edit().putLong("trial_until", until).apply()
+        PremiumAccess.trialUntil = until
+    }
+
+    /**
+     * Credits the free days for friends who used this phone's invite code. Checked when the Premium
+     * page opens and at most every 3 hours otherwise (cheap: one document read).
+     */
+    suspend fun syncReferral(context: Context, days: Int, force: Boolean = false): Unit = withContext(Dispatchers.IO) {
+        val p = prefs(context)
+        if (!force && System.currentTimeMillis() - p.getLong("ref_checked_at", 0L) < 3 * 3600_000L) return@withContext
+        p.edit().putLong("ref_checked_at", System.currentTimeMillis()).apply()
+        runCatching {
+            val tok = token(context) ?: return@runCatching
+            val code = myReferralCode(context)
+            val root = "projects/$PROJECT/databases/(default)/documents"
+            var g = http("$DOCS/referrals/$code", bearer = tok)
+            if (g.code == 404) {
+                // First time: create this phone's invite document.
+                val w = JSONArray().put(
+                    JSONObject().put("update", JSONObject().put("name", "$root/referrals/$code").put("fields",
+                        JSONObject().put("owner", str(uid(context))).put("ownerDevice", str(deviceKey(context)))
+                            .put("count", JSONObject().put("integerValue", "0"))))
+                        .put("currentDocument", JSONObject().put("exists", false))
+                )
+                http("https://firestore.googleapis.com/v1/$root:commit", "POST", JSONObject().put("writes", w).toString(), tok)
+                return@runCatching
+            }
+            if (g.code !in 200..299) return@runCatching
+            val count = JSONObject(g.body).optJSONObject("fields")?.optJSONObject("count")
+                ?.optString("integerValue")?.toLongOrNull() ?: 0L
+            val credited = p.getLong("ref_credited", 0L)
+            if (count > credited) {
+                addTrialDays(context, (count - credited) * days)
+                p.edit().putLong("ref_credited", count).apply()
+                NotificationInbox.add(
+                    context, "🎉 Your friend joined!",
+                    "${count - credited} friend(s) used your code — ${(count - credited) * days} days of Full HD / 4K unlocked.", null, null
+                )
+            }
+        }
+    }
+
+    /** A friend's invite code: both phones get free days. Works once per phone. */
+    suspend fun useReferral(context: Context, rawCode: String, days: Int): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val code = rawCode.trim().uppercase(Locale.US).replace(Regex("[^A-Z0-9-]"), "")
+            if (!Regex("^REF-[A-F0-9]{8}$").matches(code)) return@runCatching false to "This isn't a friend's invite code"
+            if (code == myReferralCode(context)) return@runCatching false to "You can't use your own code"
+            val p = prefs(context)
+            if (p.getBoolean("ref_used", false)) return@runCatching false to "You already used an invite code on this phone"
+            val tok = token(context) ?: return@runCatching false to "Check the internet and try again"
+            val device = deviceKey(context)
+            val g = http("$DOCS/referrals/$code", bearer = tok)
+            if (g.code == 404) return@runCatching false to "This code doesn't exist"
+            if (g.code !in 200..299) return@runCatching false to "Couldn't check the code (${g.code})"
+            val root = "projects/$PROJECT/databases/(default)/documents"
+            val writes = JSONArray()
+            writes.put(
+                JSONObject().put("update", JSONObject().put("name", "$root/refUses/$device").put("fields",
+                    JSONObject().put("code", str(code)).put("uid", str(uid(context)))))
+                    .put("currentDocument", JSONObject().put("exists", false))
+                    .put("updateTransforms", JSONArray().put(JSONObject().put("fieldPath", "at").put("setToServerValue", "REQUEST_TIME")))
+            )
+            writes.put(
+                JSONObject().put("update", JSONObject().put("name", "$root/referrals/$code").put("fields",
+                    JSONObject().put("lastDevice", str(device))))
+                    .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("lastDevice")))
+                    .put("currentDocument", JSONObject().put("exists", true))
+                    .put("updateTransforms", JSONArray().put(
+                        JSONObject().put("fieldPath", "count").put("increment", JSONObject().put("integerValue", "1"))))
+            )
+            val r = http("https://firestore.googleapis.com/v1/$root:commit", "POST", JSONObject().put("writes", writes).toString(), tok)
+            if (r.code == 409 || (r.code == 400 && r.body.contains("ALREADY_EXISTS"))) {
+                p.edit().putBoolean("ref_used", true).apply()
+                return@runCatching false to "You already used an invite code on this phone"
+            }
+            if (r.code !in 200..299) {
+                Log.w(TAG, "Referral failed ${r.code}: ${r.body.take(300)}")
+                return@runCatching false to "Couldn't use the code. Try again."
+            }
+            p.edit().putBoolean("ref_used", true).apply()
+            addTrialDays(context, days.toLong())
+            true to "Unlocked Full HD / 4K for $days days 🎉"
+        }.getOrDefault(false to "Something went wrong. Try again.")
+    }
+
     /** On app start: tells the user (notification) about feedback the admin marked as fixed. */
     suspend fun checkFixed(context: Context) {
         // Fixed feedback also arrives as a push; this backup check runs at most every 12 hours.

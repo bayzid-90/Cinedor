@@ -25,6 +25,11 @@ class CinedorApp : Application() {
             runCatching { com.example.ui.components.CinedorCloud.checkFixed(this@CinedorApp) }
             runCatching { com.example.ui.components.CinedorCloud.refreshInboxBadge(this@CinedorApp) }
             runCatching { com.example.ui.components.CinedorCloud.refreshPremium(this@CinedorApp) }
+            runCatching {
+                kotlinx.coroutines.delay(6000) // let the admin settings load first
+                val sys = com.example.ui.components.RemoteConsole.config?.premiumSystem
+                if (sys?.enabled == true) com.example.ui.components.CinedorCloud.syncReferral(this@CinedorApp, sys.referralDays)
+            }
         }
     }
 }

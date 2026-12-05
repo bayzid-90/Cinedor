@@ -242,6 +242,7 @@ fun DownloadQualitySheet(
                                     else Modifier.glassRim(RoundedCornerShape(20.dp))
                                 )
                                 .clickable(enabled = downloadable && !isStarted) {
+                                    if (PremiumAccess.isLocked(opt)) { PremiumAccess.ask(context); return@clickable }
                                     if (enqueueVideoDownload(context, title, opt, posterUrl)) {
                                         started.add(opt.url)
                                         DownloadNotifier.ensureRunning(context)
