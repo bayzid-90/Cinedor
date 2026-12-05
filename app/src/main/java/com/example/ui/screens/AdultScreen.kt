@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -156,41 +157,58 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
     LaunchedEffect(nearEnd, adultPool.size) { if (nearEnd && adultPool.isNotEmpty()) loadMore() }
 
     Column(modifier.fillMaxSize().glassBackground()) {
+        val headShape = RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
         Column(
             Modifier
                 .fillMaxWidth()
-                .liquidGlass(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp))
+                .clip(headShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF55102B), Color(0xFF2A0E3F), Color(0xFF1B0C2E))))
+                .border(1.dp, Color(0xFFFF4D6D).copy(alpha = 0.28f), headShape)
                 .statusBarsPadding()
-                .padding(top = 6.dp, bottom = 12.dp)
+                .padding(top = 6.dp, bottom = 14.dp)
         ) {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
                 }
                 Box(
-                    Modifier.size(38.dp).clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Color(0xFFFF4D6D), Color(0xFF9D0208)))),
+                    Modifier.size(46.dp)
+                        .shadow(10.dp, CircleShape, spotColor = Color(0xFFFF2D55))
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFFFF5A7A), Color(0xFFB3001B))))
+                        .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape),
                     contentAlignment = Alignment.Center
-                ) { Text("18+", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp) }
-                Spacer(Modifier.width(10.dp))
+                ) { Text("18+", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp) }
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("18+ Zone", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-                    Text("PIN দিয়ে লক করা • শুধু প্রাপ্তবয়স্কদের জন্য", color = TextSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("18+ Zone", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color(0xFFFF8FA3), modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("PIN দিয়ে সুরক্ষিত", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp, maxLines = 1)
+                    }
                 }
                 Row(
-                    Modifier.clip(CircleShape).glassBubble(CircleShape).clickable(onClick = onLock)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    Modifier.clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFFFF4D6D), Color(0xFFB3001B))))
+                        .clickable(onClick = onLock)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = CinetorRed, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Lock", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Lock", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
             }
+            Text(
+                "শুধু প্রাপ্তবয়স্কদের জন্য",
+                color = Color.White.copy(alpha = 0.6f), fontSize = 11.5.sp,
+                modifier = Modifier.padding(start = 66.dp, top = 0.dp)
+            )
             Spacer(Modifier.height(10.dp))
             Row(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().glassBubble(RoundedCornerShape(18.dp)).padding(start = 12.dp),
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.dp)).padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(androidx.compose.material.icons.Icons.Rounded.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
@@ -218,7 +236,11 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
                     val sel = t == tab
                     Box(
                         Modifier.height(34.dp)
-                            .then(if (sel) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape))
+                            .clip(CircleShape)
+                            .then(
+                                if (sel) Modifier.background(Brush.linearGradient(listOf(Color(0xFFFF4D6D), Color(0xFFB3001B))))
+                                else Modifier.background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                            )
                             .clickable { tab = t }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center

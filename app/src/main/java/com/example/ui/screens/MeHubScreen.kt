@@ -50,6 +50,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
@@ -202,7 +204,8 @@ fun MeHubScreen(
     onUpdateSafeMode: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onAdultUnlocked: () -> Unit = {},
-    onOpenCollection: (String) -> Unit = {}
+    onOpenCollection: (String) -> Unit = {},
+    onOpenTab: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var page by rememberSaveable { mutableStateOf(MePage.HUB) }
@@ -348,34 +351,35 @@ fun MeHubScreen(
                     MusicHubBanner(onClick = { page = MePage.MUSIC })
                     Spacer(modifier = Modifier.height(14.dp))
                 }
-                if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.COLLECTIONS)) Row(
+                // Quick doors: Explore / Shorts / My List (moved here from the bottom bar).
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    CollectionTile(
-                        title = "K-Drama",
-                        subtitle = "Korean",
-                        icon = Icons.Rounded.Favorite,
-                        colors = listOf(Color(0xFFFF4F8B), Color(0xFFB0124F)),
-                        onClick = { onOpenCollection("kdrama") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CollectionTile(
-                        title = "C-Drama",
-                        subtitle = "Chinese",
-                        icon = Icons.Rounded.TheaterComedy,
-                        colors = listOf(Color(0xFFFF7A3D), Color(0xFFC2260E)),
-                        onClick = { onOpenCollection("cdrama") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CollectionTile(
-                        title = "Anime",
-                        subtitle = "Sub & Dub",
-                        icon = Icons.Rounded.AutoAwesome,
+                    if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.EXPLORE)) CollectionTile(
+                        title = "Explore",
+                        subtitle = "Find anything",
+                        icon = Icons.Rounded.Explore,
                         colors = listOf(Color(0xFF8B5CF6), Color(0xFF4C1D95)),
-                        onClick = { onOpenCollection("anime") },
+                        onClick = { onOpenTab("explore") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.SHORTS)) CollectionTile(
+                        title = "Shorts",
+                        subtitle = "Quick clips",
+                        icon = Icons.Rounded.PlayCircle,
+                        colors = listOf(Color(0xFFFF4F8B), Color(0xFFB0124F)),
+                        onClick = { onOpenTab("shorts") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.MY_LIST)) CollectionTile(
+                        title = "My List",
+                        subtitle = if (watchlist.isEmpty()) "Save titles" else "${watchlist.size} saved",
+                        icon = Icons.Rounded.Bookmarks,
+                        colors = listOf(Color(0xFFFF9A3D), Color(0xFFC2410C)),
+                        onClick = { onOpenTab("mylist") },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1504,6 +1508,31 @@ private fun CollectionTile(
     }
 }
 
+
+@Composable
+private fun CollectionChip(
+    title: String,
+    icon: ImageVector,
+    colors: List<Color>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(colors.map { it.copy(alpha = 0.30f) }))
+            .border(1.dp, colors.first().copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(title, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1)
+    }
+}
 
 /** The admin Console needs its own PIN and refuses rooted / hooked / debugged phones. */
 @Composable

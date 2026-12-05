@@ -277,6 +277,21 @@ class CinePulseViewModel(
                 shownFeedKey = feedKey
                 _homeState.update { it.copy(feedState = UiState.Success(feed)) }
                 launch { feedCache?.write(feedKey, feed) }
+                // Coming Soon: if the servers sent no upcoming list, fill it from TMDB (never blocks the feed).
+                launch {
+                    val cur = (_homeState.value.feedState as? UiState.Success)?.data
+                    if (cur != null && cur.upcomingItems.isEmpty()) {
+                        val up = runCatching { com.example.data.remote.TmdbUpcoming.fetch() }.getOrDefault(emptyList())
+                        if (up.isNotEmpty()) {
+                            val now = (_homeState.value.feedState as? UiState.Success)?.data
+                            if (now != null) {
+                                val withUp = now.copy(upcomingItems = up)
+                                _homeState.update { it.copy(feedState = UiState.Success(withUp)) }
+                                feedCache?.write(feedKey, withUp)
+                            }
+                        }
+                    }
+                }
                 // New uploads (Server 2 / MovieLink) live in their own list: shown from the phone's copy
                 // at once, replaced by the fresh list when it arrives, and never cleared by a refresh.
                 if (prefs.source != com.example.data.model.ContentSource.MOVIEBOX) launch {

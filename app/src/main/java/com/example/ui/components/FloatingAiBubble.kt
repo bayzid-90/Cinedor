@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,7 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.AccentBright
+import com.example.ui.theme.CinetorRed
+import com.example.ui.theme.CinetorRedDark
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -66,10 +71,12 @@ fun BoxScope.FloatingAiBubble(areaWidthPx: Float, areaHeightPx: Float, onOpen: (
             .align(Alignment.TopStart)
             .offset { IntOffset(x.value.roundToInt(), y.roundToInt()) }
             .size(58.dp)
-            .shadow(10.dp, CircleShape)
+            .shadow(12.dp, CircleShape, spotColor = CinetorRed, ambientColor = CinetorRed)
             .clip(CircleShape)
-            .background(Color.White)
-            .border(2.dp, Color.White.copy(alpha = 0.9f), CircleShape)
+            .background(Brush.linearGradient(listOf(AccentBright, CinetorRed, CinetorRedDark)))
+            .padding(3.5.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF1A1030))
             .pointerInput(Unit) {
                 detectTapGestures(onTap = {
                     seen = true
@@ -97,12 +104,12 @@ fun BoxScope.FloatingAiBubble(areaWidthPx: Float, areaHeightPx: Float, onOpen: (
         Image(
             painter = painterResource(com.example.R.drawable.cinedor_logo),
             contentDescription = "Cinedor Ai",
-            modifier = Modifier.size(58.dp).padding(8.dp)
+            modifier = Modifier.fillMaxSize().padding(9.dp)
         )
         if (!seen) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(4.dp).size(13.dp)
-                    .clip(CircleShape).background(Color.White).padding(2.dp).clip(CircleShape).background(Color(0xFFFF2D4F))
+                    .clip(CircleShape).background(Color(0xFF1A1030)).padding(2.dp).clip(CircleShape).background(Color(0xFFFF2D4F))
             )
         }
     }

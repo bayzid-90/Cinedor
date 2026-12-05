@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +33,12 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.TheaterComedy
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.TheaterComedy
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -64,14 +71,20 @@ import com.example.ui.theme.TextSecondary
 
 enum class CinedorNavDestination(val label: String, val tag: String) {
     HOME("Home", "nav_home"),
-    EXPLORE("Explore", "nav_explore"),
+    K_DRAMA("K-Drama", "nav_kdrama"),
     TV("TV", "nav_tv"),
+    C_DRAMA("C-Drama", "nav_cdrama"),
+    ANIME("Anime", "nav_anime"),
+    EXPLORE("Explore", "nav_explore"),
     REELS("Shorts", "nav_reels"),
     MY_LIST("My List", "nav_library"),
     ME("Me", "nav_me")
 }
 
 /** Tabs the admin turned off are left out of the bar. */
+fun CinedorNavDestination.inBar(): Boolean =
+    this != CinedorNavDestination.EXPLORE && this != CinedorNavDestination.REELS && this != CinedorNavDestination.MY_LIST
+
 fun CinedorNavDestination.enabled(): Boolean = when (this) {
     CinedorNavDestination.EXPLORE -> RemoteConsole.on(com.example.data.remote.AppSections.EXPLORE)
     CinedorNavDestination.TV -> RemoteConsole.on(com.example.data.remote.AppSections.TV)
@@ -82,6 +95,9 @@ fun CinedorNavDestination.enabled(): Boolean = when (this) {
 
 private fun CinedorNavDestination.icon(selected: Boolean): ImageVector = when (this) {
     CinedorNavDestination.HOME -> if (selected) Icons.Rounded.Home else Icons.Outlined.Home
+    CinedorNavDestination.K_DRAMA -> if (selected) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder
+    CinedorNavDestination.C_DRAMA -> if (selected) Icons.Rounded.TheaterComedy else Icons.Outlined.TheaterComedy
+    CinedorNavDestination.ANIME -> if (selected) Icons.Rounded.AutoAwesome else Icons.Outlined.AutoAwesome
     CinedorNavDestination.EXPLORE -> if (selected) Icons.Rounded.Explore else Icons.Outlined.Explore
     CinedorNavDestination.TV -> if (selected) Icons.Rounded.LiveTv else Icons.Outlined.LiveTv
     CinedorNavDestination.REELS -> if (selected) Icons.Rounded.PlayCircle else Icons.Outlined.PlayCircle
@@ -113,6 +129,7 @@ fun CinedorPremium3DNavBar(
     ) {
         Row(
             modifier = Modifier
+                .widthIn(max = 430.dp)
                 .fillMaxWidth()
                 .height(60.dp)
                 .shadow(
@@ -125,7 +142,7 @@ fun CinedorPremium3DNavBar(
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CinedorNavDestination.entries.filter { it.enabled() }.forEach { dest ->
+            CinedorNavDestination.entries.filter { it.enabled() && it.inBar() }.forEach { dest ->
                 NavPillSlot(
                     destination = dest,
                     selected = dest == currentDestination,

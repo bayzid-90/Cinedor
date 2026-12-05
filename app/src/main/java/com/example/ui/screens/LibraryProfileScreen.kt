@@ -124,7 +124,8 @@ fun LibraryProfileScreen(
     onCheckApiStatus: () -> Unit,
     modifier: Modifier = Modifier,
     onAdultUnlocked: () -> Unit = {},
-    onOpenCollection: (String) -> Unit = {}
+    onOpenCollection: (String) -> Unit = {},
+    onOpenTab: (String) -> Unit = {}
 ) {
     if (mode == LibraryMode.ME) {
         MeHubScreen(
@@ -139,7 +140,8 @@ fun LibraryProfileScreen(
             onUpdateSafeMode = onUpdateSafeMode,
             modifier = modifier,
             onAdultUnlocked = onAdultUnlocked,
-            onOpenCollection = onOpenCollection
+            onOpenCollection = onOpenCollection,
+            onOpenTab = onOpenTab
         )
         return
     }

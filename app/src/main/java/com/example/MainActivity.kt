@@ -365,10 +365,16 @@ fun CinedorMainShell() {
     }
 
     var currentTab by rememberSaveable { mutableStateOf(CinedorTab.HOME) }
+    // Which of K-Drama / C-Drama / Anime in the bottom bar is lit while Explore shows that catalog.
+    var collectionSel by remember { mutableStateOf<String?>(null) }
     // A tab the admin turned off: go back to Home.
     LaunchedEffect(currentTab, com.example.ui.components.RemoteConsole.config) {
         if (!currentTab.enabled()) currentTab = CinedorTab.HOME
     }
+    // Explore / Shorts / My List open from the Me page: Back returns there.
+    androidx.activity.compose.BackHandler(
+        enabled = currentTab == CinedorTab.EXPLORE || currentTab == CinedorTab.REELS || currentTab == CinedorTab.MY_LIST
+    ) { currentTab = CinedorTab.ME }
     // Tapping a notification opens the movie/series it is about (falls back to search).
     val pushLink = com.example.ui.components.PushLink.pending
     val linkContext = androidx.compose.ui.platform.LocalContext.current
@@ -619,7 +625,7 @@ fun CinedorMainShell() {
                             containerColor = ObsidianSurface,
                             contentColor = TextPrimary
                         ) {
-                            CinedorTab.entries.filter { it.enabled() }.forEach { tab ->
+                            CinedorTab.entries.filter { it.enabled() && (it == CinedorTab.HOME || it == CinedorTab.TV || it == CinedorTab.ME) }.forEach { tab ->
                                 val selected = currentTab == tab
                                 NavigationRailItem(
                                     selected = selected,
@@ -733,6 +739,13 @@ fun CinedorMainShell() {
                                 onUpdateSafeMode = { viewModel.updateSafeMode(it) },
                                 onSaveApiKey = { viewModel.updateCustomApiKey(it) },
                                 onCheckApiStatus = { viewModel.checkApiStatus() },
+                                onOpenTab = { name ->
+                                    currentTab = when (name) {
+                                        "explore" -> CinedorTab.EXPLORE
+                                        "shorts" -> CinedorTab.REELS
+                                        else -> CinedorTab.MY_LIST
+                                    }
+                                },
                                 onOpenCollection = { kind ->
                                     // Only real K-Dramas / C-Dramas / anime (shared rule), never movies or clips.
                                     viewModel.openCollection(
@@ -742,6 +755,7 @@ fun CinedorMainShell() {
                                             else -> com.example.data.model.ContentKind.ANIME
                                         }
                                     )
+                                    collectionSel = kind
                                     currentTab = CinedorTab.EXPLORE
                                 }
                             )
@@ -753,18 +767,41 @@ fun CinedorMainShell() {
                 if (!useNavRail && !com.example.ui.components.CinedorAi.isOpen) {
                     val activeDestination = when (currentTab) {
                         CinedorTab.HOME -> CinedorNavDestination.HOME
-                        CinedorTab.EXPLORE -> CinedorNavDestination.EXPLORE
                         CinedorTab.TV -> CinedorNavDestination.TV
-                        CinedorTab.REELS -> CinedorNavDestination.REELS
-                        CinedorTab.MY_LIST -> CinedorNavDestination.MY_LIST
-                        CinedorTab.ME -> CinedorNavDestination.ME
+                        // K-Drama / C-Drama / Anime open the catalog in Explore and stay lit there.
+                        CinedorTab.EXPLORE -> when (collectionSel) {
+                            "kdrama" -> CinedorNavDestination.K_DRAMA
+                            "cdrama" -> CinedorNavDestination.C_DRAMA
+                            "anime" -> CinedorNavDestination.ANIME
+                            else -> CinedorNavDestination.ME
+                        }
+                        // Shorts / My List open from the Me page, so Me stays lit.
+                        CinedorTab.REELS, CinedorTab.MY_LIST, CinedorTab.ME -> CinedorNavDestination.ME
                     }
                     CinedorPremium3DNavBar(
                         currentDestination = activeDestination,
                         shortsThumbUrl = shortsThumbUrl,
                         onSelectDestination = { dest ->
+                            if (dest == CinedorNavDestination.K_DRAMA || dest == CinedorNavDestination.C_DRAMA || dest == CinedorNavDestination.ANIME) {
+                                collectionSel = when (dest) {
+                                    CinedorNavDestination.K_DRAMA -> "kdrama"
+                                    CinedorNavDestination.C_DRAMA -> "cdrama"
+                                    else -> "anime"
+                                }
+                                viewModel.openCollection(
+                                    when (dest) {
+                                        CinedorNavDestination.K_DRAMA -> com.example.data.model.ContentKind.KDRAMA
+                                        CinedorNavDestination.C_DRAMA -> com.example.data.model.ContentKind.CDRAMA
+                                        else -> com.example.data.model.ContentKind.ANIME
+                                    }
+                                )
+                                currentTab = CinedorTab.EXPLORE
+                                return@CinedorPremium3DNavBar
+                            }
+                            collectionSel = null
                             currentTab = when (dest) {
                                 CinedorNavDestination.HOME -> CinedorTab.HOME
+                                CinedorNavDestination.K_DRAMA, CinedorNavDestination.C_DRAMA, CinedorNavDestination.ANIME -> CinedorTab.EXPLORE
                                 CinedorNavDestination.EXPLORE -> CinedorTab.EXPLORE
                                 CinedorNavDestination.TV -> CinedorTab.TV
                                 CinedorNavDestination.REELS -> CinedorTab.REELS

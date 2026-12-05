@@ -50,7 +50,11 @@ object TmdbUpcoming {
         return list
     }
 
-    private fun read(u: String): List<MediaItem> {
+    /** Tries the main TMDB host, then its alias (some networks block one of them). */
+    private fun read(u: String): List<MediaItem> =
+        runCatching { readOne(u) }.getOrElse { readOne(u.replace("api.themoviedb.org", "api.tmdb.org")) }
+
+    private fun readOne(u: String): List<MediaItem> {
         val c = URL(u).openConnection() as HttpURLConnection
         c.connectTimeout = 6000; c.readTimeout = 8000
         val text = try { c.inputStream.bufferedReader().readText() } finally { c.disconnect() }

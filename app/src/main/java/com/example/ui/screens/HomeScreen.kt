@@ -610,27 +610,6 @@ fun HomeScreen(
                                 com.example.ui.components.AdBanner()
                             }
 
-                            // 3. "Live" Sports Section (exact MovieBox match card row)
-                            if (feed.sportsMatches.isNotEmpty() && com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.SPORTS)) {
-                                item(key = "live_sports_shelf") {
-                                    SectionHeaderRow(
-                                        title = "Live",
-                                        actionLabel = "All",
-                                        onActionClick = { onSelectTab("Live Sports") }
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        items(feed.sportsMatches.distinctBy { it.id }.take(10), key = { it.id }) { match ->
-                                            SportsMatchCard(match = match, onClick = { onSportsClick(match) })
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(18.dp))
-                                }
-                            }
-
                             // 4. "Trending Movies" with MovieBox Sub-Filter Pills + Giant 1/2/3 Watermarks
                             if (trendingMovies.isNotEmpty()) {
                                 item(key = "trending_movies_ranked") {
