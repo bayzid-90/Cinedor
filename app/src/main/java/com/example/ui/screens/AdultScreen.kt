@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.model.MediaCategoryType
 import com.example.data.model.MediaItem
+import com.example.ui.components.tvFocus
 import com.example.ui.components.glassAccent
 import com.example.ui.components.glassBackground
 import com.example.ui.components.glassBubble
@@ -238,7 +239,7 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
                 if (found.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("কিছু পাওয়া যায়নি", color = TextSecondary)
                 } else LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 108.dp),
+                    columns = GridCells.Adaptive(minSize = 96.dp),
                     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 120.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -265,7 +266,7 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
             }
             else -> LazyVerticalGrid(
                 state = grid,
-                columns = GridCells.Adaptive(minSize = 108.dp),
+                columns = GridCells.Adaptive(minSize = 96.dp),
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 120.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -287,38 +288,46 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
 
 @Composable
 private fun AdultTile(item: MediaItem, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(2f / 3f).tvFocus(shape).clip(shape).clickable(onClick = onClick)
+            .background(Color(0x33000000))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+    ) {
+        AsyncImage(
+            model = item.posterUrl.ifBlank { item.backdropUrl },
+            contentDescription = item.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        // Dark fade at the bottom so the title reads on any picture.
         Box(
-            Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp))
-                .background(Color(0x33000000))
-                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
-        ) {
-            AsyncImage(
-                model = item.posterUrl.ifBlank { item.backdropUrl },
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(78.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))))
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
             Text(
-                "18+",
-                color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xE6B00020)).padding(horizontal = 5.dp, vertical = 2.dp)
+                item.title, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp
             )
-            if (item.ratingValue() > 0) {
-                Row(
-                    Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 5.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFC94D), modifier = Modifier.size(10.dp))
-                    Spacer(Modifier.width(2.dp))
-                    Text(String.format("%.1f", item.ratingValue()), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                }
+            if (item.year.isNotBlank()) Text(item.year.take(4), color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+        }
+        Text(
+            "18+",
+            color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
+            modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp))
+                .background(Color(0xE6B00020)).padding(horizontal = 5.dp, vertical = 2.dp)
+        )
+        if (item.ratingValue() > 0) {
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 5.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFC94D), modifier = Modifier.size(10.dp))
+                Spacer(Modifier.width(2.dp))
+                Text(String.format("%.1f", item.ratingValue()), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(item.title, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
-        if (item.year.isNotBlank()) Text(item.year.take(4), color = TextMuted, fontSize = 10.5.sp)
     }
 }

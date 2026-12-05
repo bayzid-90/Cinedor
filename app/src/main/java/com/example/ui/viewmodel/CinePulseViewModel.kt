@@ -975,6 +975,21 @@ class CinePulseViewModel(
         streamJob?.cancel()
         lastSavedProgressMs = -1L
 
+        // Coming Soon title (not released yet): show its details and release date, nothing to play.
+        if (item.source == "tmdb") {
+            _detailState.value = DetailUiState(
+                selectedItem = item,
+                detailState = UiState.Success(com.example.data.model.MediaDetail(item = item, synopsis = item.description)),
+                isMovie = true,
+                isStreamLoading = false
+            )
+            detailJob = viewModelScope.launch {
+                val full = com.example.data.remote.TmdbUpcoming.detail(item) ?: return@launch
+                _detailState.update { it.copy(selectedItem = full.item, detailState = UiState.Success(full)) }
+            }
+            return
+        }
+
         val historyMatch = (historyState.value as? UiState.Success)?.data?.firstOrNull {
             it.id == sanitizeLocalDocId(item.id, item.title) || it.contentId == item.id
         }

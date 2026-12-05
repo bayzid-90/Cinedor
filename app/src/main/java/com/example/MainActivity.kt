@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.components.FloatingAiBubble
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.rounded.LiveTv
 import dev.chrisbanes.haze.hazeSource
@@ -775,6 +776,28 @@ fun CinedorMainShell() {
                     )
                 }
             }
+        }
+        // Floating Cinedor button: tap = Cinedor Ai, drag = move it anywhere.
+        if (!com.example.ui.components.CinedorAi.isOpen && !com.example.ui.components.CinedorAi.overlayOpen &&
+            com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.AI) &&
+            currentTab != CinedorTab.REELS
+        ) {
+            val dens = androidx.compose.ui.platform.LocalDensity.current
+            FloatingAiBubble(
+                areaWidthPx = with(dens) { maxWidth.toPx() },
+                areaHeightPx = with(dens) { maxHeight.toPx() },
+                onOpen = { com.example.ui.components.CinedorAi.overlayOpen = true }
+            )
+        }
+        if (com.example.ui.components.CinedorAi.overlayOpen) {
+            com.example.ui.components.CinedorAiScreen(
+                onBack = { com.example.ui.components.CinedorAi.overlayOpen = false },
+                onSearch = { q -> viewModel.searchTitles(q) },
+                onOpenMedia = { item ->
+                    com.example.ui.components.CinedorAi.overlayOpen = false
+                    viewModel.openMediaDetail(item)
+                }
+            )
         }
     }
     }

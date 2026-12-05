@@ -531,6 +531,33 @@ fun HomeScreen(
                                 HomeLiveNow(onPlay = onPlayChannel, onViewAll = onOpenLiveTv)
                             }
 
+                            // Coming Soon: right under Live Now, near the top of Home.
+                            if (feed.upcomingItems.isNotEmpty()) {
+                                item(key = "coming_soon_shelf") {
+                                    SectionHeaderRow(
+                                        title = "Coming Soon",
+                                        actionLabel = "All",
+                                        onActionClick = { onSelectTab("Upcoming") }
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(feed.upcomingItems.take(12).distinctBy { "up_${it.id}" }, key = { "up_${it.id}" }) { item ->
+                                            val docId = sanitizeLocalDocId(item.id, item.title)
+                                            UpcomingReleaseCard(
+                                                item = item,
+                                                isReminded = reminderIds.contains(item.id) || reminderIds.contains(docId),
+                                                onToggleReminder = { onToggleReminder(item) },
+                                                onClick = { onOpenMedia(item) }
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(20.dp))
+                                }
+                            }
+
                             // Newest uploads from Server 2 (MovieLink) right at the top.
                             val newUploads = homeState.newUploads.ifEmpty {
                                 feed.sections.firstOrNull { it.id == "s2_latest" }?.items.orEmpty()
@@ -797,33 +824,6 @@ fun HomeScreen(
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(18.dp))
-                            }
-
-                            // 9. "Coming Soon" MovieBox Date Ribbon Cards
-                            if (feed.upcomingItems.isNotEmpty()) {
-                                item(key = "coming_soon_shelf") {
-                                    SectionHeaderRow(
-                                        title = "Coming Soon",
-                                        actionLabel = "All",
-                                        onActionClick = { onSelectTab("Upcoming") }
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        items(feed.upcomingItems.take(12).distinctBy { "up_${it.id}" }, key = { "up_${it.id}" }) { item ->
-                                            val docId = sanitizeLocalDocId(item.id, item.title)
-                                            UpcomingReleaseCard(
-                                                item = item,
-                                                isReminded = reminderIds.contains(item.id) || reminderIds.contains(docId),
-                                                onToggleReminder = { onToggleReminder(item) },
-                                                onClick = { onOpenMedia(item) }
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(20.dp))
-                                }
                             }
 
                             // Browse every video by category (genre rows built from all loaded titles)

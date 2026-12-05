@@ -41,6 +41,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -82,7 +85,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** One chat bubble. Cinedor Ai's bubbles can carry posters the viewer can tap. */
-data class AiMessage(val fromUser: Boolean, val text: String, val items: List<MediaItem> = emptyList())
+data class AiMessage(
+    val fromUser: Boolean,
+    val text: String,
+    val items: List<MediaItem> = emptyList(),
+    /** A poster photo the user sent (small preview for the bubble, and the JPEG as base64 for the AI). */
+    val thumb: android.graphics.Bitmap? = null,
+    val imageB64: String = ""
+)
 
 /**
  * Cinedor Ai: describe a movie or series in your own words (Bangla, Banglish or English) and it
@@ -94,6 +104,9 @@ object CinedorAi {
 
     /** True while the chat is on screen (the bottom navigation bar hides). */
     var isOpen by mutableStateOf(false)
+
+    /** True while the chat was opened from the floating Cinedor button (it covers the whole app). */
+    var overlayOpen by mutableStateOf(false)
 
     /** Catalog search, set by MainActivity (the screen itself has no view model). */
     var searcher: (suspend (String) -> List<MediaItem>)? = null
@@ -129,7 +142,12 @@ object CinedorAi {
             setRequestProperty("Authorization", "Bearer $token")
         }
         try {
-            conn.outputStream.use { it.write(JSONObject().put("messages", msgs).toString().toByteArray()) }
+            val payload = JSONObject().put("messages", msgs)
+            // A poster photo: the AI reads the title on it and looks at the artwork.
+            history.lastOrNull()?.takeIf { it.fromUser && it.imageB64.isNotBlank() }?.let {
+                payload.put("image", "data:image/jpeg;base64," + it.imageB64)
+            }
+            conn.outputStream.use { it.write(payload.toString().toByteArray()) }
             val code = conn.responseCode
             val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             val j = runCatching { JSONObject(body) }.getOrNull() ?: throw IllegalStateException("Cinedor Ai is busy. Try again.")
@@ -139,6 +157,26 @@ object CinedorAi {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** Reads a picture the user chose and shrinks it (max ~1024 px, JPEG) so it uploads fast. Returns preview + base64. */
+    suspend fun loadPoster(context: Context, uri: android.net.Uri): Pair<android.graphics.Bitmap, String>? = withContext(Dispatchers.IO) {
+        runCatching {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+            val raw = context.contentResolver.openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: return@runCatching null
+            val scale = 1024f / maxOf(raw.width, raw.height)
+            val bmp = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt(), (raw.height * scale).toInt(), true) else raw
+            val out = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
+            val thumbScale = 360f / maxOf(bmp.width, bmp.height)
+            val thumb = if (thumbScale < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * thumbScale).toInt(), (bmp.height * thumbScale).toInt(), true) else bmp
+            thumb to android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+        }.getOrNull()
     }
 
     /** Looks every suggested title up in the catalog; best match of each title first. */
@@ -196,10 +234,39 @@ fun CinedorAiScreen(
         if (last >= 0) listState.animateScrollToItem(last)
     }
 
-    fun send(text: String) {
+    val sendRef = remember { androidx.compose.runtime.mutableStateOf<(String, android.graphics.Bitmap?, String) -> Unit>({ _, _, _ -> }) }
+    // Send a poster or a photo/screenshot of a scene: the AI finds the movie.
+    val pickPoster = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val loaded = CinedorAi.loadPoster(context, uri)
+            if (loaded == null) android.widget.Toast.makeText(context, "ছবিটা খোলা যায়নি", android.widget.Toast.LENGTH_SHORT).show()
+            else sendRef.value(input, loaded.first, loaded.second)
+        }
+    }
+    // Speak instead of typing: the phone's own speech recognizer opens, the words are sent as the question.
+    val speak = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { r ->
+        val said = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!said.isNullOrBlank()) sendRef.value(said, null, "")
+    }
+    fun startVoice() {
+        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "মুভির নাম বা গল্প বলুন…")
+        }
+        runCatching { speak.launch(intent) }.onFailure {
+            android.widget.Toast.makeText(context, "এই ফোনে ভয়েস টাইপ নেই (Google অ্যাপ লাগবে)", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun send(text: String, thumb: android.graphics.Bitmap? = null, imageB64: String = "") {
         val q = text.trim()
-        if (q.isEmpty() || busy) return
-        messages.add(AiMessage(true, q))
+        if ((q.isEmpty() && imageB64.isBlank()) || busy) return
+        messages.add(AiMessage(true, q.ifBlank { "📷 এই ছবিটা কোন মুভির?" }, thumb = thumb, imageB64 = imageB64))
         input = ""
         busy = true
         scope.launch {
@@ -220,10 +287,14 @@ fun CinedorAiScreen(
                 else it.message ?: "Cinedor Ai এখন ব্যস্ত। একটু পরে আবার চেষ্টা করুন।"
                 AiMessage(false, "⚠️ $msg")
             }
+            // The picture is only needed for the question it belongs to; drop it from memory afterwards.
+            messages.indices.filter { messages[it].imageB64.isNotBlank() }.forEach { i -> messages[i] = messages[i].copy(imageB64 = "") }
             messages.add(reply)
             busy = false
         }
     }
+
+    sendRef.value = { t, th, b -> send(t, th, b) }
 
     Column(
         Modifier
@@ -292,7 +363,7 @@ fun CinedorAiScreen(
             TextField(
                 value = input,
                 onValueChange = { input = it.take(2000) },  // room to tell a whole story
-                placeholder = { Text("মুভির নাম বা গল্প লিখুন…", color = TextMuted) },
+                placeholder = { Text("নাম, গল্প লিখুন বা বলুন…", color = TextMuted) },
                 modifier = Modifier.weight(1f),
                 maxLines = 6,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -307,6 +378,15 @@ fun CinedorAiScreen(
                     cursorColor = CinetorRed
                 )
             )
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).clickable(enabled = !busy) { pickPoster.launch("image/*") },
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Rounded.Image, contentDescription = "Send a poster or a scene photo", tint = TextSecondary, modifier = Modifier.size(22.dp)) }
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).clickable(enabled = !busy) { startVoice() },
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Rounded.Mic, contentDescription = "Speak", tint = TextSecondary, modifier = Modifier.size(22.dp)) }
+            Spacer(Modifier.width(2.dp))
             Box(
                 Modifier.size(44.dp).glassAccent(CircleShape).clickable(enabled = !busy && input.isNotBlank()) { send(input) },
                 contentAlignment = Alignment.Center
@@ -336,7 +416,17 @@ private fun AiBubble(m: AiMessage, onOpenMedia: (MediaItem) -> Unit) {
     if (m.fromUser) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Box(Modifier.widthIn(max = 290.dp).glassAccent(shape).padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(m.text, color = Color.White, fontSize = 14.5.sp, lineHeight = 20.sp)
+                Column {
+                    m.thumb?.let { bmp ->
+                        androidx.compose.foundation.Image(
+                            bitmap = bmp.asImageBitmap(), contentDescription = "Poster",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.widthIn(max = 180.dp).height(220.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Text(m.text, color = Color.White, fontSize = 14.5.sp, lineHeight = 20.sp)
+                }
             }
         }
         return

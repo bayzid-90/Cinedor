@@ -178,7 +178,7 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
                 Column(Modifier.weight(1f)) {
                     Text("Live TV", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
                     Text(
-                        checking?.let { (d, t) -> "${all.size} চ্যানেল • চালু কিনা দেখা হচ্ছে $d/$t" } ?: "${all.size} চ্যানেল • 24/7",
+                        checking?.let { (d, t) -> "${all.size} চ্যানেল • চেক হচ্ছে $d/$t" } ?: "${all.size} চ্যানেল • ${all.count { !TvHealth.isDown(it) }} চালু আছে • 24/7",
                         color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -235,7 +235,7 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
                 Text("কোনো চ্যানেল পাওয়া যায়নি", color = TextSecondary)
             }
             else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 104.dp),
+                columns = GridCells.Adaptive(minSize = 96.dp),
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 120.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -268,7 +268,7 @@ private fun ChannelTile(ch: TvChannel, number: Int, favorite: Boolean, onToggleF
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(1.35f).clip(RoundedCornerShape(14.dp))
+            Modifier.fillMaxWidth().aspectRatio(1.45f).clip(RoundedCornerShape(14.dp))
                 .background(Brush.linearGradient(colors)),
             contentAlignment = Alignment.Center
         ) {
@@ -290,7 +290,7 @@ private fun ChannelTile(ch: TvChannel, number: Int, favorite: Boolean, onToggleF
             ) {
                 Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFFFF3B3B)))
                 Spacer(Modifier.width(3.dp))
-                Text("LIVE", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                Text(if (number > 0) number.toString() else "LIVE", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
             }
             // Favourite heart: tap to keep this channel at the top and in "★ প্রিয়".
             Box(
@@ -308,7 +308,7 @@ private fun ChannelTile(ch: TvChannel, number: Int, favorite: Boolean, onToggleF
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text((if (number > 0) "$number. " else "") + ch.name, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(ch.name, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             if (TvHealth.isDown(ch)) "অফলাইন হতে পারে"
             else ch.sources.firstOrNull()?.quality?.takeIf { it != "Live" } ?: ch.group,

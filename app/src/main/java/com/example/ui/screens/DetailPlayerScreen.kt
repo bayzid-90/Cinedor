@@ -51,6 +51,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.Translate
@@ -346,6 +347,17 @@ fun DetailPlayerScreen(
                                     color = OnMediaText
                                 )
                             }
+                        } else if (item.source == "tmdb") {
+                            // Not released yet: nothing to play, just a tag over the picture.
+                            Text(
+                                text = "COMING SOON",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black, letterSpacing = 3.sp),
+                                color = Color.White,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .padding(horizontal = 18.dp, vertical = 8.dp)
+                            )
                         } else {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -581,9 +593,17 @@ fun DetailPlayerScreen(
                         }
                     }
 
+                    if (displayItem.source == "tmdb") {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        UpcomingReleaseBanner(
+                            item = displayItem,
+                            inList = isInWatchlist,
+                            onToggleList = { onToggleWatchlist(displayItem) }
+                        )
+                    }
                     // Exact MovieBox Horizontal Rounded Action Pills Row
                     Spacer(modifier = Modifier.height(12.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (displayItem.source != "tmdb") Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         run {
                             MovieBoxActionPill(
                                 modifier = Modifier.weight(1f),
@@ -637,7 +657,7 @@ fun DetailPlayerScreen(
             }
 
             // MovieBox "Resources" Section (Quality/Audio dropdown + Season dropdown + Subtitles + Episode Squares!)
-            item(key = "resources_section") {
+            if (item.source != "tmdb") item(key = "resources_section") {
                 val detail: MediaDetail? = (state.detailState as? UiState.Success)?.data
                 val seasons = detail?.seasons.orEmpty()
                 val currentSeason = seasons.firstOrNull { it.seasonNumber == state.selectedSeason }
@@ -1620,6 +1640,57 @@ private fun QualitySheet(
                     }
                 }
             }
+        }
+    }
+}
+
+
+/** Coming Soon: when the title comes out ("RELEASES ON 16 December 2026") and a live countdown. */
+@Composable
+private fun UpcomingReleaseBanner(item: MediaItem, inList: Boolean, onToggleList: () -> Unit) {
+    val whenMs = remember(item.detailPath) { com.example.data.remote.TmdbUpcoming.releaseMillis(item) }
+    var now by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(whenMs) {
+        while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(30_000) }
+    }
+    val dateText = remember(whenMs) {
+        whenMs?.let { java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.US).format(java.util.Date(it)) } ?: item.releaseDate
+    }
+    val left = whenMs?.let { it - now }
+    val shape = RoundedCornerShape(20.dp)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.weight(1f).clip(shape).background(ObsidianSurfaceVariant)
+                .border(1.dp, CinedorMagenta.copy(alpha = 0.35f), shape).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (left != null && left <= 0) "RELEASED ON" else "RELEASES ON",
+                    color = TextMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp
+                )
+                Text(dateText.ifBlank { "Date to be announced" }, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            if (left != null && left > 0) {
+                val days = left / 86_400_000L
+                val hours = (left / 3_600_000L) % 24
+                val mins = (left / 60_000L) % 60
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        if (days > 0) "${days}d ${hours}h" else "${hours}h ${mins}m",
+                        color = CinedorMagenta, fontSize = 22.sp, fontWeight = FontWeight.Black
+                    )
+                    Text(if (days > 0) "to go" else "left", color = TextMuted, fontSize = 10.5.sp)
+                }
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier.size(54.dp).clip(CircleShape).background(ObsidianSurfaceVariant)
+                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape).clickable(onClick = onToggleList),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(if (inList) Icons.Rounded.Check else Icons.Rounded.Add, contentDescription = "Add to list", tint = TextPrimary)
         }
     }
 }

@@ -260,7 +260,7 @@ class CinePulseApiClient(
                         .ifEmpty { withTimeoutOrNull(1500L) { sportsDeferred.await() }.orEmpty() },
                     upcomingItems = primary.upcomingItems
                         .ifEmpty { if (source != ContentSource.MOVIELINKBD) directFeed?.upcomingItems.orEmpty() else emptyList() }
-                        .ifEmpty { withTimeoutOrNull(1500L) { upcomingDeferred.await() }.orEmpty() },
+                        .ifEmpty { withTimeoutOrNull(4000L) { upcomingDeferred.await() }.orEmpty() },
                     trendingItems = primary.trendingItems
                         .ifEmpty { if (source != ContentSource.MOVIELINKBD) directFeed?.trendingItems.orEmpty() else emptyList() }
                         .ifEmpty { withTimeoutOrNull(1500L) { trendingDeferred.await() }.orEmpty() }
@@ -332,7 +332,12 @@ class CinePulseApiClient(
         return CinePulseJsonParser.parseMediaList(body, safeMode, source.apiValue)
     }
 
-    suspend fun getUpcoming(source: ContentSource, safeMode: Boolean, lang: String = "en"): List<MediaItem> {
+    /** Coming Soon: the movie servers first, TMDB's list when they have nothing. */
+    suspend fun getUpcoming(source: ContentSource, safeMode: Boolean, lang: String = "en"): List<MediaItem> =
+        runCatching { getUpcomingFromServers(source, safeMode, lang) }.getOrDefault(emptyList())
+            .ifEmpty { runCatching { TmdbUpcoming.fetch() }.getOrDefault(emptyList()) }
+
+    private suspend fun getUpcomingFromServers(source: ContentSource, safeMode: Boolean, lang: String = "en"): List<MediaItem> {
         if (source == ContentSource.MOVIEBOX || !isApiKeyConfigured) {
             return movieBoxDirect.getUpcoming(1, lang, safeMode)
         }
