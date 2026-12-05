@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.WatchHistoryItem
@@ -50,7 +51,14 @@ import com.example.ui.components.HeroBannerCarousel
 import com.example.ui.components.PosterCard
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.ShimmerPosterRow
+import com.example.ui.components.glassAccent
 import com.example.ui.components.glassBackground
+import com.example.ui.components.glassBubble
+import com.example.ui.components.liquidGlass
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.ui.draw.shadow
+import dev.chrisbanes.haze.hazeSource
 import com.example.ui.theme.CinetorRed
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -88,36 +96,15 @@ fun CollectionHomeScreen(
     }
     val mine = remember(history, kind) { history.filter { it.toMediaItem().kind == kind } }
 
-    Column(modifier.fillMaxSize().glassBackground()) {
-        // Header
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp, start = 16.dp, end = 16.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // The real Cinedor logo, then the page name.
-            androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.cinedor_logo),
-                contentDescription = "Cinedor",
-                modifier = Modifier.size(48.dp)
+    val haze = remember { dev.chrisbanes.haze.HazeState() }
+    Box(modifier.fillMaxSize().glassBackground()) {
+        LazyColumn(
+            Modifier.fillMaxSize().hazeSource(haze),
+            contentPadding = PaddingValues(
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 104.dp,
+                bottom = 120.dp
             )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "CINEDOR", color = colors.first(), fontWeight = FontWeight.Black, fontSize = 11.sp,
-                    letterSpacing = 3.sp
-                )
-                Text(title, color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 24.sp)
-                Text(if (all.isEmpty()) subtitle else "$subtitle • ${all.size} titles", color = TextSecondary, fontSize = 12.sp)
-            }
-            Box(
-                Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clickable(onClick = onSearch),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Rounded.Search, contentDescription = "Search", tint = TextPrimary, modifier = Modifier.size(22.dp)) }
-        }
-
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+        ) {
             when {
                 itemsState is UiState.Loading -> item(key = "loading") {
                     Box(
@@ -190,6 +177,69 @@ fun CollectionHomeScreen(
                         }
                     }
                 }
+            }
+        }
+    
+        // Same sticky header as Home: logo + CINEDOR, refresh / bell / search, then the page pill.
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .liquidGlass(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp), state = haze)
+                .statusBarsPadding()
+                .padding(top = 6.dp, bottom = 8.dp)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.cinedor_logo),
+                    contentDescription = "Cinedor",
+                    modifier = Modifier.size(30.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = androidx.compose.ui.text.buildAnnotatedString {
+                        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Light)) { append("CINE") }
+                        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Black)) { append("DOR") }
+                    },
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, letterSpacing = 4.sp),
+                    color = TextPrimary,
+                    maxLines = 1
+                )
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier.size(40.dp)
+                        .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.18f))
+                        .glassBubble(CircleShape)
+                        .clickable(onClick = onRetry),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = TextPrimary, modifier = Modifier.size(21.dp)) }
+                Spacer(Modifier.width(10.dp))
+                com.example.ui.components.NotificationBellButton(40)
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.size(40.dp)
+                        .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.18f))
+                        .glassBubble(CircleShape)
+                        .clickable(onClick = onSearch),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Rounded.Search, contentDescription = "Search", tint = TextPrimary, modifier = Modifier.size(21.dp)) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    Modifier.height(34.dp).shadow(4.dp, CircleShape, spotColor = CinetorRed).glassAccent(CircleShape).padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.5.sp), color = com.example.ui.theme.OnAccent, maxLines = 1)
+                }
+                Text(
+                    if (all.isEmpty()) subtitle else "$subtitle • ${all.size} titles",
+                    color = TextSecondary, fontSize = 12.sp, maxLines = 1
+                )
             }
         }
     }

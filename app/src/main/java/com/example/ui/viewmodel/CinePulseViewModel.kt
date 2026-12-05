@@ -455,10 +455,16 @@ class CinePulseViewModel(
         }
     }
 
+    private fun isJunkTitle(title: String): Boolean {
+        val t = title.lowercase()
+        return listOf("song", "full video", "remix", "jukebox", "lyrics", "audio", "| ", "massage", "desi ", "hot ", "romance video", "mashup").any { it in t }
+    }
+
     private fun looksLikeAnime(item: MediaItem): Boolean {
         val t = item.title.lowercase()
-        val junk = listOf("song", "full video", "remix", "jukebox", "lyrics", "audio", "| ", "massage", "desi ", "hot ", "romance video")
-        if (junk.any { it in t }) return false
+        if (isJunkTitle(item.title)) return false
+        val gl = item.genres.joinToString(" ").lowercase()
+        if ("music" in gl || "bollywood" in gl) return false
         val g = item.genres.joinToString(" ").lowercase()
         // Japanese films/series that aren't animated are NOT anime (shared rule in :core).
         return item.kind == com.example.data.model.ContentKind.ANIME || "anime" in t || ("anim" in g && item.country.contains("japan", true))
@@ -743,9 +749,16 @@ class CinePulseViewModel(
             val seen = LinkedHashMap<String, MediaItem>()
             val lock = kotlinx.coroutines.sync.Mutex()
             // Every finished request adds its titles right away (no waiting for the slowest one).
-            suspend fun add(list: List<MediaItem>) {
-                // Anime comes from the anime channels already, so it is not re-judged title by title.
-                val keep = if (kind == com.example.data.model.ContentKind.ANIME) list else list.filter { it.kind == kind }
+            suspend fun add(list: List<MediaItem>, trusted: Boolean = false) {
+                // Anime: items from the anime channels are trusted unless they are songs / mashups / music;
+                // anything else must really look like anime. Server 2's /anime/ pages are anime.
+                fun notMusic(m: MediaItem): Boolean {
+                    val gl = m.genres.joinToString(" ").lowercase()
+                    return !isJunkTitle(m.title) && "music" !in gl && "bollywood" !in gl
+                }
+                val keep = if (kind == com.example.data.model.ContentKind.ANIME)
+                    list.filter { if (trusted || it.id.startsWith("/anime/")) notMusic(it) else looksLikeAnime(it) }
+                else list.filter { it.kind == kind }
                 if (keep.isEmpty()) return
                 lock.withLock {
                     keep.forEach { seen.putIfAbsent(it.title.lowercase().trim(), it) }
@@ -756,8 +769,8 @@ class CinePulseViewModel(
             runCatching {
                 kotlinx.coroutines.coroutineScope {
                     val jobs = mutableListOf<kotlinx.coroutines.Deferred<Unit>>()
-                    fun go(block: suspend () -> List<MediaItem>) {
-                        jobs += async { add(runCatching { block() }.getOrDefault(emptyList())) }
+                    fun go(trusted: Boolean = false, block: suspend () -> List<MediaItem>) {
+                        jobs += async { add(runCatching { block() }.getOrDefault(emptyList()), trusted) }
                     }
                     when (kind) {
                         com.example.data.model.ContentKind.KDRAMA, com.example.data.model.ContentKind.CDRAMA -> {
@@ -778,10 +791,9 @@ class CinePulseViewModel(
                             (1..2).forEach { pg -> go { com.example.data.remote.Server2Client.catalog("tv", pg) } }
                         }
                         com.example.data.model.ContentKind.ANIME -> {
-                            (1..4).forEach { pg -> go { fetchCategoryPage("Anime", pg) } }
+                            (1..4).forEach { pg -> go(trusted = true) { fetchCategoryPage("Anime", pg) } }
                             // Server 2: anime pages (each site page mixes everything, so read a few).
-                            (1..3).forEach { pg -> go { com.example.data.remote.Server2Client.catalog("anime", pg) } }
-                            go { com.example.data.remote.Server2Client.search("anime") }
+                            (1..3).forEach { pg -> go(trusted = true) { com.example.data.remote.Server2Client.catalog("anime", pg) } }
                         }
                         com.example.data.model.ContentKind.SERIES -> (1..2).forEach { pg -> go { fetchCategoryPage("Series", pg) } }
                         com.example.data.model.ContentKind.MOVIE -> (1..2).forEach { pg -> go { fetchCategoryPage("Movies", pg) } }

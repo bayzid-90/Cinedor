@@ -959,15 +959,15 @@ fun UpcomingReleaseCard(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(4.dp)
-                    .size(34.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
-                    .background(if (isReminded) CinetorRed else Color.White.copy(alpha = 0.92f))
+                    .background(if (isReminded) CinetorRed else Color.Black.copy(alpha = 0.50f))
             ) {
                 Icon(
                     imageVector = if (isReminded) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
                     contentDescription = if (isReminded) "Remove reminder" else "Remind me",
-                    tint = if (isReminded) OnAccent else TextPrimary,
-                    modifier = Modifier.size(18.dp)
+                    tint = if (isReminded) OnAccent else Color.White,
+                    modifier = Modifier.size(17.dp)
                 )
             }
 
