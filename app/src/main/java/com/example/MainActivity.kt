@@ -680,7 +680,37 @@ fun CinedorMainShell() {
                                 onLoadMoreCategory = { viewModel.loadMoreCategory() }
                             )
 
-                            CinedorTab.EXPLORE -> ExploreScreen(
+                            CinedorTab.EXPLORE -> if (collectionSel != null) com.example.ui.screens.CollectionHomeScreen(
+                                kind = when (collectionSel) {
+                                    "kdrama" -> com.example.data.model.ContentKind.KDRAMA
+                                    "cdrama" -> com.example.data.model.ContentKind.CDRAMA
+                                    else -> com.example.data.model.ContentKind.ANIME
+                                },
+                                itemsState = exploreState.itemsState,
+                                history = history,
+                                watchlistIds = watchlist.map { it.contentId }.toSet() + watchlist.map { it.id }.toSet(),
+                                onOpenMedia = { viewModel.openMediaDetail(it) },
+                                onToggleWatchlist = { viewModel.toggleWatchlist(it) },
+                                onResumeHistory = { entry ->
+                                    viewModel.openMediaDetail(
+                                        item = entry.toMediaItem(),
+                                        initialSeason = entry.season.coerceAtLeast(1),
+                                        initialEpisode = entry.episode.coerceAtLeast(1),
+                                        resumeMs = entry.positionMs
+                                    )
+                                },
+                                onRemoveHistory = { viewModel.removeHistoryItem(it) },
+                                onSearch = { collectionSel = null },
+                                onRetry = {
+                                    viewModel.openCollection(
+                                        when (collectionSel) {
+                                            "kdrama" -> com.example.data.model.ContentKind.KDRAMA
+                                            "cdrama" -> com.example.data.model.ContentKind.CDRAMA
+                                            else -> com.example.data.model.ContentKind.ANIME
+                                        }
+                                    )
+                                }
+                            ) else ExploreScreen(
                                 state = exploreState,
                                 onQueryChanged = { viewModel.onSearchQueryChanged(it) },
                                 onExecuteSearch = { viewModel.executeSearch(it) },

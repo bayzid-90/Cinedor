@@ -780,7 +780,9 @@ fun HomeScreen(
                             }
 
                             // 8. Dynamic API Sections (Gems for you, Bollywood, Hollywood, K-Drama, C-Drama...)
-                            items(feed.sections.distinctBy { it.id }.filter { it.id != "s2_latest" }, key = { it.id }) { section ->
+                            items(feed.sections.distinctBy { it.id }.filter {
+                                it.id != "s2_latest" && !it.title.contains("coming soon", true) && !it.title.contains("upcoming", true)
+                            }, key = { it.id }) { section ->
                                 SectionHeaderRow(
                                     title = section.title,
                                     actionLabel = "All",
