@@ -3,7 +3,7 @@
   "use strict";
   const REPO = "bayzid-90/Cinedor";
   const RELEASES = "https://api.github.com/repos/" + REPO + "/releases/latest";
-  const FALLBACK = "https://github.com/" + REPO + "/releases/latest";
+  const FALLBACK = "https://github.com/" + REPO + "/releases/latest/download/Cinedor.apk";
   const TMDB = "https://api.themoviedb.org/3/trending/all/week?api_key=17509a46d9802f1f5b73bf7b9d8bad7c&page=";
   const IMG = "https://image.tmdb.org/t/p/";
   const CONFIG = "https://firestore.googleapis.com/v1/projects/cinedor-60aac/databases/(default)/documents/config/app" +
