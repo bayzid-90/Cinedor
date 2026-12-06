@@ -242,6 +242,10 @@ class MainActivity : ComponentActivity() {
             val playing = com.example.ui.components.PipState.videoPlaying
             PictureInPictureParams.Builder()
                 .setAspectRatio(Rational(16, 9))
+                .apply {
+                    // Android 12+: the window can be pinched bigger / smaller and resizes smoothly.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setSeamlessResizeEnabled(true)
+                }
                 .setActions(
                     listOf(
                         action(0, android.R.drawable.ic_media_rew, "Back 10 seconds"),

@@ -92,6 +92,66 @@ object CinedorVoice {
         runCatching { tts?.stop() }
         runCatching { player?.release() }
         player = null
+        speaking = false
+    }
+
+    /** How long the voice line is (learned from the MP3; a guess until then). */
+    @Volatile var lengthMs = 5_000L
+        private set
+    @Volatile private var speaking = false
+
+    /** True while the line is loading or being said. */
+    fun busy(): Boolean = player != null || speaking
+
+    /**
+     * Says the line in step with the video: it starts at the same second the video is at
+     * ([positionNow], read the moment the voice is ready), so the voice always matches the
+     * first seconds of the video. The phone voice can't start midway, so it only plays at the very start.
+     */
+    fun playSynced(context: Context, positionNow: () -> Long, onStart: () -> Unit, onDone: () -> Unit) {
+        val intro = RemoteConsole.config?.voiceIntro ?: com.example.data.remote.VoiceIntro()
+        if (!intro.enabled) return
+        stop()
+        val app = context.applicationContext
+        if (intro.audioUrl.isBlank()) {
+            lengthMs = (intro.text.length * 75L).coerceIn(2_500L, 9_000L)
+            if (positionNow() > 800L) return
+            speaking = true
+            speak(app, intro.text, onStart, { speaking = false; onDone() })
+            return
+        }
+        val saved = savedAudio(app, intro.audioUrl)
+        val src = if (saved.exists() && saved.length() > 0) saved.absolutePath else {
+            saveAudioCopy(app, intro.audioUrl, saved)
+            intro.audioUrl
+        }
+        val mp = MediaPlayer()
+        player = mp
+        runCatching {
+            mp.setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+            )
+            mp.setDataSource(src)
+            mp.setOnPreparedListener {
+                if (player !== it) { it.release(); return@setOnPreparedListener }
+                val len = it.duration.toLong()
+                if (len > 0) lengthMs = len
+                val off = positionNow()
+                if (len > 0 && off >= len - 200) { it.release(); player = null; return@setOnPreparedListener }
+                if (off > 150) it.seekTo(off.toInt())
+                onStart(); it.start()
+            }
+            mp.setOnCompletionListener { it.release(); if (player === it) player = null; onDone() }
+            mp.setOnErrorListener { m, _, _ ->
+                m.release(); if (player === m) player = null
+                if (positionNow() <= 800L) { speaking = true; speak(app, intro.text, onStart, { speaking = false; onDone() }) } else onDone()
+                true
+            }
+            mp.prepareAsync()
+        }.onFailure {
+            mp.release(); player = null
+            if (positionNow() <= 800L) { speaking = true; speak(app, intro.text, onStart, { speaking = false; onDone() }) }
+        }
     }
 
     private fun playAudio(url: String, fallbackText: String, context: Context, onStart: () -> Unit, onDone: () -> Unit, shouldPlay: () -> Boolean = { true }) {
@@ -192,6 +252,57 @@ object CinedorVoice {
             if (best != null) t.voice = best
             t.setSpeechRate(0.78f) // slow and clear
             t.setPitch(1.0f)
+        }
+    }
+}
+
+
+/**
+ * Keeps the Cinedor voice line in step with the first seconds of a video:
+ *  - the video plays inside the first seconds (the length of the line) -> the line plays at that same second;
+ *  - the viewer drags or skips back into those seconds -> it plays again from there;
+ *  - the video is anywhere later (dragged, skipped or resumed from 30 minutes) -> no voice;
+ *  - paused, or moved out of the first seconds -> the voice stops at once.
+ */
+@androidx.compose.runtime.Composable
+fun CinedorVoiceSync(player: androidx.media3.common.Player?, enabled: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(player, enabled) {
+        if (player == null || !enabled) return@LaunchedEffect
+        var active = false   // we started the line and it hasn't ended
+        var finished = false // the line was said for this pass; only a jump back into the start replays it
+        var lastPos = player.currentPosition
+        var lastAt = android.os.SystemClock.elapsedRealtime()
+        fun quiet() { CinedorVoice.stop(); active = false; player.volume = 1f }
+        try {
+            while (true) {
+                kotlinx.coroutines.delay(200)
+                val pos = player.currentPosition
+                val now = android.os.SystemClock.elapsedRealtime()
+                val playing = player.isPlaying
+                val expected = lastPos + if (playing) ((now - lastAt) * player.playbackParameters.speed).toLong() else 0L
+                val jumped = kotlin.math.abs(pos - expected) > 1_500L
+                lastPos = pos; lastAt = now
+                val len = CinedorVoice.lengthMs
+                if (jumped) { finished = false; if (active) quiet() }
+                if (active) {
+                    when {
+                        !playing -> quiet()
+                        pos >= len + 400 -> { quiet(); finished = true }
+                        !CinedorVoice.busy() -> { active = false; finished = true; player.volume = 1f }
+                    }
+                } else if (playing && !finished && pos < len - 300) {
+                    active = true
+                    CinedorVoice.playSynced(
+                        context, positionNow = { player.currentPosition },
+                        onStart = { player.volume = 0.15f },
+                        onDone = { player.volume = 1f }
+                    )
+                }
+            }
+        } finally {
+            CinedorVoice.stop()
+            runCatching { player.volume = 1f }
         }
     }
 }

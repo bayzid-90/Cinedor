@@ -424,6 +424,8 @@ fun CinePulseVideoPlayer(
     var profileIndex by remember(stream.url) { mutableIntStateOf(0) }
     var captionBypassed by remember(stream.url, caption?.url) { mutableStateOf(false) }
     var retryNonce by remember(stream.url) { mutableIntStateOf(0) }
+    // [0] = when the app went to the background, [1] = how long it was away, [2] = quiet reloads used, [3] = when it came back.
+    val awayInfo = remember(stream.url) { longArrayOf(0L, 0L, 0L, 0L) }
     // An error while the app was minimized (the phone cuts the app's internet then) is not shown:
     // the video quietly reloads from the same spot when the app is opened again.
     var reloadOnReturn by remember(stream.url) { mutableStateOf(false) }
@@ -583,28 +585,9 @@ fun CinePulseVideoPlayer(
     LaunchedEffect(title) {
         // A video started: pause Cinedor Music so both don't play together.
         com.example.music.MusicPlayer.pauseForVideo()
-        VoiceReplay.seeked = false // a new video: the voice line may play once at its start
-        VoiceReplay.onStop = { playerForVoice?.volume = 1f }
     }
-    // The voice line is said the moment the video really starts playing (not while it loads),
-    // once per title / episode.
-    var announcedFor by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(title, videoReallyPlaying) {
-        if (!videoReallyPlaying || announcedFor == title) return@LaunchedEffect
-        announcedFor = title
-        if (stream.label.contains("Live", ignoreCase = true)) return@LaunchedEffect
-        // Only a fresh start from the beginning: not a resume from a saved spot, not a seek.
-        // (The viewer's own seeks set VoiceReplay.seeked; the player's start-up jump does not.)
-        val startPos = playerForVoice?.currentPosition ?: 0L
-        if (initialPositionMs > 3_000L || startPos > 8_000L || VoiceReplay.seeked) return@LaunchedEffect
-        CinedorVoice.announce(
-            context,
-            onStart = { playerForVoice?.volume = 0.15f },
-            onDone = { playerForVoice?.volume = 1f },
-            // Checked again the moment it would start: never after a seek or away from the beginning.
-            shouldPlay = { !VoiceReplay.seeked }
-        )
-    }
+    // The Cinedor voice line follows the first seconds of the video (see CinedorVoiceSync). Live channels stay quiet.
+    CinedorVoiceSync(exoPlayer, enabled = !isWebViewMode && !stream.label.contains("Live", ignoreCase = true))
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
 
     // Quality lock: free users never go above the free limit (also in an HLS stream's auto mode).
@@ -758,6 +741,21 @@ fun CinePulseVideoPlayer(
                 val inBackground = !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                 val justReturned = System.currentTimeMillis() - returnedAt < 10_000L
                 val offlineNow = !com.example.data.remote.NetworkErrors.isOnline(context)
+                // Back after a while in the background (minimised for minutes or all day): the old connection
+                // or link went stale. That's not a network problem: reload quietly at the same spot.
+                val sinceReturn = System.currentTimeMillis() - awayInfo[3]
+                if (!inBackground && awayInfo[1] > 30_000L && sinceReturn < 120_000L && awayInfo[2] < 3) {
+                    awayInfo[2] += 1
+                    val p = exoPlayer.currentPosition
+                    if (p > 0L) preservedPositionMs = p
+                    isBuffering = true
+                    playerScope.launch {
+                        com.example.data.remote.NetworkErrors.awaitOnline(context, 20_000L)
+                        kotlinx.coroutines.delay(400)
+                        retryNonce += 1
+                    }
+                    return
+                }
                 if ((inBackground || justReturned || offlineNow) && httpCode == null) {
                     val p = exoPlayer.currentPosition
                     if (p > 0L) preservedPositionMs = p
@@ -817,6 +815,12 @@ fun CinePulseVideoPlayer(
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) {
                 returnedAt = System.currentTimeMillis()
+                if (awayInfo[0] > 0L) {
+                    awayInfo[1] = returnedAt - awayInfo[0]
+                    awayInfo[3] = returnedAt
+                    awayInfo[0] = 0L
+                    awayInfo[2] = 0L
+                }
                 if (reloadOnReturn) {
                     reloadOnReturn = false
                     playerScope.launch {
@@ -835,6 +839,7 @@ fun CinePulseVideoPlayer(
                 if (!inPip) exoPlayer.pause()
             }
             if (event == Lifecycle.Event.ON_STOP) {
+                awayInfo[0] = System.currentTimeMillis()
                 exoPlayer.pause()
             }
         }
@@ -1594,11 +1599,6 @@ object VoiceReplay {
     @Volatile var seeked = false
     var tick by androidx.compose.runtime.mutableIntStateOf(0)
     fun onSeek(fromMs: Long, toMs: Long, durationMs: Long = 0L) {
-        // The voice line is only for a fresh start: seeking never replays it, and stops it.
-        seeked = true
-        CinedorVoice.stop()
-        onStop?.invoke()
+        // The voice follows the video position on its own (CinedorVoiceSync): nothing to do here.
     }
-    /** Turns the video volume back up when a seek cuts the voice line short. */
-    var onStop: (() -> Unit)? = null
 }
