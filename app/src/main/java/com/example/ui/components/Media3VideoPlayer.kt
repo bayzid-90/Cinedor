@@ -182,7 +182,7 @@ private fun buildMediaOkHttpClient(
     protocols: List<Protocol>,
     useChromeTls12: Boolean
 ): OkHttpClient {
-    return OkHttpClient.Builder().dns(com.example.data.remote.SmartDns)
+    return OkHttpClient.Builder().dns(com.example.data.remote.SmartDns).addInterceptor(com.example.data.remote.MultiNet)
         .connectionPool(com.example.data.remote.HttpPools.register(ConnectionPool(8, 5, TimeUnit.MINUTES)))
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)

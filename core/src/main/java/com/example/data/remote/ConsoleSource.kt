@@ -30,7 +30,7 @@ data class PopupConfig(
  * every quality. Off = everything is unlocked for everyone.
  */
 data class PremiumSystem(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     val freeMaxQuality: Int = 720,
     val referralDays: Int = 3,
     val price1m: String = "25",
@@ -255,7 +255,7 @@ object ConsoleSource {
             premium = popup(root.optJSONObject("premium")),
             premiumSystem = root.optJSONObject("premiumSystem").let { o ->
                 if (o == null) PremiumSystem() else PremiumSystem(
-                    enabled = o.optBoolean("enabled", false),
+                    enabled = o.optBoolean("enabled", true),
                     freeMaxQuality = o.optInt("freeMaxQuality", 720).let { if (it < 144) 720 else it },
                     referralDays = o.optInt("referralDays", 3).coerceIn(1, 365),
                     price1m = o.optString("price1m", "25").ifBlank { "25" },

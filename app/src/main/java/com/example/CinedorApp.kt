@@ -18,6 +18,7 @@ class CinedorApp : Application() {
         com.example.ui.components.QuickAccessNotification.load(this)
         com.example.ui.components.CinedorPush.start(this)
         com.example.ui.components.PremiumState.load(this)
+        com.example.data.remote.MultiNet.start(this)
         // Country / phone stats for the admin, and "your problem is fixed" notices.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
             runCatching { com.example.ui.components.CrashReporter.sendPending(this@CinedorApp) }

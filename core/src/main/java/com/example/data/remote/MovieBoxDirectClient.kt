@@ -226,7 +226,7 @@ class MovieBoxDirectClient {
         }
     }
 
-    private val httpClient: OkHttpClient = OkHttpClient.Builder().dns(com.example.data.remote.SmartDns)
+    private val httpClient: OkHttpClient = OkHttpClient.Builder().dns(com.example.data.remote.SmartDns).addInterceptor(com.example.data.remote.MultiNet)
         .connectionPool(HttpPools.register(ConnectionPool(12, 5, TimeUnit.MINUTES)))
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(7, TimeUnit.SECONDS)

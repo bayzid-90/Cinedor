@@ -59,6 +59,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyColumn
+import com.example.ui.components.HeroBannerCarousel
+import com.example.ui.components.PosterCard
+import com.example.ui.components.SectionHeaderRow
+import com.example.ui.components.ShimmerPosterRow
+import dev.chrisbanes.haze.hazeSource
 import com.example.data.model.MediaCategoryType
 import com.example.data.model.MediaItem
 import com.example.ui.components.tvFocus
@@ -90,13 +99,15 @@ private fun MediaItem.ratingValue(): Double = rating.substringBefore("/").trim()
 private fun MediaItem.yearValue(): Int = year.take(4).toIntOrNull() ?: 0
 
 /**
- * The PIN-locked 18+ section. It is the only place adult titles show up; everywhere else in the
- * app keeps them hidden. Tabs: For You, Hottest, Latest, Rating, Movies, Series.
+ * The PIN-locked 18+ section, laid out like Home: sticky glass header, poster carousel, shelves
+ * (Hottest, Latest, Top Rated, Movies, Series, genres) and an endless grid. The tabs at the top
+ * switch to a plain sorted grid. It is the only place adult titles show up.
  */
 @Composable
 fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem) -> Unit, modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableStateOf(adultTabs.first()) }
     var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<MediaItem>?>(null) }
     LaunchedEffect(query) {
         val q = query.trim()
@@ -110,7 +121,6 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
     var loading by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    val grid = rememberLazyGridState()
 
     fun loadMore() {
         if (loading || adultEnd) return
@@ -131,117 +141,192 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
 
     LaunchedEffect(reload) { if (adultPool.isEmpty()) loadMore() }
 
-    val shown by remember(tab) {
-        derivedStateOf {
-            val all = adultPool.toList()
-            when (tab) {
-                // Same order all day, new mix every day.
-                "For You" -> all.shuffled(java.util.Random(LocalDate.now().toEpochDay()))
-                "Hottest" -> all
-                "Latest" -> all.sortedByDescending { it.yearValue() }
-                "Rating" -> all.filter { it.ratingValue() > 0 }.sortedByDescending { it.ratingValue() }
-                "Movies" -> all.filter { it.mediaType == MediaCategoryType.MOVIE }
-                "Series" -> all.filter { it.mediaType != MediaCategoryType.MOVIE }
-                else -> all
+    val all = adultPool.toList()
+    val shown = remember(tab, all.size) {
+        when (tab) {
+            "Hottest" -> all
+            "Latest" -> all.sortedByDescending { it.yearValue() }
+            "Rating" -> all.filter { it.ratingValue() > 0 }.sortedByDescending { it.ratingValue() }
+            "Movies" -> all.filter { it.mediaType == MediaCategoryType.MOVIE }
+            "Series" -> all.filter { it.mediaType != MediaCategoryType.MOVIE }
+            else -> all
+        }
+    }
+    val homeMode = tab == "For You"
+    val searching = query.trim().length >= 2
+    val hero = remember(all.size >= 12) {
+        all.filter { it.backdropUrl.isNotBlank() || it.posterUrl.isNotBlank() }
+            .sortedByDescending { it.ratingValue() }.take(10)
+    }
+
+    val haze = remember { dev.chrisbanes.haze.HazeState() }
+    val crimson = listOf(Color(0xFFFF4D6D), Color(0xFFB3001B))
+    Box(modifier.fillMaxSize().glassBackground()) {
+        LazyColumn(
+            Modifier.fillMaxSize().hazeSource(haze),
+            contentPadding = PaddingValues(
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + (if (searchOpen) 168.dp else 122.dp),
+                bottom = 120.dp
+            )
+        ) {
+            when {
+                searching && results == null -> item(key = "sload") {
+                    Box(Modifier.fillMaxWidth().padding(60.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CinetorRed) }
+                }
+                searching -> {
+                    val found = results.orEmpty().distinctBy { it.source + it.id }
+                    if (found.isEmpty()) item(key = "snone") {
+                        Box(Modifier.fillMaxWidth().padding(60.dp), contentAlignment = Alignment.Center) { Text("কিছু পাওয়া যায়নি", color = TextSecondary) }
+                    } else adultRows(found, onOpenMedia)
+                }
+                all.isEmpty() && loading -> item(key = "loading") {
+                    Box(
+                        Modifier.fillMaxWidth().height(300.dp).padding(horizontal = 48.dp)
+                            .clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = 0.08f))
+                    )
+                    Spacer(Modifier.height(20.dp)); ShimmerPosterRow()
+                    Spacer(Modifier.height(20.dp)); ShimmerPosterRow()
+                }
+                all.isEmpty() -> item(key = "empty") {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("কিছু পাওয়া যায়নি", color = TextSecondary)
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            "আবার চেষ্টা করুন", color = Color.White, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(CircleShape).background(Brush.linearGradient(crimson))
+                                .clickable { adultEnd = false; adultPage = 0; reload++ }.padding(horizontal = 24.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+                homeMode -> {
+                    if (hero.isNotEmpty()) item(key = "hero") {
+                        HeroBannerCarousel(
+                            banners = hero,
+                            watchlistIds = emptySet(),
+                            onPlayClick = onOpenMedia,
+                            onToggleWatchlist = {}
+                        )
+                        Spacer(Modifier.height(14.dp))
+                    }
+                    adultShelf("Hottest", all.take(16), onOpenMedia)
+                    adultShelf("Latest", all.sortedByDescending { it.yearValue() }.take(16), onOpenMedia)
+                    adultShelf("Top Rated", all.filter { it.ratingValue() > 0 }.sortedByDescending { it.ratingValue() }.take(16), onOpenMedia)
+                    adultShelf("Movies", all.filter { it.mediaType == MediaCategoryType.MOVIE }.take(16), onOpenMedia)
+                    adultShelf("Series", all.filter { it.mediaType != MediaCategoryType.MOVIE }.take(16), onOpenMedia)
+                    all.flatMap { m -> m.genres.take(2).map { it to m } }
+                        .groupBy({ it.first }, { it.second })
+                        .filter { it.value.size >= 4 }
+                        .entries.sortedByDescending { it.value.size }.take(4)
+                        .forEach { (g, list) -> adultShelf(g, list.distinctBy { it.id }.take(16), onOpenMedia) }
+                    item(key = "all_header") { SectionHeaderRow(title = "All 18+"); Spacer(Modifier.height(10.dp)) }
+                    adultRows(all.distinctBy { it.source + it.id }, onOpenMedia)
+                    item(key = "more_" + all.size) {
+                        LaunchedEffect(all.size, loading) { if (!loading) loadMore() }
+                        Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                            if (loading) CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                }
+                else -> {
+                    item(key = "tab_title") { SectionHeaderRow(title = tab); Spacer(Modifier.height(10.dp)) }
+                    if (shown.isEmpty()) item(key = "tab_none") {
+                        Box(Modifier.fillMaxWidth().padding(50.dp), contentAlignment = Alignment.Center) { Text("কিছু পাওয়া যায়নি", color = TextSecondary) }
+                    } else adultRows(shown.distinctBy { it.source + it.id }, onOpenMedia)
+                    item(key = "tmore_" + all.size) {
+                        LaunchedEffect(all.size, loading) { if (!loading) loadMore() }
+                        Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                            if (loading) CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                }
             }
         }
-    }
 
-    // Load the next page when the end of the grid comes near.
-    val nearEnd by remember {
-        derivedStateOf {
-            val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last >= grid.layoutInfo.totalItemsCount - 6
-        }
-    }
-    LaunchedEffect(nearEnd, adultPool.size) { if (nearEnd && adultPool.isNotEmpty()) loadMore() }
-
-    Column(modifier.fillMaxSize().glassBackground()) {
-        val headShape = RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
+        // Sticky glass header like Home: back, 18+ badge + title, search, Lock; then the tabs.
         Column(
-            Modifier
+            modifier = Modifier
+                .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .clip(headShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF55102B), Color(0xFF2A0E3F), Color(0xFF1B0C2E))))
-                .border(1.dp, Color(0xFFFF4D6D).copy(alpha = 0.28f), headShape)
+                .liquidGlass(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp), state = haze)
                 .statusBarsPadding()
-                .padding(top = 6.dp, bottom = 14.dp)
+                .padding(top = 6.dp, bottom = 10.dp)
         ) {
-            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextPrimary)
                 }
                 Box(
-                    Modifier.size(46.dp)
-                        .shadow(10.dp, CircleShape, spotColor = Color(0xFFFF2D55))
+                    Modifier.size(38.dp)
+                        .shadow(8.dp, CircleShape, spotColor = Color(0xFFFF2D55))
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Color(0xFFFF5A7A), Color(0xFFB3001B))))
                         .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape),
                     contentAlignment = Alignment.Center
-                ) { Text("18+", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp) }
-                Spacer(Modifier.width(12.dp))
+                ) { Text("18+", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp) }
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("18+ Zone", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp, maxLines = 1)
+                    Text("18+ Zone", color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 19.sp, maxLines = 1)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color(0xFFFF8FA3), modifier = Modifier.size(12.dp))
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color(0xFFFF8FA3), modifier = Modifier.size(11.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("PIN দিয়ে সুরক্ষিত", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp, maxLines = 1)
+                        Text(if (all.isEmpty()) "PIN দিয়ে সুরক্ষিত" else "PIN দিয়ে সুরক্ষিত • ${all.size} titles", color = TextSecondary, fontSize = 11.5.sp, maxLines = 1)
                     }
                 }
+                Box(
+                    Modifier.size(40.dp)
+                        .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.18f))
+                        .glassBubble(CircleShape)
+                        .clickable { searchOpen = !searchOpen; if (!searchOpen) query = "" },
+                    contentAlignment = Alignment.Center
+                ) { Icon(if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search, contentDescription = "Search", tint = TextPrimary, modifier = Modifier.size(21.dp)) }
+                Spacer(Modifier.width(10.dp))
                 Row(
                     Modifier.clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Color(0xFFFF4D6D), Color(0xFFB3001B))))
+                        .background(Brush.linearGradient(crimson))
                         .clickable(onClick = onLock)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 13.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text("Lock", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
             }
-            Text(
-                "শুধু প্রাপ্তবয়স্কদের জন্য",
-                color = Color.White.copy(alpha = 0.6f), fontSize = 11.5.sp,
-                modifier = Modifier.padding(start = 66.dp, top = 0.dp)
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.dp)).padding(start = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(androidx.compose.material.icons.Icons.Rounded.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
-                androidx.compose.material3.TextField(
-                    value = query,
-                    onValueChange = { query = it.take(60) },
-                    placeholder = { Text("18+ এ খুঁজুন…", color = TextMuted) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    colors = androidx.compose.material3.TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                        focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary, cursorColor = CinetorRed
+            if (searchOpen) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.dp)).padding(start = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
+                    androidx.compose.material3.TextField(
+                        value = query,
+                        onValueChange = { query = it.take(60) },
+                        placeholder = { Text("18+ এ খুঁজুন…", color = TextMuted) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        colors = androidx.compose.material3.TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary, cursorColor = CinetorRed
+                        )
                     )
-                )
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(androidx.compose.material.icons.Icons.Rounded.Close, contentDescription = "Clear", tint = TextMuted)
-                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
-            if (query.trim().length < 2) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(adultTabs, key = { it }) { t ->
-                    val sel = t == tab
+                    val sel = t == tab && !searching
                     Box(
                         Modifier.height(34.dp)
                             .clip(CircleShape)
                             .then(
-                                if (sel) Modifier.background(Brush.linearGradient(listOf(Color(0xFFFF4D6D), Color(0xFFB3001B))))
+                                if (sel) Modifier.background(Brush.linearGradient(crimson))
                                 else Modifier.background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                             )
-                            .clickable { tab = t }
+                            .clickable { tab = t; query = "" }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -250,60 +335,26 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
                 }
             }
         }
+    }
+}
 
-        val searching = query.trim().length >= 2
-        when {
-            searching && results == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = CinetorRed)
-            }
-            searching -> {
-                val found = results.orEmpty()
-                if (found.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("কিছু পাওয়া যায়নি", color = TextSecondary)
-                } else LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 96.dp),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 120.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(found.distinctBy { it.source + it.id }, key = { it.source + it.id }) { item -> AdultTile(item) { onOpenMedia(item) } }
-                }
-            }
-            adultPool.isEmpty() && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = CinetorRed)
-            }
-            shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("কিছু পাওয়া যায়নি", color = TextSecondary)
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "আবার চেষ্টা করুন",
-                        color = Color.White, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(CircleShape).background(CinetorRed).clickable {
-                            adultEnd = false; adultPage = 0; reload++
-                        }.padding(horizontal = 18.dp, vertical = 9.dp)
-                    )
-                }
-            }
-            else -> LazyVerticalGrid(
-                state = grid,
-                columns = GridCells.Adaptive(minSize = 96.dp),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 120.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(tab, color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                }
-                items(shown.distinctBy { it.source + it.id }, key = { it.source + it.id }) { item -> AdultTile(item) { onOpenMedia(item) } }
-                if (loading) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = CinetorRed, modifier = Modifier.size(26.dp))
-                    }
-                }
-            }
+private fun androidx.compose.foundation.lazy.LazyListScope.adultShelf(title: String, list: List<MediaItem>, onOpenMedia: (MediaItem) -> Unit) {
+    if (list.size < 3) return
+    item(key = "shelf_$title") {
+        SectionHeaderRow(title = title)
+        Spacer(Modifier.height(10.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(list, key = { "s_${title}_${it.source}_${it.id}" }) { item -> PosterCard(item = item, onClick = { onOpenMedia(item) }) }
+        }
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.adultRows(list: List<MediaItem>, onOpenMedia: (MediaItem) -> Unit) {
+    items(list.chunked(3), key = { row -> "row_" + row.first().source + row.first().id }) { rowItems ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            rowItems.forEach { m -> PosterCard(item = m, onClick = { onOpenMedia(m) }, modifier = Modifier.weight(1f)) }
+            repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

@@ -116,7 +116,7 @@ object TvChannels {
         "Documentary", "Devotional", "India", "International"
     )
 
-    private val http = OkHttpClient.Builder().dns(com.example.data.remote.SmartDns)
+    private val http = OkHttpClient.Builder().dns(com.example.data.remote.SmartDns).addInterceptor(com.example.data.remote.MultiNet)
         .connectionPool(HttpPools.register(okhttp3.ConnectionPool()))
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)

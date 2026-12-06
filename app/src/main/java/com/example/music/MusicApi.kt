@@ -48,7 +48,7 @@ data class Track(
  */
 object MusicApi {
     private const val APP = "Cinedor"
-    private val client = OkHttpClient.Builder().dns(com.example.data.remote.SmartDns)
+    private val client = OkHttpClient.Builder().dns(com.example.data.remote.SmartDns).addInterceptor(com.example.data.remote.MultiNet)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()

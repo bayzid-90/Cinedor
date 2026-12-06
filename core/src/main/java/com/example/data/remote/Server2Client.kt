@@ -27,7 +27,7 @@ object Server2Client {
     private const val UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-    private val http = OkHttpClient.Builder().dns(com.example.data.remote.SmartDns)
+    private val http = OkHttpClient.Builder().dns(com.example.data.remote.SmartDns).addInterceptor(com.example.data.remote.MultiNet)
         .connectionPool(HttpPools.register(okhttp3.ConnectionPool()))
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
