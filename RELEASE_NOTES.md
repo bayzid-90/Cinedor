@@ -1,10 +1,10 @@
-- New: Music in Me — YouTube top songs (Bangladesh, India, Global), search any song, free songs, favourites; free songs keep playing with the screen off
-- New: Cinedor Picks — hand-picked titles first on Home
-- Next episode starts by itself when one ends
-- Cast, real story and rating on more titles
-- Skipping 10 seconds no longer lowers the video quality
-- Fullscreen fills the whole screen
-- No more "network problem" after coming back to the app
-- More TV channel logos
-- Fixed: tapping a title sometimes opened a different one
+- New: Premium — watch in 1080p, 2K and 4K (free stays up to 720p). Plans from ৳25 a month, pay with bKash or Nagad
+- New: Invite a friend and you both get 3 free Premium days
+- New: 18+ Zone looks like Home, with banners, rows and search
+- Live TV works on Wi-Fi and mobile data together: if one is slow, the other takes over
+- Cinedor voice plays only at the start of a video, in step with it
+- Drag the Cinedor Ai bubble onto ✕ to hide it, turn it back on from Me
+- Picture-in-picture can be resized on Android 12 and newer
+- No more "network problem" after leaving the app minimised for a long time
+- Fixed crashes on older phones and TV boxes, and on long high-quality videos
 - Faster, smoother and more stable
