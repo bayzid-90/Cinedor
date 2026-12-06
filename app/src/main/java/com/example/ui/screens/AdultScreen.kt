@@ -80,7 +80,6 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 /** Where the 18+ section gets its titles from (set in MainActivity). */
 object AdultSection {

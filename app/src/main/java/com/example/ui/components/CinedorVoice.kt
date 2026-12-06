@@ -26,18 +26,19 @@ object CinedorVoice {
      * Speaks the intro once. [onStart] / [onDone] run on the main thread, so the video can be
      * turned down while Cinedor is talking and back up afterwards.
      */
-    fun announce(context: Context, onStart: () -> Unit = {}, onDone: () -> Unit = {}) {
+    fun announce(context: Context, onStart: () -> Unit = {}, onDone: () -> Unit = {}, shouldPlay: () -> Boolean = { true }) {
+        if (!shouldPlay()) return
         val intro = RemoteConsole.config?.voiceIntro ?: com.example.data.remote.VoiceIntro()
         if (!intro.enabled) return
         if (intro.audioUrl.isNotBlank()) {
             val saved = savedAudio(context, intro.audioUrl)
-            if (saved.exists() && saved.length() > 0) playAudio(saved.absolutePath, intro.text, context, onStart, onDone)
+            if (saved.exists() && saved.length() > 0) playAudio(saved.absolutePath, intro.text, context, onStart, onDone, shouldPlay)
             else {
-                playAudio(intro.audioUrl, intro.text, context, onStart, onDone)
+                playAudio(intro.audioUrl, intro.text, context, onStart, onDone, shouldPlay)
                 saveAudioCopy(context.applicationContext, intro.audioUrl, saved)
             }
         } else {
-            speak(context.applicationContext, intro.text, onStart, onDone)
+            speak(context.applicationContext, intro.text, onStart, onDone, shouldPlay)
         }
     }
 
@@ -93,7 +94,7 @@ object CinedorVoice {
         player = null
     }
 
-    private fun playAudio(url: String, fallbackText: String, context: Context, onStart: () -> Unit, onDone: () -> Unit) {
+    private fun playAudio(url: String, fallbackText: String, context: Context, onStart: () -> Unit, onDone: () -> Unit, shouldPlay: () -> Boolean = { true }) {
         stop()
         val mp = MediaPlayer()
         player = mp
@@ -105,25 +106,30 @@ object CinedorVoice {
                     .build()
             )
             mp.setDataSource(url)
-            mp.setOnPreparedListener { onStart(); it.start() }
+            mp.setOnPreparedListener {
+                // Prepared a moment later: if the user already moved the video, stay quiet.
+                if (!shouldPlay()) { it.release(); if (player === it) player = null; return@setOnPreparedListener }
+                onStart(); it.start()
+            }
             mp.setOnCompletionListener { it.release(); if (player === it) player = null; onDone() }
             mp.setOnErrorListener { p, _, _ ->
                 p.release()
                 if (player === p) player = null
                 // The MP3 didn't load: say it with the phone's voice instead.
-                speak(context.applicationContext, fallbackText, onStart, onDone)
+                speak(context.applicationContext, fallbackText, onStart, onDone, shouldPlay)
                 true
             }
             mp.prepareAsync()
         }.onFailure {
             mp.release()
             player = null
-            speak(context.applicationContext, fallbackText, onStart, onDone)
+            speak(context.applicationContext, fallbackText, onStart, onDone, shouldPlay)
         }
     }
 
-    private fun speak(context: Context, text: String, onStart: () -> Unit, onDone: () -> Unit) {
-        val say = {
+    private fun speak(context: Context, text: String, onStart: () -> Unit, onDone: () -> Unit, shouldPlay: () -> Boolean = { true }) {
+        val say = say@{
+            if (!shouldPlay()) return@say Unit
             tts?.let { t ->
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) { main.post(onStart) }

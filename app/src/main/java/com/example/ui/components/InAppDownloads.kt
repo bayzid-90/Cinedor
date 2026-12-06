@@ -566,12 +566,20 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(record.filePath) {
         kotlinx.coroutines.delay(600) // let the video begin first
         if (player.currentPosition > 3_000L) return@LaunchedEffect // resumed, not fresh
-        CinedorVoice.announce(context, onStart = { player.volume = 0.15f }, onDone = { player.volume = 1f })
+        CinedorVoice.announce(
+            context, onStart = { player.volume = 0.15f }, onDone = { player.volume = 1f },
+            shouldPlay = { player.currentPosition <= 3_000L }
+        )
     }
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                // Dragged the bar: stop the voice line if it is playing.
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) { CinedorVoice.stop(); player.volume = 1f }
+            }
+
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
                 PipState.videoPlaying = playing

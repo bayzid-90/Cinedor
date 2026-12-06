@@ -525,8 +525,17 @@ fun CinePulseVideoPlayer(
                     1_500,   // bufferForPlaybackMs
                     3_000    // bufferForPlaybackAfterRebufferMs
                 )
-                .setPrioritizeTimeOverSizeThresholds(true)
-                .setBackBuffer(30_000, true)
+                // Memory cap: 2 minutes of 1080p/4K video can be 300+ MB and run the phone out of memory
+                // (OutOfMemoryError on ExoPlayer:Playback). Keep the buffer within a safe share of the app's memory.
+                .setTargetBufferBytes(
+                    run {
+                        val mb = (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)
+                            ?.largeMemoryClass ?: 256
+                        (mb / 4).coerceIn(32, 96) * 1024 * 1024
+                    }
+                )
+                .setPrioritizeTimeOverSizeThresholds(false)
+                .setBackBuffer(15_000, true)
                 .build()
 
             ExoPlayer.Builder(context)
@@ -574,6 +583,7 @@ fun CinePulseVideoPlayer(
     LaunchedEffect(title) {
         // A video started: pause Cinedor Music so both don't play together.
         com.example.music.MusicPlayer.pauseForVideo()
+        VoiceReplay.seeked = false // a new video: the voice line may play once at its start
     }
     // The voice line is said the moment the video really starts playing (not while it loads),
     // once per title / episode.
@@ -584,11 +594,13 @@ fun CinePulseVideoPlayer(
         if (stream.label.contains("Live", ignoreCase = true)) return@LaunchedEffect
         // Only a fresh start from the beginning: not a resume from a saved spot, not a seek.
         val startPos = playerForVoice?.currentPosition ?: 0L
-        if (initialPositionMs > 3_000L || startPos > 3_000L) return@LaunchedEffect
+        if (initialPositionMs > 3_000L || startPos > 3_000L || VoiceReplay.seeked) return@LaunchedEffect
         CinedorVoice.announce(
             context,
             onStart = { playerForVoice?.volume = 0.15f },
-            onDone = { playerForVoice?.volume = 1f }
+            onDone = { playerForVoice?.volume = 1f },
+            // Checked again the moment it would start: never after a seek or away from the beginning.
+            shouldPlay = { !VoiceReplay.seeked && (playerForVoice?.currentPosition ?: 0L) <= 3_000L }
         )
     }
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
@@ -621,7 +633,15 @@ fun CinePulseVideoPlayer(
             ) {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK ||
                     reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
-                ) lastSeekAt = System.currentTimeMillis()
+                ) {
+                    lastSeekAt = System.currentTimeMillis()
+                    // Any seek: the voice line is never said again, and one that is playing stops.
+                    if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                        VoiceReplay.seeked = true
+                        CinedorVoice.stop()
+                        exoPlayer.volume = 1f
+                    }
+                }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -1574,13 +1594,12 @@ val PORTRAIT_CONTROLS_STRIP = 0.dp
 
 /** Counts "back to the start" jumps, so the voice line is said again (not on a small skip). */
 object VoiceReplay {
+    /** True once the viewer moved the video (seek bar, skip, tap on the bar) since it started. */
+    @Volatile var seeked = false
     var tick by androidx.compose.runtime.mutableIntStateOf(0)
     fun onSeek(fromMs: Long, toMs: Long, durationMs: Long = 0L) {
-        // Pulled back to the start (from anywhere a few seconds in): play the line again. On a long
-        // video the very left of the seek bar is hard to hit exactly, so "start" is the first
-        // 1.5 % of the video (at least 5 s, at most 60 s).
-        val startZone = (durationMs * 15 / 1000).coerceIn(5_000L, 60_000L)
-        // A small skip back inside the first minute only counts when it lands on the first 5 s.
-        // The voice line is only for a fresh start: seeking never replays it.
+        // The voice line is only for a fresh start: seeking never replays it, and stops it.
+        seeked = true
+        CinedorVoice.stop()
     }
 }
