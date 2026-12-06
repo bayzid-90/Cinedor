@@ -420,6 +420,13 @@ fun MeHubScreen(
                     if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.AI)) {
                         MenuRow(Icons.Rounded.AutoAwesome, "Cinedor Ai", "Can't find a movie? Ask the AI") { page = MePage.AI }
                         MenuDivider()
+                        if (com.example.ui.components.AiBubbleState.hidden) {
+                            MenuRow(Icons.Rounded.AutoAwesome, "Show Cinedor Ai bubble", "Bring back the floating Cinedor button") {
+                                com.example.ui.components.AiBubbleState.set(context, false)
+                                android.widget.Toast.makeText(context, "Cinedor Ai bubble is back", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                            MenuDivider()
+                        }
                     }
                     MenuRow(Icons.Rounded.Settings, "Settings", "Player, downloads & privacy") { page = MePage.SETTINGS }
                     MenuDivider()

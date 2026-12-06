@@ -847,10 +847,13 @@ fun CinedorMainShell() {
                 }
             }
         }
-        // Floating Cinedor button: tap = Cinedor Ai, drag = move it anywhere.
+        // Floating Cinedor button: tap = Cinedor Ai, drag = move it anywhere, drop on ✕ = hide.
+        val bubbleCtx = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.runtime.LaunchedEffect(Unit) { com.example.ui.components.AiBubbleState.load(bubbleCtx) }
         if (!com.example.ui.components.CinedorAi.isOpen && !com.example.ui.components.CinedorAi.overlayOpen &&
             com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.AI) &&
-            currentTab != CinedorTab.REELS
+            currentTab != CinedorTab.REELS &&
+            !com.example.ui.components.AiBubbleState.hidden
         ) {
             val dens = androidx.compose.ui.platform.LocalDensity.current
             FloatingAiBubble(

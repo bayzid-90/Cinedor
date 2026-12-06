@@ -584,6 +584,7 @@ fun CinePulseVideoPlayer(
         // A video started: pause Cinedor Music so both don't play together.
         com.example.music.MusicPlayer.pauseForVideo()
         VoiceReplay.seeked = false // a new video: the voice line may play once at its start
+        VoiceReplay.onStop = { playerForVoice?.volume = 1f }
     }
     // The voice line is said the moment the video really starts playing (not while it loads),
     // once per title / episode.
@@ -593,14 +594,15 @@ fun CinePulseVideoPlayer(
         announcedFor = title
         if (stream.label.contains("Live", ignoreCase = true)) return@LaunchedEffect
         // Only a fresh start from the beginning: not a resume from a saved spot, not a seek.
+        // (The viewer's own seeks set VoiceReplay.seeked; the player's start-up jump does not.)
         val startPos = playerForVoice?.currentPosition ?: 0L
-        if (initialPositionMs > 3_000L || startPos > 3_000L || VoiceReplay.seeked) return@LaunchedEffect
+        if (initialPositionMs > 3_000L || startPos > 8_000L || VoiceReplay.seeked) return@LaunchedEffect
         CinedorVoice.announce(
             context,
             onStart = { playerForVoice?.volume = 0.15f },
             onDone = { playerForVoice?.volume = 1f },
             // Checked again the moment it would start: never after a seek or away from the beginning.
-            shouldPlay = { !VoiceReplay.seeked && (playerForVoice?.currentPosition ?: 0L) <= 3_000L }
+            shouldPlay = { !VoiceReplay.seeked }
         )
     }
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
@@ -635,12 +637,6 @@ fun CinePulseVideoPlayer(
                     reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
                 ) {
                     lastSeekAt = System.currentTimeMillis()
-                    // Any seek: the voice line is never said again, and one that is playing stops.
-                    if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                        VoiceReplay.seeked = true
-                        CinedorVoice.stop()
-                        exoPlayer.volume = 1f
-                    }
                 }
             }
 
@@ -1601,5 +1597,8 @@ object VoiceReplay {
         // The voice line is only for a fresh start: seeking never replays it, and stops it.
         seeked = true
         CinedorVoice.stop()
+        onStop?.invoke()
     }
+    /** Turns the video volume back up when a seek cuts the voice line short. */
+    var onStop: (() -> Unit)? = null
 }

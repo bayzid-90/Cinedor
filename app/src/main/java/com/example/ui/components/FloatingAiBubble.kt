@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -41,6 +42,23 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/** On/off for the floating bubble: drag it onto the ✕ to hide it, turn it back on from Me. */
+object AiBubbleState {
+    var hidden by mutableStateOf(false)
+        private set
+    private var loaded = false
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        hidden = context.getSharedPreferences("cinedor_ai_bubble", Context.MODE_PRIVATE).getBoolean("hidden", false)
+    }
+    fun set(context: Context, hide: Boolean) {
+        loaded = true
+        hidden = hide
+        context.getSharedPreferences("cinedor_ai_bubble", Context.MODE_PRIVATE).edit().putBoolean("hidden", hide).apply()
+    }
+}
+
 /**
  * A round Cinedor logo that floats over the app: tap it to open Cinedor Ai, drag it anywhere with your
  * finger (it settles on the nearest side of the screen). The red dot shows until Cinedor Ai is opened once.
@@ -55,6 +73,12 @@ fun BoxScope.FloatingAiBubble(areaWidthPx: Float, areaHeightPx: Float, onOpen: (
     val minY = with(density) { 90.dp.toPx() }
     val maxY = (areaHeightPx - with(density) { 170.dp.toPx() }).coerceAtLeast(minY)
     val maxX = (areaWidthPx - sizePx - margin).coerceAtLeast(margin)
+    // While dragging, a ✕ appears at the bottom centre: drop the bubble on it to hide it.
+    val dragMaxY = (areaHeightPx - with(density) { 120.dp.toPx() }).coerceAtLeast(maxY)
+    val targetSizePx = with(density) { 64.dp.toPx() }
+    val targetCx = areaWidthPx / 2f
+    val targetCy = areaHeightPx - with(density) { 150.dp.toPx() }
+    var dragging by remember { mutableStateOf(false) }
 
     val x = remember { Animatable(prefs.getFloat("x", 1f).coerceIn(0f, 1f).let { if (it >= 0.5f) maxX else margin }) }
     var y by remember { mutableStateOf((prefs.getFloat("y", 0.62f).coerceIn(0f, 1f) * areaHeightPx).coerceIn(minY, maxY)) }
@@ -64,6 +88,30 @@ fun BoxScope.FloatingAiBubble(areaWidthPx: Float, areaHeightPx: Float, onOpen: (
     LaunchedEffect(maxX, maxY) {
         x.snapTo(x.value.coerceIn(margin, maxX))
         y = y.coerceIn(minY, maxY)
+    }
+
+    fun overTarget(): Boolean {
+        val dx = x.value + sizePx / 2f - targetCx
+        val dy = y + sizePx / 2f - targetCy
+        return dx * dx + dy * dy < targetSizePx * targetSizePx
+    }
+    if (dragging) {
+        val near = overTarget()
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .offset { IntOffset((targetCx - targetSizePx / 2f).roundToInt(), (targetCy - targetSizePx / 2f).roundToInt()) }
+                .size(if (near) 72.dp else 64.dp)
+                .clip(CircleShape)
+                .background(if (near) Color(0xFFE5243B) else Color.Black.copy(alpha = 0.6f))
+                .border(2.dp, Color.White.copy(alpha = if (near) 0.9f else 0.5f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Rounded.Close, contentDescription = "Remove",
+                tint = Color.White, modifier = Modifier.size(30.dp)
+            )
+        }
     }
 
     Box(
@@ -84,7 +132,16 @@ fun BoxScope.FloatingAiBubble(areaWidthPx: Float, areaHeightPx: Float, onOpen: (
             }
             .pointerInput(maxX, maxY) {
                 detectDragGestures(
+                    onDragStart = { dragging = true },
+                    onDragCancel = { dragging = false; y = y.coerceIn(minY, maxY) },
                     onDragEnd = {
+                        dragging = false
+                        if (overTarget()) {
+                            AiBubbleState.set(context, true)
+                            android.widget.Toast.makeText(context, "Cinedor Ai bubble hidden · turn it on again from Me", android.widget.Toast.LENGTH_LONG).show()
+                            return@detectDragGestures
+                        }
+                        y = y.coerceIn(minY, maxY)
                         scope.launch {
                             // Settle on the nearer side.
                             val target = if (x.value + sizePx / 2f < areaWidthPx / 2f) margin else maxX
@@ -95,7 +152,7 @@ fun BoxScope.FloatingAiBubble(areaWidthPx: Float, areaHeightPx: Float, onOpen: (
                 ) { change, drag ->
                     change.consume()
                     scope.launch { x.snapTo((x.value + drag.x).coerceIn(0f, areaWidthPx - sizePx)) }
-                    y = (y + drag.y).coerceIn(minY, maxY)
+                    y = (y + drag.y).coerceIn(minY, dragMaxY)
                 }
             }
     ) {

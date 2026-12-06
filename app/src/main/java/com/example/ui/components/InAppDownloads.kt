@@ -562,13 +562,15 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
             playWhenReady = true
         }
     }
+    // Set when the viewer moves the video: the voice line then never plays (and stops if playing).
+    val userSeeked = remember(record.filePath) { booleanArrayOf(false) }
     // Downloaded videos also start with the Cinedor voice line (works offline: saved MP3 or phone voice).
     androidx.compose.runtime.LaunchedEffect(record.filePath) {
         kotlinx.coroutines.delay(600) // let the video begin first
         if (player.currentPosition > 3_000L) return@LaunchedEffect // resumed, not fresh
         CinedorVoice.announce(
             context, onStart = { player.volume = 0.15f }, onDone = { player.volume = 1f },
-            shouldPlay = { player.currentPosition <= 3_000L }
+            shouldPlay = { !userSeeked[0] }
         )
     }
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
@@ -576,8 +578,6 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
-                // Dragged the bar: stop the voice line if it is playing.
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) { CinedorVoice.stop(); player.volume = 1f }
             }
 
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -699,12 +699,14 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                 },
                 onSeekTo = { target ->
                     val clamped = if (durationMs > 0L) target.coerceIn(0L, durationMs) else target.coerceAtLeast(0L)
+                    userSeeked[0] = true; CinedorVoice.stop(); player.volume = 1f
                     player.seekTo(clamped)
                     positionMs = clamped
                 },
                 onSeekBy = { delta ->
                     val target = (player.currentPosition + delta).coerceAtLeast(0L)
                     val clamped = if (durationMs > 0L) target.coerceAtMost(durationMs) else target
+                    userSeeked[0] = true; CinedorVoice.stop(); player.volume = 1f
                     player.seekTo(clamped)
                     positionMs = clamped
                 },
