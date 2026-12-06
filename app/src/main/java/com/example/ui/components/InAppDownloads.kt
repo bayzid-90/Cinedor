@@ -704,7 +704,7 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                     player.playbackParameters = PlaybackParameters(speed)
                 },
                 onCycleResize = {
-                    resize = VideoResizeOption.entries[(resize.ordinal + 1) % VideoResizeOption.entries.size]
+                    resize = resize.next()
                     pinchScale = 1f
                 },
                 onToggleFullscreen = { isFullscreen = !isFullscreen },

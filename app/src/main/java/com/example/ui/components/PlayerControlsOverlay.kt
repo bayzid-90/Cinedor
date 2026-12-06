@@ -118,9 +118,17 @@ import kotlinx.coroutines.delay
 
 enum class VideoResizeOption(val label: String) {
     FIT("Fit"),
-    ZOOM("Fill"),
-    CROP("Crop black bars"),
-    FILL("Stretch")
+    ZOOM("Zoom"),
+    CROP("Crop"),
+    FILL("Full screen");
+
+    /** One tap on Resize: Fit -> Full screen (exactly the phone's screen) -> Zoom -> Crop -> Fit. */
+    fun next(): VideoResizeOption = when (this) {
+        FIT -> FILL
+        FILL -> ZOOM
+        ZOOM -> CROP
+        CROP -> FIT
+    }
 }
 
 internal fun formatPlayerTime(ms: Long): String {
@@ -188,7 +196,7 @@ internal fun CinedorPlayerControlsOverlay(
         onDispose { PlayerBrightness.leave(ctx.findHostActivityForPlayer()) }
     }
     val audioManager = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
-    var volumeAcc by remember { mutableFloatStateOf(0f) }
+    var volumeAcc by remember { mutableFloatStateOf(-1f) } // 0..1 while swiping, -1 = read the phone's volume
     val streamLanguages = remember(streams) {
         streams.map { it.audioLanguage }.filter { it.isNotBlank() }.distinct()
     }
@@ -296,21 +304,17 @@ internal fun CinedorPlayerControlsOverlay(
                             PlayerBrightness.apply(ctx.findHostActivityForPlayer(), brightness)
                             gestureHud = Icons.Rounded.BrightnessMedium to (brightness * 100).toInt()
                         } else if (audioManager != null) {
+                            // Smooth like brightness: the bar follows the finger continuously, and the phone's
+                            // volume (only ~15 steps) is set whenever the finger crosses the next step.
                             val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                            volumeAcc += delta * max * 1.2f
-                            val step = volumeAcc.toInt()
-                            if (step != 0) {
-                                volumeAcc -= step
-                                val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                audioManager.setStreamVolume(
-                                    AudioManager.STREAM_MUSIC,
-                                    (cur + step).coerceIn(0, max),
-                                    0
-                                )
-                            }
-                            val now = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                            gestureHud = (if (now == 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp) to
-                                (now * 100 / max)
+                            val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            // Re-sync if the volume keys changed it since the last swipe.
+                            if (volumeAcc < 0f || kotlin.math.abs(volumeAcc * max - cur) > 1.01f) volumeAcc = cur / max.toFloat()
+                            volumeAcc = (volumeAcc + delta * 1.2f).coerceIn(0f, 1f)
+                            val target = kotlin.math.round(volumeAcc * max).toInt().coerceIn(0, max)
+                            if (target != cur) audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                            gestureHud = (if (target == 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp) to
+                                (volumeAcc * 100).toInt()
                         }
                         gestureHudTick++
                     }
@@ -477,23 +481,18 @@ internal fun CinedorPlayerControlsOverlay(
             exit = fadeOut(tween(250)),
             modifier = Modifier
                 .align(if (hudOnLeft) Alignment.CenterStart else Alignment.CenterEnd)
-                .then(if (isFullscreen) Modifier.fillMaxHeight() else Modifier)
                 .padding(horizontal = if (isFullscreen) 28.dp else 14.dp)
         ) {
             val hud = gestureHud
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = if (isFullscreen) Modifier.fillMaxHeight() else Modifier
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (hud != null) {
-                    // Fullscreen: a tall bar that runs from the upper part down to the seek bar line.
-                    if (isFullscreen) Spacer(modifier = Modifier.weight(0.16f))
-                    Icon(hud.first, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.height(10.dp))
+                    // A short, slim bar in the middle of the side (not the full height).
+                    Icon(hud.first, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Box(
                         modifier = Modifier
                             .width(3.dp)
-                            .then(if (isFullscreen) Modifier.weight(0.5f) else Modifier.height(90.dp))
+                            .height(if (isFullscreen) 110.dp else 64.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.25f)),
                         contentAlignment = Alignment.BottomCenter
@@ -506,7 +505,6 @@ internal fun CinedorPlayerControlsOverlay(
                                 .background(Color.White)
                         )
                     }
-                    if (isFullscreen) Spacer(modifier = Modifier.weight(0.34f))
                 }
             }
         }
@@ -631,6 +629,18 @@ internal fun CinedorPlayerControlsOverlay(
                         Spacer(modifier = Modifier.weight(1f))
                     }
                     if (isFullscreen) {
+                        // Speed sits up here in full screen, so the bar below has room for Next and Exit.
+                        TopOverlayActionItem(
+                            icon = Icons.Rounded.Speed,
+                            label = if (playbackSpeed == 1.0f) "Speed" else "Speed ${playbackSpeed}x",
+                            active = playbackSpeed != 1.0f,
+                            onClick = {
+                                interactionTick++
+                                if (onSetSpeed != null) openPanel = PlayerPanel.SPEED else onCycleSpeed()
+                            },
+                            showLabel = true,
+                            testTag = "player_speed_button"
+                        )
                         TopOverlayActionItem(
                             icon = Icons.Rounded.Cast,
                             label = "Cast",
@@ -952,8 +962,7 @@ internal fun CinedorPlayerControlsOverlay(
                         if (!isFullscreen) IconButton(
                             onClick = {
                                 interactionTick++
-                                val nextIdx = (resizeOption.ordinal + 1) % VideoResizeOption.entries.size
-                                resizeToastText = "Display: ${VideoResizeOption.entries[nextIdx].label}"
+                                resizeToastText = "Display: ${resizeOption.next().label}"
                                 resizeToastTick++
                                 onCycleResize()
                             },
@@ -1009,26 +1018,18 @@ internal fun CinedorPlayerControlsOverlay(
                                 testTag = "player_lock_button"
                             )
                         }
-                        TopOverlayActionItem(
-                            icon = Icons.Rounded.Speed,
-                            label = if (playbackSpeed == 1.0f) "Speed" else "Speed ${playbackSpeed}x",
-                            active = playbackSpeed != 1.0f,
-                            onClick = {
-                                interactionTick++
-                                if (onSetSpeed != null) openPanel = PlayerPanel.SPEED else onCycleSpeed()
-                            },
-                            showLabel = isFullscreen,
-                                testTag = "player_speed_button"
-                        )
-
                         if (onSetResize != null) {
                             TopOverlayActionItem(
                                 icon = Icons.Rounded.AspectRatio,
-                                label = "Resize · " + resizeOption.label.substringBefore(' '),
+                                label = "Resize · " + resizeOption.label,
                                 active = resizeOption != VideoResizeOption.FIT || zoomLevel > 1.01f,
                                 onClick = {
+                                    // One tap changes the picture right away (no list to pick from).
                                     interactionTick++
-                                    openPanel = PlayerPanel.ZOOM
+                                    val next = resizeOption.next()
+                                    onSetResize(next)
+                                    resizeToastText = "Display: ${next.label}"
+                                    resizeToastTick++
                                 },
                                 showLabel = isFullscreen,
                                 testTag = "player_zoom_button"
@@ -1237,7 +1238,9 @@ internal fun CinedorPlayerControlsOverlay(
                                 // Like Netflix: just Fit and Fill (pinch with two fingers to switch).
                                 val fits = listOf(
                                     VideoResizeOption.FIT to "Whole picture",
-                                    VideoResizeOption.ZOOM to "Fill the screen · or pinch out"
+                                    VideoResizeOption.FILL to "Exactly the size of your screen",
+                                    VideoResizeOption.ZOOM to "Fill the screen · or pinch out",
+                                    VideoResizeOption.CROP to "Zoom in more, cut the black bars"
                                 )
                                 items(fits, key = { "fit_" + it.first.name }) { (opt, desc) ->
                                     PanelOptionCard(

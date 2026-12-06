@@ -1280,6 +1280,8 @@ class CinePulseViewModel(
         }
     }
 
+    private var nextPrefetchJob: kotlinx.coroutines.Job? = null
+
     fun selectEpisode(season: Int, episode: Int) {
         val item = _detailState.value.selectedItem ?: return
         _detailState.update {
@@ -1350,6 +1352,15 @@ class CinePulseViewModel(
                     )
                 }
 
+                // "Next" should start at once: fetch the next episode's links now, while this one plays
+                // (they are kept in the stream cache, so tapping Next skips the wait).
+                if (!isMovie && resolvedStreams.isNotEmpty()) {
+                    nextPrefetchJob?.cancel()
+                    nextPrefetchJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        kotlinx.coroutines.delay(4_000)
+                        runCatching { apiClient.getStreams(item = item, isMovie = false, season = season, episode = episode + 1, lang = lang, fast = true) }
+                    }
+                }
                 // The other server's qualities join the list while the video is already playing.
                 if (resolvedStreams.isNotEmpty() && !forceRefresh) launch {
                     val full = runCatching {

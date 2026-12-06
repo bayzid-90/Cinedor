@@ -1202,8 +1202,7 @@ fun CinePulseVideoPlayer(
                     exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed)
                 },
                 onCycleResize = {
-                    val nextIdx = (resizeOption.ordinal + 1) % VideoResizeOption.entries.size
-                    resizeOption = VideoResizeOption.entries[nextIdx]
+                    resizeOption = resizeOption.next()
                     pinchScale = 1f
                 },
                 onToggleFullscreen = onToggleFullscreen,
@@ -1309,8 +1308,7 @@ fun CinePulseVideoPlayer(
                     js("v.playbackRate=$playbackSpeed;")
                 },
                 onCycleResize = {
-                    val nextIdx = (resizeOption.ordinal + 1) % VideoResizeOption.entries.size
-                    resizeOption = VideoResizeOption.entries[nextIdx]
+                    resizeOption = resizeOption.next()
                     val fit = when (resizeOption) {
                         VideoResizeOption.FIT -> "contain"
                         VideoResizeOption.ZOOM, VideoResizeOption.CROP -> "cover"
