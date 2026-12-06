@@ -160,6 +160,25 @@ object AppUpdater {
             req.setDestinationUri(Uri.fromFile(File(dir, name)))
         }
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        // Old update files (an earlier version, or the same one tapped twice) are removed first,
+        // so the Downloads screen shows only ONE Cinedor file to tap.
+        runCatching {
+            val old = ArrayList<Long>()
+            dm.query(DownloadManager.Query())?.use { c ->
+                val idCol = c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+                val titleCol = c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)
+                while (c.moveToNext()) {
+                    if (c.getString(titleCol).orEmpty().startsWith("Cinedor update")) old.add(c.getLong(idCol))
+                }
+            }
+            if (old.isNotEmpty()) dm.remove(*old.toLongArray())
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), name)
+                    .takeIf { it.exists() }?.delete()
+            }
+        }
         dm.enqueue(req)
     }.getOrNull()
 
@@ -183,7 +202,35 @@ object AppUpdater {
      * that do). Instead Android's own Downloads app opens, where tapping the update installs it;
      * the "download complete" notification works the same way. Falls back to the browser.
      */
-    fun install(context: Context, @Suppress("UNUSED_PARAMETER") id: Long): Boolean {
+    fun install(context: Context, id: Long): Boolean {
+        // Straight to Android's "Install" screen (no "Open with" list, no Downloads folder).
+        if (id >= 0) {
+            val direct = runCatching {
+                val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                val uri = dm.getUriForDownloadedFile(id) ?: return@runCatching false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                    // One time only: Android asks the user to allow Cinedor to install its own updates.
+                    android.widget.Toast.makeText(
+                        context, "Turn on \"Allow\" for Cinedor, then come back and tap Install", android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    context.startActivity(
+                        Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                    return@runCatching true
+                }
+                val view = Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                // Pick the phone's own package installer, so other apps (file managers, Termux…) aren't offered.
+                context.packageManager.queryIntentActivities(view, 0)
+                    .firstOrNull { it.activityInfo.packageName.contains("packageinstaller", ignoreCase = true) }
+                    ?.let { view.setPackage(it.activityInfo.packageName) }
+                context.startActivity(view)
+                true
+            }.getOrDefault(false)
+            if (direct) return true
+        }
         val opened = runCatching {
             context.startActivity(
                 Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
