@@ -47,5 +47,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/((?!assets/|app\\.js|styles\\.css|favicon).*)",
+      "destination": "/index.html"
+    }
   ]
 }
