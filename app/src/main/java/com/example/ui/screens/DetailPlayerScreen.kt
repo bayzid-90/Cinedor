@@ -702,6 +702,17 @@ fun DetailPlayerScreen(
                                 ctxForLock.startActivity(Intent.createChooser(sendIntent, "Share via"))
                             }
                         ),
+                        // Episode button: the chosen season's episodes, shown only when it's tapped.
+                        episodes = (seasons.firstOrNull { it.seasonNumber == state.selectedSeason } ?: seasons.firstOrNull())
+                            ?.episodes.orEmpty().map { ep ->
+                                WatchChoice(
+                                    key = "e_${ep.season}_${ep.episode}",
+                                    label = ep.episode.toString().padStart(2, '0'),
+                                    selected = ep.season == state.selectedSeason && ep.episode == state.selectedEpisode
+                                ) { onSelectEpisode(ep.season, ep.episode) }
+                            },
+                        episodesTitle = (seasons.firstOrNull { it.seasonNumber == state.selectedSeason } ?: seasons.firstOrNull())
+                            ?.let { "${it.title.ifBlank { "Season ${it.seasonNumber}" }} · ${it.episodes.size} episodes" } ?: "Episodes",
                         languages = languages,
                         subtitles = subtitles,
                         qualities = qualities,
@@ -715,15 +726,6 @@ fun DetailPlayerScreen(
                             ) { onSelectEpisode(se.seasonNumber, se.episodes.firstOrNull()?.episode ?: 1) }
                         }
                     )
-                    if (seasons.any { it.episodes.isNotEmpty() }) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        SeasonEpisodeCard(
-                            seasons = seasons,
-                            selectedSeason = state.selectedSeason,
-                            selectedEpisode = state.selectedEpisode,
-                            onSelectEpisode = onSelectEpisode
-                        )
-                    }
                 }
             }
 

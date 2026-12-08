@@ -100,7 +100,9 @@ internal fun WatchOptionsCard(
     modifier: Modifier = Modifier,
     seasons: List<WatchChoice> = emptyList(),
     initiallyOpen: String? = null,
-    actions: List<WatchAction> = emptyList()
+    actions: List<WatchAction> = emptyList(),
+    episodes: List<WatchChoice> = emptyList(),
+    episodesTitle: String = "Episodes"
 ) {
     if (actions.isEmpty() && languages.isEmpty() && subtitles.isEmpty() && qualities.isEmpty() && seasons.isEmpty()) return
     val langs = languages.ifEmpty { listOf(WatchChoice("orig", "Original", true) {}) }
@@ -118,7 +120,8 @@ internal fun WatchOptionsCard(
             WatchAction(Icons.Rounded.Translate, languageTitle.ifBlank { "Language" }, open == "a", "wo_language") { toggle("a") },
             WatchAction(Icons.Rounded.ClosedCaption, "Subtitle", open == "s", "wo_subtitle") { if (subtitles.isNotEmpty()) toggle("s") },
             WatchAction(Icons.Rounded.HighQuality, "Quality", open == "q", "wo_quality") { if (qualities.isNotEmpty()) toggle("q") }
-        ) + (if (seasons.size > 1) listOf(WatchAction(Icons.Rounded.VideoLibrary, "Season", open == "se", "wo_season") { toggle("se") }) else emptyList())
+        ) + (if (seasons.size > 1) listOf(WatchAction(Icons.Rounded.VideoLibrary, "Season", open == "se", "wo_season") { toggle("se") }) else emptyList()) +
+            (if (episodes.isNotEmpty()) listOf(WatchAction(Icons.Rounded.PlaylistPlay, "Episode", open == "ep", "wo_episode") { toggle("ep") }) else emptyList())
         buttons.chunked(4).forEachIndexed { i, row ->
             if (i > 0) Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -134,7 +137,7 @@ internal fun WatchOptionsCard(
             exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(200)) +
                 androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))
         ) {
-            val list = when (shownKey) { "a" -> langs; "s" -> subtitles; "q" -> qualities; "se" -> seasons; else -> emptyList() }
+            val list = when (shownKey) { "a" -> langs; "s" -> subtitles; "q" -> qualities; "se" -> seasons; "ep" -> episodes; else -> emptyList() }
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -143,7 +146,7 @@ internal fun WatchOptionsCard(
                     .padding(10.dp)
             ) {
                 Text(
-                    when (shownKey) { "a" -> languageTitle.ifBlank { "Language" }; "s" -> "Subtitle"; "q" -> "Quality"; else -> "Season" },
+                    when (shownKey) { "a" -> languageTitle.ifBlank { "Language" }; "s" -> "Subtitle"; "q" -> "Quality"; "ep" -> episodesTitle; else -> "Season" },
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = TextMuted,
                     modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
@@ -153,7 +156,23 @@ internal fun WatchOptionsCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    list.forEach { c ->
+                    if (shownKey == "ep") list.forEach { c ->
+                        // Episodes: round number buttons.
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .then(if (c.selected) Modifier.glassAccent(CircleShape) else Modifier.glassFill(CircleShape, 0.28f).glassRim(CircleShape))
+                                .clickable { c.onPick(); open = null }
+                                .testTag("wo_chip_ep_${c.key}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                c.label,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (c.selected) FontWeight.Black else FontWeight.SemiBold, fontSize = 13.sp),
+                                color = if (c.selected) Color.White else TextPrimary
+                            )
+                        }
+                    } else list.forEach { c ->
                         SmallChip(c.copy(onPick = { c.onPick(); open = null }), Modifier.testTag("wo_chip_${shownKey}_${c.key}"))
                     }
                 }
