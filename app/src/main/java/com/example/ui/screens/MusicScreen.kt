@@ -75,7 +75,7 @@ import com.example.music.Track
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val MusicPink = Color(0xFFE11D48)
+private val MusicPink: Color get() = com.example.ui.theme.CinetorRed // follows the app theme
 private val MusicViolet = Color(0xFF8B5CF6)
 private val MusicBg = Color(0xFF0E0A14)
 private val MusicCard = Color(0xFF1A1424)

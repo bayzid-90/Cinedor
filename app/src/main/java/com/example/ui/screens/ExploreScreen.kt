@@ -227,8 +227,63 @@ fun ExploreScreen(
             }
         }
 
+        // Live results while typing: posters of matching titles (the chosen category first).
+        if (state.liveResults.isNotEmpty() && state.query.trim().length >= 2) {
+            item(key = "search_live_results") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .glassBubble(RoundedCornerShape(20.dp))
+                        .padding(vertical = 6.dp)
+                ) {
+                    state.liveResults.take(8).forEach { m ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    focusManager.clearFocus()
+                                    SearchHistory.add(context, m.title); recentSearches = SearchHistory.all(context)
+                                    onOpenMedia(m)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AsyncImage(
+                                model = m.posterUrl.ifBlank { m.backdropUrl },
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(width = 40.dp, height = 58.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = m.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
+                                    color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = listOf(m.year.take(4), m.mediaType.label, m.rating.takeIf { it.isNotBlank() }?.let { "★ $it" })
+                                        .filter { !it.isNullOrBlank() }.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    color = TextMuted, maxLines = 1
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Live autocomplete suggestions
-        if (state.suggestions.isNotEmpty()) {
+        if (state.suggestions.isNotEmpty() && state.liveResults.isEmpty()) {
             item(key = "search_suggestions") {
                 Column(
                     modifier = Modifier

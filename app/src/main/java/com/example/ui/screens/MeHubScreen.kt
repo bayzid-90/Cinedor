@@ -1354,7 +1354,7 @@ private fun CommunityRow(title: String, subtitle: String, logo: Int, color: Colo
 
 
 @Composable
-private fun ThemePreviewCard(
+internal fun ThemePreviewCard(
     palette: com.example.ui.theme.CinedorPalette,
     selected: Boolean,
     onClick: () -> Unit,

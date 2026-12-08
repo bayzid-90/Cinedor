@@ -71,6 +71,8 @@ data class HomeUiState(
 data class ExploreUiState(
     val query: String = "",
     val suggestions: List<String> = emptyList(),
+    /** Titles shown under the search bar while typing (posters), best matches of the chosen category first. */
+    val liveResults: List<MediaItem> = emptyList(),
     val hotSearches: List<String> = emptyList(),
     val categories: List<CategoryChip> = emptyList(),
     val filterOptions: FilterOptions = FilterOptions(),
@@ -581,23 +583,80 @@ class CinePulseViewModel(
             ?: results.first()
     }
 
+    // Live search: answers already seen are kept, so typing / deleting letters shows them at once.
+    private val liveCache = object : LinkedHashMap<String, List<MediaItem>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MediaItem>>?) = size > 60
+    }
+
+    private fun normTitle(t: String) = t.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+
+    /** Every title the app already has on the phone (Home rows, the catalog, collections). */
+    private fun localTitles(): List<MediaItem> {
+        val out = ArrayList<MediaItem>(600)
+        (_homeState.value.feedState as? UiState.Success)?.data?.let { f ->
+            out += f.banners; out += f.trendingItems; out += f.upcomingItems
+            f.sections.forEach { out += it.items }
+        }
+        (_exploreState.value.itemsState as? UiState.Success)?.data?.let { out += it }
+        collectionCache.values.forEach { out += it }
+        return out
+    }
+
+    /** Best matches first: the chosen category, then titles that start with what was typed, then newer ones. */
+    private fun rankLive(items: List<MediaItem>, q: String, category: String): List<MediaItem> {
+        val nq = normTitle(q)
+        if (nq.isEmpty()) return emptyList()
+        fun inCategory(m: MediaItem) = when (category) {
+            "movies" -> m.mediaType == MediaCategoryType.MOVIE
+            "tv" -> m.mediaType == MediaCategoryType.SERIES || m.mediaType == MediaCategoryType.DRAMA
+            "anime" -> m.mediaType == MediaCategoryType.ANIME
+            "drama" -> m.mediaType == MediaCategoryType.DRAMA || m.mediaType == MediaCategoryType.SERIES
+            else -> true
+        }
+        val matched = items
+            .filter { normTitle(it.title).contains(nq) || it.title.lowercase().split(' ').any { w -> w.startsWith(q.lowercase()) } }
+            .distinctBy { normTitle(it.title) + ":" + it.year }
+        val sorted = matched.sortedWith(
+            compareByDescending<MediaItem> { inCategory(it) }
+                .thenByDescending { normTitle(it.title).startsWith(nq) }
+                .thenByDescending { it.year.take(4).toIntOrNull() ?: 0 }
+        )
+        // Enough titles of the chosen category: show only those.
+        val own = sorted.filter { inCategory(it) }
+        return (if (own.size >= 4) own else sorted).take(15)
+    }
+
     fun onSearchQueryChanged(newQuery: String) {
         _exploreState.update { it.copy(query = newQuery) }
         suggestJob?.cancel()
-        if (newQuery.trim().length < 2) {
-            _exploreState.update { it.copy(suggestions = emptyList()) }
+        val q = newQuery.trim()
+        if (q.length < 2) {
+            _exploreState.update { it.copy(suggestions = emptyList(), liveResults = emptyList()) }
             if (newQuery.isBlank()) {
                 loadFilteredCatalog(reset = true)
             }
             return
         }
+        val category = _exploreState.value.selectedCategory
+        val key = q.lowercase()
+        // At once (no waiting): titles already on the phone, or the answer saved for these letters.
+        val instant = liveCache[key] ?: rankLive(localTitles(), q, category)
+        _exploreState.update { it.copy(liveResults = instant) }
         suggestJob = viewModelScope.launch {
-            delay(280)
+            delay(140)
             val prefs = preferences.value
-            val suggestions = runCatching {
-                apiClient.suggest(newQuery.trim(), prefs.source, prefs.safeMode, prefs.language.code)
-            }.getOrDefault(emptyList())
-            _exploreState.update { it.copy(suggestions = suggestions) }
+            val found = async {
+                runCatching { apiClient.search(q, 1, prefs.source, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList())
+            }
+            val words = async {
+                runCatching { apiClient.suggest(q, prefs.source, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList())
+            }
+            val remote = found.await()
+            val live = rankLive(remote + localTitles(), q, category).ifEmpty { remote.take(15) }
+            if (live.isNotEmpty()) liveCache[key] = live
+            if (_exploreState.value.query.trim() == q) _exploreState.update { it.copy(liveResults = live) }
+            val sug = words.await()
+            if (_exploreState.value.query.trim() == q) _exploreState.update { it.copy(suggestions = sug) }
         }
     }
 
@@ -611,6 +670,7 @@ class CinePulseViewModel(
             it.copy(
                 query = q,
                 suggestions = emptyList(),
+                liveResults = emptyList(),
                 selectedPlatform = null,
                 selectedCategoryChip = null,
                 activeCatalogTitle = "Results for \"$q\"",

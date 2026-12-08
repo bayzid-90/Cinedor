@@ -84,7 +84,7 @@ fun PinnedPicksRow(pins: List<PinnedTitle>, onOpen: (MediaItem) -> Unit) {
                             .align(Alignment.TopStart)
                             .padding(10.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(Brush.linearGradient(listOf(Color(0xFFE11D48), Color(0xFF8B5CF6))))
+                            .background(Brush.linearGradient(listOf(com.example.ui.theme.AccentBright, com.example.ui.theme.CinetorRedDark)))
                             .padding(horizontal = 9.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

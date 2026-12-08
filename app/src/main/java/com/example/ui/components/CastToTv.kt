@@ -85,17 +85,27 @@ object DlnaCast {
         val locations = linkedSetOf<String>()
         try {
             DatagramSocket().use { sock ->
+                // With mobile data on too, the search must go out on the Wi-Fi (where the TV is), not mobile data.
+                runCatching {
+                    val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                    cm.allNetworks.firstOrNull {
+                        cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+                    }?.bindSocket(sock)
+                }
                 sock.soTimeout = 1200
-                val targets = listOf("urn:schemas-upnp-org:device:MediaRenderer:1", "urn:schemas-upnp-org:service:AVTransport:1")
+                val targets = listOf(
+                    "urn:schemas-upnp-org:device:MediaRenderer:1", "urn:schemas-upnp-org:service:AVTransport:1",
+                    "urn:schemas-upnp-org:device:MediaRenderer:2", "ssdp:all"
+                )
                 val group = InetAddress.getByName("239.255.255.250")
-                repeat(2) {
+                repeat(3) {
                     for (st in targets) {
                         val msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: $st\r\n\r\n"
                         val b = msg.toByteArray()
                         runCatching { sock.send(DatagramPacket(b, b.size, group, 1900)) }
                     }
                 }
-                val end = System.currentTimeMillis() + 4000
+                val end = System.currentTimeMillis() + 5000
                 val buf = ByteArray(4096)
                 while (System.currentTimeMillis() < end) {
                     try {
@@ -177,6 +187,7 @@ fun CastSheet(title: String, stream: StreamOption?, onDismiss: () -> Unit, onCas
     var scanning by remember { mutableStateOf(false) }
     var scanTick by remember { mutableIntStateOf(0) }
     var sendingTo by remember { mutableStateOf<String?>(null) }
+    val castTvs = rememberGoogleCastTvs()
 
     LaunchedEffect(scanTick) {
         scanning = true
@@ -203,14 +214,45 @@ fun CastSheet(title: String, stream: StreamOption?, onDismiss: () -> Unit, onCas
             Spacer(Modifier.height(16.dp))
             Text("Nearby Smart TVs & Receivers", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
+            // Google Cast TVs (Android TV, Google TV, Chromecast) show up here by themselves.
+            castTvs.forEach { r ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+                        .background(ObsidianSurfaceVariant).border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+                        .clickable(enabled = sendingTo == null) {
+                            val url = stream?.url
+                            if (url.isNullOrBlank()) {
+                                Toast.makeText(context, "No video to cast yet", Toast.LENGTH_SHORT).show(); return@clickable
+                            }
+                            sendingTo = "gc:" + r.id
+                            GoogleCast.cast(context, r, url, title) { ok ->
+                                sendingTo = null
+                                if (ok) {
+                                    Toast.makeText(context, "Playing on ${r.name}", Toast.LENGTH_SHORT).show()
+                                    onCasted(); onDismiss()
+                                } else Toast.makeText(context, "${r.name} couldn't play this stream. Try another quality or the external app.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Cast, null, tint = CinetorRed, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(r.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Chromecast", color = TextMuted, fontSize = 11.sp)
+                    }
+                    if (sendingTo == "gc:" + r.id) CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                }
+            }
             when {
-                scanning -> Row(verticalAlignment = Alignment.CenterVertically) {
+                scanning && castTvs.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Text("Searching on this Wi-Fi…", color = TextMuted, fontSize = 13.sp)
                 }
-                devices.isEmpty() -> Text(
-                    "No DLNA TV found yet. Keep the phone and TV on the same Wi-Fi, turn on DLNA / Media Renderer on the TV, then tap refresh.",
+                devices.isEmpty() && castTvs.isEmpty() -> Text(
+                    "No TV found yet. Keep the phone and TV on the same Wi-Fi and turn the TV on. Android / Google TV: Chromecast must be on. Other smart TVs: turn on DLNA / Media sharing, then tap refresh.",
                     color = TextMuted, fontSize = 13.sp
                 )
                 else -> devices.forEach { d ->

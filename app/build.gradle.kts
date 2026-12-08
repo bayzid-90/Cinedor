@@ -131,6 +131,9 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   implementation(libs.coil.svg)
+  // Google Cast: play on Chromecast / Android TV / Google TV with built-in Chromecast
+  implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
+  implementation("androidx.mediarouter:mediarouter:1.7.0")
   // On-device subtitle translation (models download once per language)
   implementation("com.google.mlkit:translate:17.0.3")
   // Encrypted storage for the admin Console token

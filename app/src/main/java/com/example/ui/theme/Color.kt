@@ -86,6 +86,60 @@ val CinedorPalettes: List<CinedorPalette> = listOf(
         blush = Color(0xFFF6E6E6),
         textPrimary = Color(0xFF16171B), textSecondary = Color(0xFF5E636E), textMuted = Color(0xFF8D919B),
         chipBg = Color(0xFFEFE8E7), chipBorder = Color(0xFFD9D0CF)
+    ),
+    CinedorPalette(
+        name = "Ocean", description = "Deep sea dark with calm teal", isDark = true,
+        background = Color(0xFF081213), surface = Color(0xFF0F1B1C), surfaceVariant = Color(0xFF152627),
+        card = Color(0xFF122122), border = Color(0xFF213637),
+        accent = Color(0xFF14B8A6), accentDark = Color(0xFF0F766E), accentSoft = Color(0xFF0E2B29),
+        blush = Color(0xFF0B1718),
+        textPrimary = Color(0xFFEBFDFB), textSecondary = Color(0xFFA2BAB8), textMuted = Color(0xFF6A817F),
+        chipBg = Color(0xFF152627), chipBorder = Color(0xFF253B3C)
+    ),
+    CinedorPalette(
+        name = "Rose", description = "Soft dark with bright rose pink", isDark = true,
+        background = Color(0xFF130B10), surface = Color(0xFF1C1118), surfaceVariant = Color(0xFF281822),
+        card = Color(0xFF22141D), border = Color(0xFF3A2431),
+        accent = Color(0xFFEC4899), accentDark = Color(0xFFBE185D), accentSoft = Color(0xFF3D1229),
+        blush = Color(0xFF1A0E15),
+        textPrimary = Color(0xFFFFF0F7), textSecondary = Color(0xFFC4A9B8), textMuted = Color(0xFF8C7180),
+        chipBg = Color(0xFF281822), chipBorder = Color(0xFF402937)
+    ),
+    CinedorPalette(
+        name = "Gold", description = "Rich black with shining gold", isDark = true,
+        background = Color(0xFF100E08), surface = Color(0xFF19160D), surfaceVariant = Color(0xFF242013),
+        card = Color(0xFF1F1B10), border = Color(0xFF38311C),
+        accent = Color(0xFFEAB308), accentDark = Color(0xFFA16207), accentSoft = Color(0xFF332A0A),
+        blush = Color(0xFF17130A),
+        textPrimary = Color(0xFFFFFAEB), textSecondary = Color(0xFFC2B89C), textMuted = Color(0xFF8A8066),
+        chipBg = Color(0xFF242013), chipBorder = Color(0xFF3C3420)
+    ),
+    CinedorPalette(
+        name = "Sky", description = "Night sky with bright cyan", isDark = true,
+        background = Color(0xFF07111A), surface = Color(0xFF0D1A26), surfaceVariant = Color(0xFF132535),
+        card = Color(0xFF10202E), border = Color(0xFF1F3447),
+        accent = Color(0xFF06B6D4), accentDark = Color(0xFF0E7490), accentSoft = Color(0xFF0B2A36),
+        blush = Color(0xFF0A1621),
+        textPrimary = Color(0xFFECFBFF), textSecondary = Color(0xFFA2B5C2), textMuted = Color(0xFF6A7E8C),
+        chipBg = Color(0xFF132535), chipBorder = Color(0xFF233A4E)
+    ),
+    CinedorPalette(
+        name = "Indigo", description = "Ink dark with glowing indigo", isDark = true,
+        background = Color(0xFF0C0C18), surface = Color(0xFF131325), surfaceVariant = Color(0xFF1C1C34),
+        card = Color(0xFF17172C), border = Color(0xFF292946),
+        accent = Color(0xFF6366F1), accentDark = Color(0xFF4338CA), accentSoft = Color(0xFF1E1E4A),
+        blush = Color(0xFF111122),
+        textPrimary = Color(0xFFF0F0FF), textSecondary = Color(0xFFAAAAC8), textMuted = Color(0xFF727294),
+        chipBg = Color(0xFF1C1C34), chipBorder = Color(0xFF2E2E50)
+    ),
+    CinedorPalette(
+        name = "Snow", description = "Clean white with cool blue accents", isDark = false,
+        background = Color(0xFFF5F8FC), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFE9EEF5),
+        card = Color(0xFFFFFFFF), border = Color(0xFFD9E1EC),
+        accent = Color(0xFF2563EB), accentDark = Color(0xFF1E40AF), accentSoft = Color(0xFFDBE6FD),
+        blush = Color(0xFFE6EDF9),
+        textPrimary = Color(0xFF111827), textSecondary = Color(0xFF55606F), textMuted = Color(0xFF8A94A3),
+        chipBg = Color(0xFFE8EDF4), chipBorder = Color(0xFFCFD8E4)
     )
 )
 
@@ -107,11 +161,11 @@ val AccentBright: Color get() = lerp(P.accent, Color.White, 0.10f)
 // Chips / sheets / misc
 val ChipBg: Color get() = liquid(P.chipBg, 0.70f, 0.72f)
 val ChipBorder: Color get() = P.chipBorder
-val SheetBg: Color get() = if (P.isDark) P.surface else Color(0xFFF6F1EF)
-val ShimmerBase: Color get() = if (P.isDark) P.surfaceVariant else Color(0xFFEDE6E5)
-val RankOutline: Color get() = if (P.isDark) P.textMuted else Color(0xFF8E6B6E)
+val SheetBg: Color get() = if (P.isDark) P.surface else lerp(P.background, P.surfaceVariant, 0.35f)
+val ShimmerBase: Color get() = if (P.isDark) P.surfaceVariant else lerp(P.surfaceVariant, P.border, 0.25f)
+val RankOutline: Color get() = if (P.isDark) P.textMuted else lerp(P.textMuted, P.accentDark, 0.30f)
 val NavGlassTop: Color get() = if (P.isDark) P.surface.copy(alpha = 0.97f) else Color.White.copy(alpha = 0.96f)
-val NavGlassBottom: Color get() = if (P.isDark) P.background.copy(alpha = 0.95f) else Color(0xFFF7F2F2).copy(alpha = 0.94f)
+val NavGlassBottom: Color get() = if (P.isDark) P.background.copy(alpha = 0.95f) else P.background.copy(alpha = 0.94f)
 val IsDarkTheme: Boolean get() = P.isDark
 
 // Content drawn on top of the accent or on top of artwork/video

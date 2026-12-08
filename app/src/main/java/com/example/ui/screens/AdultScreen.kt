@@ -159,7 +159,7 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
     }
 
     val haze = remember { dev.chrisbanes.haze.HazeState() }
-    val crimson = listOf(Color(0xFFFF4D6D), Color(0xFFB3001B))
+    val crimson = listOf(com.example.ui.theme.AccentBright, com.example.ui.theme.CinetorRedDark) // app theme colour
     Box(modifier.fillMaxSize().glassBackground()) {
         LazyColumn(
             Modifier.fillMaxSize().hazeSource(haze),
@@ -256,9 +256,9 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
                 }
                 Box(
                     Modifier.size(38.dp)
-                        .shadow(8.dp, CircleShape, spotColor = Color(0xFFFF2D55))
+                        .shadow(8.dp, CircleShape, spotColor = com.example.ui.theme.CinetorRed)
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Color(0xFFFF5A7A), Color(0xFFB3001B))))
+                        .background(Brush.linearGradient(listOf(com.example.ui.theme.AccentBright, com.example.ui.theme.CinetorRedDark)))
                         .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) { Text("18+", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp) }

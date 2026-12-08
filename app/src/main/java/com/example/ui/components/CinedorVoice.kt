@@ -93,6 +93,7 @@ object CinedorVoice {
         runCatching { player?.release() }
         player = null
         speaking = false
+        held = false
     }
 
     /** How long the voice line is (learned from the MP3; a guess until then). */
@@ -102,6 +103,26 @@ object CinedorVoice {
 
     /** True while the line is loading or being said. */
     fun busy(): Boolean = player != null || speaking
+
+    /** The phone voice is speaking (it can't be paused or moved, so it's left to finish). */
+    fun isPhoneVoice(): Boolean = speaking && player == null
+
+    /** Holds the recorded voice while the video is loading, so it doesn't run ahead or get cut. */
+    @Volatile private var held = false
+    fun hold() { runCatching { player?.takeIf { it.isPlaying }?.let { it.pause(); held = true } } }
+
+    /** Carries on after a hold, at the second the video is at now. */
+    fun resumeAt(positionMs: Long) {
+        val mp = player ?: return
+        if (!held) return
+        held = false
+        runCatching {
+            if (!mp.isPlaying) {
+                val d = mp.duration
+                if (d > 0 && positionMs < d - 200) { mp.seekTo(positionMs.toInt()); mp.start() }
+            }
+        }
+    }
 
     /**
      * Says the line in step with the video: it starts at the same second the video is at
@@ -280,16 +301,21 @@ fun CinedorVoiceSync(player: androidx.media3.common.Player?, enabled: Boolean) {
                 val pos = player.currentPosition
                 val now = android.os.SystemClock.elapsedRealtime()
                 val playing = player.isPlaying
+                val loading = player.playWhenReady && player.playbackState == androidx.media3.common.Player.STATE_BUFFERING
+                val userStopped = !player.playWhenReady || player.playbackState == androidx.media3.common.Player.STATE_ENDED
                 val expected = lastPos + if (playing) ((now - lastAt) * player.playbackParameters.speed).toLong() else 0L
-                val jumped = kotlin.math.abs(pos - expected) > 1_500L
+                val jumped = kotlin.math.abs(pos - expected) > 2_000L
                 lastPos = pos; lastAt = now
                 val len = CinedorVoice.lengthMs
                 if (jumped) { finished = false; if (active) quiet() }
                 if (active) {
                     when {
-                        !playing -> quiet()
-                        pos >= len + 400 -> { quiet(); finished = true }
+                        userStopped -> quiet()                       // the viewer paused: stop the voice
                         !CinedorVoice.busy() -> { active = false; finished = true; player.volume = 1f }
+                        loading -> CinedorVoice.hold()               // video is loading: wait, don't cut
+                        // the phone voice can't be moved, so let it finish its sentence
+                        !CinedorVoice.isPhoneVoice() && pos >= len + 1_000 -> { quiet(); finished = true }
+                        playing -> CinedorVoice.resumeAt(pos)
                     }
                 } else if (playing && !finished && pos < len - 300) {
                     active = true

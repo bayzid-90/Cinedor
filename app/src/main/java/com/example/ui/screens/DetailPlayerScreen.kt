@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -177,6 +178,9 @@ fun DetailPlayerScreen(
     var seasonDropdownExpanded by remember { mutableStateOf(false) }
     var selectedBottomTab by remember { mutableIntStateOf(0) }
     var downloadSheetOpen by remember { mutableStateOf(false) }
+    // Audio & Dubs list and the Quality sheet open from their own buttons under the title.
+    var audioOpen by remember { mutableStateOf(false) }
+    var qualityOpen by remember { mutableStateOf(false) }
 
     DisposableEffect(isFullscreen) {
         val activity = context.findActivity()
@@ -603,54 +607,34 @@ fun DetailPlayerScreen(
                     }
                     // Exact MovieBox Horizontal Rounded Action Pills Row
                     Spacer(modifier = Modifier.height(12.dp))
-                    if (displayItem.source != "tmdb") Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        run {
+                    if (displayItem.source != "tmdb") {
+                        // Every action is its own button: Download, My List, Share, Audio, Quality, Subtitles.
+                        val audioValue = state.selectedStream?.audioLanguage?.ifBlank { null } ?: "Original"
+                        val qualityValue = if (state.streams.isEmpty()) "Loading…" else
+                            QualityLadder.choices(state.streams, state.selectedStream?.audioLanguage)
+                                .firstOrNull { it.stream.url == state.selectedStream?.url }?.title?.ifBlank { null } ?: "Auto"
+                        // Same round buttons as before, one for each: Download, My List, Share, Audio, Quality, Subtitles.
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            MovieBoxActionPill(Icons.Rounded.Download, "Download", true, { downloadSheetOpen = true }, "detail_download_button", Modifier.weight(1f))
                             MovieBoxActionPill(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Rounded.Download,
-                                label = "Download",
-                                active = true,
-                                onClick = { downloadSheetOpen = true },
-                                testTag = "detail_download_button"
+                                if (isInWatchlist) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                if (isInWatchlist) "In list" else "My List", isInWatchlist,
+                                { onToggleWatchlist(displayItem) }, "detail_watchlist_button", Modifier.weight(1f)
                             )
-                        }
-                        run {
-                            MovieBoxActionPill(
-                                modifier = Modifier.weight(1f),
-                                icon = if (isInWatchlist) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                label = if (isInWatchlist) "In list" else "Add to list",
-                                active = isInWatchlist,
-                                onClick = { onToggleWatchlist(displayItem) },
-                                testTag = "detail_watchlist_button"
-                            )
-                        }
-                        run {
-                            MovieBoxActionPill(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Rounded.Share,
-                                label = stringResource(R.string.share),
-                                active = false,
-                                onClick = {
-                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, "🎬 Watch \"${displayItem.title}\" free on Cinedor — movies, series & live sports in HD.\n\n📲 Download the app: https://cinedor.vercel.app")
-                                    }
-                                    context.startActivity(Intent.createChooser(sendIntent, "Share via"))
-                                },
-                                testTag = "detail_share_button"
-                            )
-                        }
-                        if (state.captions.isNotEmpty()) {
-                            run {
-                                MovieBoxActionPill(
-                                modifier = Modifier.weight(1f),
-                                    icon = Icons.Rounded.ClosedCaption,
-                                    label = if (state.selectedCaption != null) "CC on" else "Subtitles",
-                                    active = state.selectedCaption != null,
-                                    onClick = { subtitlesExpanded = !subtitlesExpanded },
-                                    testTag = "detail_subtitles_toggle"
-                                )
-                            }
+                            MovieBoxActionPill(Icons.Rounded.Share, stringResource(R.string.share), false, {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "🎬 Watch \"${displayItem.title}\" free on Cinedor — movies, series & live sports in HD.\n\n📲 Download the app: https://cinedor.vercel.app")
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Share via"))
+                            }, "detail_share_button", Modifier.weight(1f))
+                            MovieBoxActionPill(Icons.Rounded.Translate, audioValue.takeIf { it != "Original" } ?: "Audio", audioOpen,
+                                { audioOpen = !audioOpen }, "detail_audio_button", Modifier.weight(1f))
+                            MovieBoxActionPill(Icons.Rounded.HighQuality, qualityValue.takeIf { it != "Auto" && it != "Loading…" } ?: "Quality", false,
+                                { if (state.streams.isNotEmpty()) qualityOpen = true }, "detail_quality_button", Modifier.weight(1f))
+                            if (state.captions.isNotEmpty()) MovieBoxActionPill(Icons.Rounded.ClosedCaption,
+                                if (state.selectedCaption != null) "CC on" else "Subtitles", state.selectedCaption != null,
+                                { subtitlesExpanded = !subtitlesExpanded }, "detail_subtitles_toggle", Modifier.weight(1f))
                         }
                     }
                 }
@@ -664,44 +648,16 @@ fun DetailPlayerScreen(
                     ?: seasons.firstOrNull()
 
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                  // Watch options: everything (audio, dubs, quality, subtitles) in one glass card.
+                  // The Audio list and subtitle chips open here, under the buttons (the card only shows while open).
                   Column(
                       modifier = Modifier
                           .fillMaxWidth()
-                          .solidGlassCard(RoundedCornerShape(24.dp))
-                          .padding(12.dp)
+                          .then(
+                              if (audioOpen || (subtitlesExpanded && state.captions.isNotEmpty()))
+                                  Modifier.solidGlassCard(RoundedCornerShape(24.dp)).padding(12.dp)
+                              else Modifier
+                          )
                   ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.size(6.dp, 18.dp).clip(RoundedCornerShape(3.dp))
-                                .background(Brush.verticalGradient(listOf(AccentBright, CinedorMagenta)))
-                        )
-                        Text(
-                            text = "Watch options",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
-                            ),
-                            color = TextPrimary
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Audio & dubs: one selector; the language choices open under it.
-                    var audioOpen by remember { mutableStateOf(false) }
-                    OptionSelectorButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = Icons.Rounded.Translate,
-                        title = "Audio & Dubs",
-                        value = state.selectedStream?.audioLanguage?.ifBlank { null } ?: "Original",
-                        onClick = { audioOpen = !audioOpen },
-                        expanded = audioOpen
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
                     androidx.compose.animation.AnimatedVisibility(visible = audioOpen) {
                         Column {
                     // SUB / DUB switch + dub language chips
@@ -918,18 +874,9 @@ fun DetailPlayerScreen(
 
                     // Quality: one compact selector; all resolutions and servers in its list.
                     if (state.streams.isNotEmpty()) {
-                        var qualityOpen by remember { mutableStateOf(false) }
                         val ctxForLock = androidx.compose.ui.platform.LocalContext.current
                         val choices = QualityLadder.choices(state.streams, state.selectedStream?.audioLanguage)
-                        val current = choices.firstOrNull { it.stream.url == state.selectedStream?.url }
-                        Box(modifier = Modifier.padding(bottom = 10.dp)) {
-                            OptionSelectorButton(
-                                modifier = Modifier.fillMaxWidth(),
-                                icon = Icons.Rounded.HighQuality,
-                                title = "Quality",
-                                value = current?.let { c -> listOf(c.title, c.serverText).filter { it.isNotBlank() }.joinToString(" · ") } ?: "Auto",
-                                onClick = { qualityOpen = true }
-                            )
+                        Box {
                             if (qualityOpen) QualitySheet(
                                 choices = choices,
                                 selectedUrl = state.selectedStream?.url,
@@ -1388,8 +1335,138 @@ fun DetailPlayerScreen(
     }
 }
 
+/** One action as its own glass button: a coloured icon, the name, and what it is set to now. */
 @Composable
-private fun MovieBoxActionPill(
+internal fun DetailActionTile(
+    modifier: Modifier,
+    icon: ImageVector,
+    title: String,
+    value: String,
+    active: Boolean,
+    testTag: String,
+    primary: Boolean = false,
+    onClick: () -> Unit
+) {
+    // Small pill. Download (primary) is solid red; the others are dark glass, and one that's
+    // switched on gets a soft red tint with a red rim instead of shouting in full red.
+    val shape = RoundedCornerShape(16.dp)
+    val red = AccentBright // follows the app colour theme the user picked
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .clip(shape)
+            .then(
+                when {
+                    primary -> Modifier.glassAccent(shape)
+                    active -> Modifier.background(red.copy(alpha = 0.16f)).border(1.2.dp, red.copy(alpha = 0.85f), shape)
+                    else -> Modifier
+                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.04f))))
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+                }
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon, contentDescription = title,
+            tint = when { primary -> Color.White; active -> red; else -> Color.White.copy(alpha = 0.92f) },
+            modifier = Modifier.size(19.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, lineHeight = 14.sp),
+                color = Color.White,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                value,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                color = when { primary -> Color.White.copy(alpha = 0.82f); active -> red.copy(alpha = 0.9f); else -> Color.White.copy(alpha = 0.5f) },
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+internal class DetailBarItem(
+    val icon: ImageVector,
+    val title: String,
+    val value: String,
+    val active: Boolean,
+    val testTag: String,
+    val onClick: () -> Unit
+)
+
+/** The big Download button (app theme colour). */
+@Composable
+internal fun DetailDownloadButton(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .glassAccent(shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp)
+            .testTag("detail_download_button"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(Icons.Rounded.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Download", color = Color.White, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp))
+        Text("  ·  Watch offline", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp))
+    }
+}
+
+/** One slim glass bar; each part is a button: icon, name and its current setting. */
+@Composable
+internal fun DetailActionBar(items: List<DetailBarItem>) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(66.dp)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.085f), Color.White.copy(alpha = 0.035f))))
+            .border(1.dp, Color.White.copy(alpha = 0.09f), shape),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEachIndexed { i, it ->
+            if (i > 0) Box(Modifier.width(1.dp).height(30.dp).background(Color.White.copy(alpha = 0.08f)))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(onClick = it.onClick)
+                    .testTag(it.testTag),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(it.icon, contentDescription = it.title, tint = if (it.active) AccentBright else Color.White.copy(alpha = 0.92f), modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    it.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (it.active) AccentBright else Color.White,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 13.sp)
+                )
+                Text(
+                    it.value, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (it.active) AccentBright.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.45f),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 11.sp),
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MovieBoxActionPill(
     icon: ImageVector,
     label: String,
     active: Boolean,
@@ -1401,7 +1478,6 @@ private fun MovieBoxActionPill(
     // (Download) and anything switched on are coloured glass.
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp)
             .testTag(testTag),
@@ -1409,7 +1485,7 @@ private fun MovieBoxActionPill(
     ) {
         Box(
             modifier = Modifier
-                .size(56.dp)
+                .size(50.dp)
                 .then(if (active) Modifier.glassAccent(CircleShape) else Modifier.glassFill(CircleShape, 0.28f).glassRim(CircleShape)),
             contentAlignment = Alignment.Center
         ) {
@@ -1423,7 +1499,7 @@ private fun MovieBoxActionPill(
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 0.sp),
             color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
