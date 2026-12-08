@@ -301,7 +301,7 @@ fun DownloadQualitySheet(
                                 val sub = if (!exact) "Not available · downloads $actualLabel" else buildList {
                                     if (opt.label.isNotBlank() && opt.label != opt.quality) add(opt.label)
                                     if (opt.format.isNotBlank()) add(opt.format.uppercase())
-                                    if (opt.audioLanguage.isNotBlank()) add(opt.audioLanguage)
+                                    if (opt.audioLanguage.isNotBlank()) add(AudioLangs.canonical(opt.audioLanguage))
                                     if (opt.sizeText.isNotBlank()) add(opt.sizeText)
                                     if (!downloadable) add("streaming only")
                                 }.joinToString(" • ")

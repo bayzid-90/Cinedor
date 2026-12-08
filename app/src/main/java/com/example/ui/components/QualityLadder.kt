@@ -53,7 +53,8 @@ object QualityLadder {
      */
     fun pick(streams: List<StreamOption>, target: Int, preferAudio: String? = null): StreamOption? {
         if (streams.isEmpty()) return null
-        val pool = preferAudio?.let { a -> streams.filter { it.audioLanguage == a }.ifEmpty { streams } } ?: streams
+        val heard = streams.filter { it.url !in SilentStreams.urls }.ifEmpty { streams }
+        val pool = preferAudio?.let { a -> heard.filter { it.audioLanguage == a }.ifEmpty { heard } } ?: heard
         val withValue = pool.map { it to valueOf(it) }
         val exact = withValue.firstOrNull { stepFor(it.second)?.value == target }
         if (exact != null) return exact.first

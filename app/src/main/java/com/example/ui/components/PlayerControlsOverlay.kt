@@ -197,8 +197,15 @@ internal fun CinedorPlayerControlsOverlay(
     }
     val audioManager = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
     var volumeAcc by remember { mutableFloatStateOf(-1f) } // 0..1 while swiping, -1 = read the phone's volume
+    // One entry per language (no "Hindi" twice), in the order Original, Hindi, Tamil, Telugu, …
     val streamLanguages = remember(streams) {
-        streams.map { it.audioLanguage }.filter { it.isNotBlank() }.distinct()
+        AudioLangs.sorted(streams.map { AudioLangs.canonical(it.audioLanguage) }.distinct()) { it }
+    }
+    val builtInAudio = remember(audioTracks, streamLanguages) {
+        AudioLangs.sorted(
+            audioTracks.distinctBy { AudioLangs.canonical(it.label) }
+                .filter { streamLanguages.size <= 1 || AudioLangs.canonical(it.label) !in streamLanguages }
+        ) { AudioLangs.canonical(it.label) }
     }
     val subtitleFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -908,7 +915,7 @@ internal fun CinedorPlayerControlsOverlay(
                                 testTag = "player_next_episode_button"
                             )
                         }
-                        if (audioTracks.size > 1 || streamLanguages.size > 1) {
+                        if (streams.isNotEmpty() || audioTracks.isNotEmpty()) {
                             TopOverlayActionItem(
                                 icon = Icons.Rounded.Translate,
                                 label = "Audio",
@@ -1054,7 +1061,7 @@ internal fun CinedorPlayerControlsOverlay(
                             )
                         }
 
-                        if (audioTracks.size > 1 || streamLanguages.size > 1) {
+                        if (streams.isNotEmpty() || audioTracks.isNotEmpty()) {
                             TopOverlayActionItem(
                                 icon = Icons.Rounded.Translate,
                                 label = "Audio",
@@ -1430,36 +1437,44 @@ internal fun CinedorPlayerControlsOverlay(
                                 }
                             }
                             PlayerPanel.AUDIO -> {
-                                items(audioTracks, key = { "at_" + it.key }) { t ->
-                                    PanelOptionCard(
-                                        title = t.label,
-                                        badge = null,
-                                        subtitle = "Built-in audio",
-                                        selected = t.selected,
-                                        compact = !isFullscreen,
-                                        onClick = {
-                                            openPanel = null
-                                            interactionTick++
-                                            onSelectTrack(t)
-                                        }
-                                    )
-                                }
-                                if (streamLanguages.size > 1) {
-                                    items(streamLanguages, key = { "sl_$it" }) { lang ->
+                                val curLang = AudioLangs.canonical(selectedStream.audioLanguage)
+                                if (streamLanguages.size > 1 || builtInAudio.size <= 1) {
+                                    items(streamLanguages.ifEmpty { listOf("Original") }, key = { "sl_$it" }) { lang ->
                                         PanelOptionCard(
                                             title = lang,
                                             badge = null,
-                                            subtitle = "Dubbed version",
-                                            selected = selectedStream.audioLanguage == lang,
+                                            subtitle = when {
+                                                streamLanguages.size <= 1 -> "Only this audio for this video"
+                                                lang == "Original" -> "Original audio"
+                                                else -> "Dubbed"
+                                            },
+                                            selected = curLang == lang || streamLanguages.size <= 1,
                                             compact = !isFullscreen,
                                             onClick = {
                                                 openPanel = null
                                                 interactionTick++
-                                                if (selectedStream.audioLanguage != lang) {
-                                                    val target = streams.filter { it.audioLanguage == lang }
-                                                    val same = target.firstOrNull { it.quality == selectedStream.quality } ?: target.firstOrNull()
+                                                if (curLang != lang) {
+                                                    val target = streams.filter { AudioLangs.canonical(it.audioLanguage) == lang }
+                                                    val same = target.firstOrNull { it.quality == selectedStream.quality && it.url !in SilentStreams.urls }
+                                                        ?: target.firstOrNull { it.url !in SilentStreams.urls } ?: target.firstOrNull()
                                                     if (same != null) onSelectStream(same)
                                                 }
+                                            }
+                                        )
+                                    }
+                                }
+                                if (builtInAudio.size > 1) {
+                                    items(builtInAudio, key = { "at_" + it.key }) { t ->
+                                        PanelOptionCard(
+                                            title = AudioLangs.canonical(t.label).takeIf { it != "Original" } ?: t.label,
+                                            badge = null,
+                                            subtitle = "Built-in audio",
+                                            selected = t.selected,
+                                            compact = !isFullscreen,
+                                            onClick = {
+                                                openPanel = null
+                                                interactionTick++
+                                                onSelectTrack(t)
                                             }
                                         )
                                     }

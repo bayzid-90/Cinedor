@@ -483,7 +483,10 @@ fun DetailPlayerScreen(
                                     } else if (detail?.durationText?.isNotBlank() == true) {
                                         add(detail.durationText)
                                     }
-                                    detail?.audioLanguages.orEmpty().filter { it.isNotBlank() }.take(3).forEach { add(it) }
+                                    com.example.ui.components.AudioLangs.sorted(
+                                        detail?.audioLanguages.orEmpty().filter { it.isNotBlank() }
+                                            .map { com.example.ui.components.AudioLangs.canonical(it) }.distinct()
+                                    ) { it }.take(3).forEach { add(it) }
                                 }
                             )
                             if (displayItem.genres.isNotEmpty()) {
@@ -609,7 +612,6 @@ fun DetailPlayerScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     if (displayItem.source != "tmdb") {
                         // Every action is its own button: Download, My List, Share, Audio, Quality, Subtitles.
-                        val audioValue = state.selectedStream?.audioLanguage?.ifBlank { null } ?: "Original"
                         val qualityValue = if (state.streams.isEmpty()) "Loading…" else
                             QualityLadder.choices(state.streams, state.selectedStream?.audioLanguage)
                                 .firstOrNull { it.stream.url == state.selectedStream?.url }?.title?.ifBlank { null } ?: "Auto"
@@ -628,464 +630,109 @@ fun DetailPlayerScreen(
                                 }
                                 context.startActivity(Intent.createChooser(sendIntent, "Share via"))
                             }, "detail_share_button", Modifier.weight(1f))
-                            MovieBoxActionPill(Icons.Rounded.Translate, audioValue.takeIf { it != "Original" } ?: "Audio", audioOpen,
-                                { audioOpen = !audioOpen }, "detail_audio_button", Modifier.weight(1f))
-                            MovieBoxActionPill(Icons.Rounded.HighQuality, qualityValue.takeIf { it != "Auto" && it != "Loading…" } ?: "Quality", false,
-                                { if (state.streams.isNotEmpty()) qualityOpen = true }, "detail_quality_button", Modifier.weight(1f))
-                            if (state.captions.isNotEmpty()) MovieBoxActionPill(Icons.Rounded.ClosedCaption,
+                            MovieBoxActionPill(Icons.Rounded.ClosedCaption,
                                 if (state.selectedCaption != null) "CC on" else "Subtitles", state.selectedCaption != null,
-                                { subtitlesExpanded = !subtitlesExpanded }, "detail_subtitles_toggle", Modifier.weight(1f))
+                                {
+                                    // One tap: subtitles on (English first) / off. All languages are in Watch options below.
+                                    if (state.selectedCaption != null) onSelectCaption(null)
+                                    else state.captions.firstOrNull { it.language.startsWith("en", true) || it.label.contains("english", true) }
+                                        ?.let(onSelectCaption) ?: state.captions.firstOrNull()?.let(onSelectCaption)
+                                }, "detail_subtitles_toggle", Modifier.weight(1f))
                         }
                     }
                 }
             }
 
-            // MovieBox "Resources" Section (Quality/Audio dropdown + Season dropdown + Subtitles + Episode Squares!)
+            // Watch options (Language · Subtitle · Quality) and Season / Episode, all visible at once.
             if (item.source != "tmdb") item(key = "resources_section") {
                 val detail: MediaDetail? = (state.detailState as? UiState.Success)?.data
                 val seasons = detail?.seasons.orEmpty()
-                val currentSeason = seasons.firstOrNull { it.seasonNumber == state.selectedSeason }
-                    ?: seasons.firstOrNull()
+                val ctxForLock = androidx.compose.ui.platform.LocalContext.current
+                val currentItem = detail?.item ?: item
+                val baseTitle = splitTitleTag(currentItem.title).first
+                val currentTag = splitTitleTag(currentItem.title).second
+                val isOrigAudio: (com.example.data.model.StreamOption) -> Boolean = { o ->
+                    val a = o.audioLanguage.lowercase()
+                    a.isBlank() || "orig" in a || "japanese" in a || "korean" in a
+                }
+                // This title IS a dubbed version (e.g. "… [Hindi]") and its links carry no language of their own.
+                val taggedOnly = currentTag.isNotBlank() && state.streams.none { !isOrigAudio(it) }
+                fun langOf(o: com.example.data.model.StreamOption): String =
+                    if (taggedOnly) com.example.ui.components.AudioLangs.canonical(currentTag)
+                    else if (isOrigAudio(o)) "Original" else com.example.ui.components.AudioLangs.canonical(o.audioLanguage)
+                val relatedVersions = detail?.related.orEmpty().filter { r ->
+                    r.id != currentItem.id && splitTitleTag(r.title).first.equals(baseTitle, ignoreCase = true)
+                }
+                val playingLang = state.selectedStream?.let { langOf(it) }
+                    ?: if (taggedOnly) com.example.ui.components.AudioLangs.canonical(currentTag) else "Original"
+
+                // Language: each language once, in the order Original, Hindi, Tamil, Telugu, …
+                val showAudio = com.example.ui.components.RemoteConsole.config?.audioDubsOn ?: true
+                val languages = if (!showAudio) emptyList() else run {
+                    val byName = LinkedHashMap<String, WatchChoice>()
+                    state.streams.groupBy { langOf(it) }.forEach { (name, list) ->
+                        byName.getOrPut(name) {
+                            WatchChoice("l_$name", name, name == playingLang) {
+                                val pick = list.firstOrNull { it.quality == state.selectedStream?.quality && it.url !in com.example.ui.components.SilentStreams.urls }
+                                    ?: list.firstOrNull { it.url !in com.example.ui.components.SilentStreams.urls } ?: list.first()
+                                if (pick.url != state.selectedStream?.url) onSelectStream(pick)
+                            }
+                        }
+                    }
+                    if (state.streams.isEmpty() && taggedOnly) {
+                        val n = com.example.ui.components.AudioLangs.canonical(currentTag)
+                        byName[n] = WatchChoice("l_$n", n, true) {}
+                    }
+                    relatedVersions.forEach { r ->
+                        val tag = splitTitleTag(r.title).second
+                        val name = if (tag.isBlank()) "Original" else com.example.ui.components.AudioLangs.canonical(tag)
+                        if (name !in byName) byName[name] = WatchChoice("r_${r.id}", name, false) { onOpenRelated(r) }
+                    }
+                    com.example.ui.components.AudioLangs.sorted(byName.values.toList()) { it.label }
+                }
+
+                // Subtitle: Off + each subtitle language once (English first).
+                val subtitles = if (state.captions.isEmpty()) emptyList() else buildList {
+                    add(WatchChoice("off", "Off", state.selectedCaption == null) { onSelectCaption(null) })
+                    state.captions
+                        .distinctBy { it.label.trim().lowercase() }
+                        .sortedWith(compareBy({ !(it.language.startsWith("en", true) || it.label.contains("english", true)) }, { it.label }))
+                        .forEach { c ->
+                            add(WatchChoice("c_${c.url.hashCode()}", c.label.ifBlank { c.language }, state.selectedCaption?.url == c.url) { onSelectCaption(c) })
+                        }
+                }
+
+                // Quality: highest first (4K, 1080p, 720p, …), one chip each.
+                val qualities = QualityLadder.choices(state.streams, state.selectedStream?.audioLanguage)
+                    .sortedByDescending { it.step?.value ?: 0 }
+                    .let { list ->
+                        val selTitle = list.firstOrNull { it.stream.url == state.selectedStream?.url }?.title
+                        list.distinctBy { it.title }.map { ch ->
+                            val locked = com.example.ui.components.PremiumAccess.isLocked(ch.stream)
+                            WatchChoice("q_${ch.title}", ch.title, ch.title == selTitle, locked) {
+                                if (locked) com.example.ui.components.PremiumAccess.ask(ctxForLock)
+                                else if (ch.stream.url != state.selectedStream?.url) onSelectStream(ch.stream)
+                            }
+                        }
+                    }
 
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                  // The Audio list and subtitle chips open here, under the buttons (the card only shows while open).
-                  Column(
-                      modifier = Modifier
-                          .fillMaxWidth()
-                          .then(
-                              if (audioOpen || (subtitlesExpanded && state.captions.isNotEmpty()))
-                                  Modifier.solidGlassCard(RoundedCornerShape(24.dp)).padding(12.dp)
-                              else Modifier
-                          )
-                  ) {
-                    androidx.compose.animation.AnimatedVisibility(visible = audioOpen) {
-                        Column {
-                    // SUB / DUB switch + dub language chips
-                    run {
-                        val currentItem = detail?.item ?: item
-                        val baseTitle = splitTitleTag(currentItem.title).first
-                        val currentTag = splitTitleTag(currentItem.title).second
-                        val isOrigAudio: (com.example.data.model.StreamOption) -> Boolean = { o ->
-                            val a = o.audioLanguage.lowercase()
-                            a.isBlank() || "orig" in a || "japanese" in a || "korean" in a
-                        }
-                        val origStreams = state.streams.filter(isOrigAudio)
-                        val dubStreams = state.streams.filterNot(isOrigAudio)
-                        val dubLangs = dubStreams.map { it.audioLanguage }.filter { it.isNotBlank() }.distinct()
-                        val relatedVersions = detail?.related.orEmpty().filter { r ->
-                            r.id != currentItem.id && splitTitleTag(r.title).first.equals(baseTitle, ignoreCase = true)
-                        }
-                        val relatedDubs = relatedVersions.filter { splitTitleTag(it.title).second.isNotBlank() }
-                        val relatedOriginal = relatedVersions.firstOrNull { splitTitleTag(it.title).second.isBlank() }
-                        val canSub = state.captions.isNotEmpty() || origStreams.isNotEmpty() || relatedOriginal != null
-                        val canDub = dubStreams.isNotEmpty() || relatedDubs.isNotEmpty() || currentTag.isNotBlank()
-                        if (canSub || canDub) {
-                            val selectedIsDub = (state.selectedStream?.let { !isOrigAudio(it) } == true) ||
-                                (currentTag.isNotBlank() && dubStreams.isEmpty() && origStreams.size == state.streams.size && state.selectedStream != null && relatedOriginal != null)
-                            val dubMode = selectedIsDub || (currentTag.isNotBlank() && dubStreams.isEmpty())
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 12.dp)
-                                    .glassFill(CircleShape, 0.1f)
-                                    .glassRim(CircleShape, 0.7f)
-                                    .padding(4.dp)
-                            ) {
-                                listOf(false, true).forEach { dub ->
-                                    val enabled = if (dub) canDub else canSub
-                                    val sel = dub == dubMode
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(38.dp)
-                                            .then(if (sel) Modifier.glassAccent(CircleShape) else Modifier.clip(CircleShape))
-                                            .clickable(enabled = enabled && !sel) {
-                                                if (dub) {
-                                                    val target = dubStreams.firstOrNull { it.quality == state.selectedStream?.quality }
-                                                        ?: dubStreams.firstOrNull()
-                                                    if (target != null) onSelectStream(target)
-                                                    else relatedDubs.firstOrNull()?.let { onOpenRelated(it) }
-                                                } else {
-                                                    val target = origStreams.firstOrNull { it.quality == state.selectedStream?.quality }
-                                                        ?: origStreams.firstOrNull()
-                                                    if (currentTag.isNotBlank() && relatedOriginal != null && dubStreams.isEmpty()) {
-                                                        onOpenRelated(relatedOriginal)
-                                                    } else {
-                                                        if (target != null && target.url != state.selectedStream?.url) onSelectStream(target)
-                                                        if (state.selectedCaption == null && state.captions.isNotEmpty()) {
-                                                            val cc = state.captions.firstOrNull {
-                                                                it.language.startsWith("en", ignoreCase = true) ||
-                                                                    it.label.contains("english", ignoreCase = true)
-                                                            } ?: state.captions.first()
-                                                            onSelectCaption(cc)
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            .padding(horizontal = 18.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (dub) Icons.Rounded.RecordVoiceOver else Icons.Rounded.ClosedCaption,
-                                            contentDescription = null,
-                                            tint = when {
-                                                sel -> Color.White
-                                                enabled -> TextPrimary
-                                                else -> TextMuted
-                                            },
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (dub) "Dubbed" else "Subtitles",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black, fontSize = 13.sp),
-                                            color = when {
-                                                sel -> Color.White
-                                                enabled -> TextPrimary
-                                                else -> TextMuted
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                            // Audio & Dubs: original audio, every dubbed audio track of this title and
-                            // other dubbed versions of the same title (can be turned off from the Console).
-                            val audioCfg = com.example.ui.components.RemoteConsole.config
-                            val showAudioSection = audioCfg?.audioDubsOn ?: true
-                            data class AudioOpt(val key: String, val name: String, val note: String, val selected: Boolean, val onPick: () -> Unit)
-                            val audioOpts = buildList {
-                                if (origStreams.isNotEmpty() || relatedOriginal != null) {
-                                    add(
-                                        AudioOpt(
-                                            key = "orig",
-                                            name = "Original",
-                                            note = if (state.captions.isNotEmpty()) "${state.captions.size} subtitles" else "Original audio",
-                                            selected = !dubMode,
-                                            onPick = {
-                                                if (currentTag.isNotBlank() && relatedOriginal != null && dubStreams.isEmpty()) onOpenRelated(relatedOriginal)
-                                                else {
-                                                    val t = origStreams.firstOrNull { it.quality == state.selectedStream?.quality } ?: origStreams.firstOrNull()
-                                                    if (t != null && t.url != state.selectedStream?.url) onSelectStream(t)
-                                                }
-                                            }
-                                        )
-                                    )
-                                }
-                                if (currentTag.isNotBlank() && dubStreams.isEmpty()) {
-                                    add(AudioOpt("cur_$currentTag", currentTag, "Dubbed · playing", true) {})
-                                }
-                                dubLangs.forEach { lang ->
-                                    add(
-                                        AudioOpt(
-                                            key = "dl_$lang",
-                                            name = lang,
-                                            note = "Dubbed audio",
-                                            selected = state.selectedStream?.audioLanguage == lang,
-                                            onPick = {
-                                                val t = dubStreams.filter { it.audioLanguage == lang }
-                                                val pick = t.firstOrNull { it.quality == state.selectedStream?.quality } ?: t.firstOrNull()
-                                                if (pick != null) onSelectStream(pick)
-                                            }
-                                        )
-                                    )
-                                }
-                                relatedDubs.forEach { r ->
-                                    add(AudioOpt("rd_${r.id}", splitTitleTag(r.title).second, "Dubbed version", false) { onOpenRelated(r) })
-                                }
-                            }.distinctBy { it.name.lowercase() }
-                            if (showAudioSection && audioOpts.size > 1) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(bottom = 8.dp)
-                                ) {
-                                    Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = CinedorMagenta, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        audioCfg?.audioDubsTitle?.ifBlank { null } ?: "Audio & Dubs",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp),
-                                        color = TextPrimary
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        "${audioOpts.size} languages",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextMuted
-                                    )
-                                }
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(bottom = 12.dp)
-                                ) {
-                                  audioOpts.chunked(2).forEach { pair ->
-                                   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    pair.forEach { opt ->
-                                        Row(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .then(
-                                                    if (opt.selected) Modifier.glassAccent(RoundedCornerShape(16.dp))
-                                                    else Modifier.glassFill(RoundedCornerShape(16.dp), 0.12f).glassRim(RoundedCornerShape(16.dp), 0.6f)
-                                                )
-                                                .clickable(enabled = !opt.selected) { opt.onPick() }
-                                                .padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(30.dp)
-                                                    .clip(CircleShape)
-                                                    .background(if (opt.selected) Color.White.copy(alpha = 0.22f) else CinetorRedSoft),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    opt.name.filter { it.isLetter() }.take(2).uppercase().ifBlank { "♪" },
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Black, fontSize = 11.sp),
-                                                    color = if (opt.selected) Color.White else CinedorMagenta
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Column {
-                                                Text(
-                                                    opt.name,
-                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                                                    color = if (opt.selected) Color.White else TextPrimary,
-                                                    maxLines = 1
-                                                )
-                                                Text(
-                                                    opt.note,
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                    color = if (opt.selected) Color.White.copy(alpha = 0.85f) else TextMuted,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-                                    }
-                                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                                   }
-                                  }
-                                }
-                            }
-                        }
-                    }
-
-                        }
-                    }
-
-                    // Quality: one compact selector; all resolutions and servers in its list.
-                    if (state.streams.isNotEmpty()) {
-                        val ctxForLock = androidx.compose.ui.platform.LocalContext.current
-                        val choices = QualityLadder.choices(state.streams, state.selectedStream?.audioLanguage)
-                        Box {
-                            if (qualityOpen) QualitySheet(
-                                choices = choices,
-                                selectedUrl = state.selectedStream?.url,
-                                onPick = { st ->
-                                    qualityOpen = false
-                                    if (com.example.ui.components.PremiumAccess.isLocked(st)) com.example.ui.components.PremiumAccess.ask(ctxForLock)
-                                    else if (st.url != state.selectedStream?.url) onSelectStream(st)
-                                },
-                                onDismiss = { qualityOpen = false }
-                            )
-                        }
-                    }
-
-                    // Expandable Subtitles Pill Strip
-                    AnimatedVisibility(visible = subtitlesExpanded && state.captions.isNotEmpty()) {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 10.dp)
-                        ) {
-                            item {
-                                FilterChip(
-                                    selected = state.selectedCaption == null,
-                                    onClick = { onSelectCaption(null) },
-                                    label = { Text("Off", style = MaterialTheme.typography.labelMedium) }
-                                )
-                            }
-                            items(state.captions.distinctBy { it.url }, key = { it.url }) { track ->
-                                FilterChip(
-                                    selected = state.selectedCaption?.url == track.url,
-                                    onClick = { onSelectCaption(track) },
-                                    label = { Text(track.label, style = MaterialTheme.typography.labelMedium) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = CinedorTintedSurface,
-                                        selectedLabelColor = CinedorMagenta,
-                                        containerColor = ObsidianCard,
-                                        labelColor = TextSecondary
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                  }
-
-                  // Episodes: season picker, episode numbers and the full list, in one glass card.
-                  if (currentSeason != null && currentSeason.episodes.isNotEmpty()) {
-                  Spacer(modifier = Modifier.height(12.dp))
-                  Column(
-                      modifier = Modifier
-                          .fillMaxWidth()
-                          .solidGlassCard(RoundedCornerShape(24.dp))
-                          .padding(12.dp)
-                  ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            modifier = Modifier.size(6.dp, 18.dp).clip(RoundedCornerShape(3.dp))
-                                .background(Brush.verticalGradient(listOf(AccentBright, CinedorMagenta)))
+                    WatchOptionsCard(
+                        languages = languages,
+                        subtitles = subtitles,
+                        qualities = qualities,
+                        languageTitle = com.example.ui.components.RemoteConsole.config?.audioDubsTitle?.ifBlank { null }
+                            ?.takeIf { it.length <= 14 } ?: "Language"
+                    )
+                    if (seasons.any { it.episodes.isNotEmpty() }) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        SeasonEpisodeCard(
+                            seasons = seasons,
+                            selectedSeason = state.selectedSeason,
+                            selectedEpisode = state.selectedEpisode,
+                            onSelectEpisode = onSelectEpisode
                         )
-                        Text("Episodes", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = TextPrimary)
-                        Text("${currentSeason.title} · ${currentSeason.episodes.size} episodes", fontSize = 12.sp, color = TextMuted, maxLines = 1)
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    // Season picker: every season as a glass chip in one swipeable row (no dropdown).
-                    if (seasons.size > 1 && currentSeason != null) {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(bottom = 10.dp)
-                        ) {
-                            items(seasons, key = { "season_" + it.seasonNumber }) { se ->
-                                val sel = se.seasonNumber == currentSeason.seasonNumber
-                                val shape = RoundedCornerShape(16.dp)
-                                Column(
-                                    modifier = Modifier
-                                        .then(if (sel) Modifier.glassAccent(shape) else Modifier.glassFill(shape, 0.12f).glassRim(shape, 0.6f))
-                                        .clickable(enabled = !sel) {
-                                            val firstEp = se.episodes.firstOrNull()?.episode ?: 1
-                                            onSelectEpisode(se.seasonNumber, firstEp)
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                                        .testTag("season_chip_${se.seasonNumber}"),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = se.title.ifBlank { "Season ${se.seasonNumber}" },
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.5.sp),
-                                        color = if (sel) Color.White else TextPrimary,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = "${se.episodes.size} episodes",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                        color = if (sel) Color.White.copy(alpha = 0.85f) else TextMuted,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Exact MovieBox Square Episode Row ("All" | "01" | "02" | "03"...) + Expandable Full Episode Grid
-                    run {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 54.dp, height = 48.dp)
-                                        .glassFill(RoundedCornerShape(14.dp), 0.12f)
-                                        .glassRim(RoundedCornerShape(14.dp), 0.6f)
-                                        .then(
-                                            if (allEpisodesExpanded) {
-                                                Modifier.border(
-                                                    1.dp,
-                                                    CinedorMagenta.copy(alpha = 0.55f),
-                                                    RoundedCornerShape(8.dp)
-                                                )
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                        .clickable { allEpisodesExpanded = !allEpisodesExpanded }
-                                        .testTag("episodes_all_toggle"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (allEpisodesExpanded) "Hide" else "All",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (allEpisodesExpanded) CinedorMagenta else TextPrimary
-                                    )
-                                }
-                            }
-                            items(currentSeason.episodes, key = { "${it.season}_${it.episode}" }) { ep ->
-                                val selected = state.selectedSeason == ep.season && state.selectedEpisode == ep.episode
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 54.dp, height = 48.dp)
-                                        .then(
-                                            if (selected) Modifier.glassAccent(RoundedCornerShape(14.dp))
-                                            else Modifier.glassFill(RoundedCornerShape(14.dp), 0.12f).glassRim(RoundedCornerShape(14.dp), 0.6f)
-                                        )
-                                        .clickable { onSelectEpisode(ep.season, ep.episode) }
-                                        .testTag("episode_chip_${ep.season}_${ep.episode}"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = ep.episode.toString().padStart(2, '0'),
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        color = if (selected) Color.White else TextPrimary
-                                    )
-                                }
-                            }
-                        }
-
-                        AnimatedVisibility(visible = allEpisodesExpanded) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 10.dp)
-                                    .glassFill(RoundedCornerShape(18.dp), 0.08f)
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "${currentSeason.title} • ${currentSeason.episodes.size} Episodes",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextSecondary
-                                )
-                                currentSeason.episodes.chunked(6).forEach { rowEps ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        rowEps.forEach { ep ->
-                                            val selected = state.selectedSeason == ep.season && state.selectedEpisode == ep.episode
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(44.dp)
-                                                    .then(
-                                                        if (selected) Modifier.glassAccent(RoundedCornerShape(12.dp))
-                                                        else Modifier.glassBubble(RoundedCornerShape(12.dp))
-                                                    )
-                                                    .clickable {
-                                                        onSelectEpisode(ep.season, ep.episode)
-                                                        allEpisodesExpanded = false
-                                                    },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = ep.episode.toString().padStart(2, '0'),
-                                                    style = MaterialTheme.typography.labelLarge.copy(
-                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                                    ),
-                                                    color = if (selected) Color.White else TextPrimary
-                                                )
-                                            }
-                                        }
-                                        repeat(6 - rowEps.size) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                  }
-                  }
                 }
             }
 

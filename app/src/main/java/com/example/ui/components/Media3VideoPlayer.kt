@@ -679,6 +679,32 @@ fun CinePulseVideoPlayer(
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                // Some files (often 1080p/4K) carry sound this phone can't play (AC3, E-AC3, DTS…),
+                // so the video would run silent. Then move to another link of the same language with sound.
+                val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                if (audioGroups.isNotEmpty() && audioGroups.none { g -> (0 until g.length).any { g.isTrackSupported(it) } } &&
+                    !stream.label.contains("Live", ignoreCase = true)
+                ) {
+                    SilentStreams.urls.add(stream.url)
+                    val cur = QualityLadder.valueOf(stream)
+                    val pool = streams.filter { it.url != stream.url && it.url !in SilentStreams.urls }
+                    val sameLang = pool.filter { it.audioLanguage == stream.audioLanguage }.ifEmpty { pool }
+                    val next = sameLang.minByOrNull { o ->
+                        val v = QualityLadder.valueOf(o)
+                        // same quality on another link first, then the closest lower one, then higher
+                        if (v == cur) 0 else if (v in 1 until cur) cur - v else 10_000 + (v - cur)
+                    }
+                    if (next != null) {
+                        preservedPositionMs = exoPlayer.currentPosition
+                        android.widget.Toast.makeText(
+                            context,
+                            "${stream.quality.ifBlank { "This quality" }} has no sound on this phone — switched to ${next.quality.ifBlank { next.label }}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        onSelectStream(next)
+                        return
+                    }
+                }
                 val audio = mutableListOf<PlayerTrackOption>()
                 val text = mutableListOf<PlayerTrackOption>()
                 val video = mutableListOf<PlayerTrackOption>()
@@ -1599,4 +1625,9 @@ object VoiceReplay {
     fun onSeek(fromMs: Long, toMs: Long, durationMs: Long = 0L) {
         // The voice follows the video position on its own (CinedorVoiceSync): nothing to do here.
     }
+}
+
+/** Links whose sound this phone couldn't play, so they aren't picked again this session. */
+internal object SilentStreams {
+    val urls: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 }

@@ -640,10 +640,14 @@ class CinePulseViewModel(
         val category = _exploreState.value.selectedCategory
         val key = q.lowercase()
         // At once (no waiting): titles already on the phone, or the answer saved for these letters.
-        val instant = liveCache[key] ?: rankLive(localTitles(), q, category)
+        // Half a name works too: results saved for "aven" already answer "aveng" while the server is asked.
+        val shorter = synchronized(liveCache) {
+            liveCache.entries.filter { key.startsWith(it.key) }.maxByOrNull { it.key.length }?.value
+        }.orEmpty()
+        val instant = liveCache[key] ?: rankLive(shorter + localTitles(), q, category)
         _exploreState.update { it.copy(liveResults = instant) }
         suggestJob = viewModelScope.launch {
-            delay(140)
+            delay(120)
             val prefs = preferences.value
             val found = async {
                 runCatching { apiClient.search(q, 1, prefs.source, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList())
@@ -652,11 +656,19 @@ class CinePulseViewModel(
                 runCatching { apiClient.suggest(q, prefs.source, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList())
             }
             val remote = found.await()
-            val live = rankLive(remote + localTitles(), q, category).ifEmpty { remote.take(15) }
-            if (live.isNotEmpty()) liveCache[key] = live
-            if (_exploreState.value.query.trim() == q) _exploreState.update { it.copy(liveResults = live) }
+            var live = rankLive(remote + shorter + localTitles(), q, category).ifEmpty { remote.take(15) }
+            if (_exploreState.value.query.trim() == q && live.isNotEmpty()) _exploreState.update { it.copy(liveResults = live) }
             val sug = words.await()
             if (_exploreState.value.query.trim() == q) _exploreState.update { it.copy(suggestions = sug) }
+            // Few matches for half a word: look up the server's best guesses ("aveng" → "Avengers") too.
+            if (live.size < 6 && sug.isNotEmpty()) {
+                val more = sug.take(2).map { s ->
+                    async { runCatching { apiClient.search(s, 1, prefs.source, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList()) }
+                }.flatMap { it.await() }
+                live = (live + rankLive(more, sug.first(), category) + more).distinctBy { normTitle(it.title) + ":" + it.year }.take(15)
+            }
+            if (live.isNotEmpty()) liveCache[key] = live
+            if (_exploreState.value.query.trim() == q) _exploreState.update { it.copy(liveResults = live) }
         }
     }
 
@@ -1266,7 +1278,19 @@ class CinePulseViewModel(
         detailJob = viewModelScope.launch {
             val lang = preferences.value.language.code
             try {
-                val detail = apiClient.getDetails(item, preferences.value.safeMode, lang)
+                // Seasons and episodes always in order (S1, S2…, E1, E2…), with no repeats.
+                val detail = apiClient.getDetails(item, preferences.value.safeMode, lang).let { d ->
+                    d.copy(seasons = d.seasons
+                        .groupBy { it.seasonNumber }
+                        .map { (_, same) ->
+                            same.first().copy(
+                                episodes = same.flatMap { it.episodes }
+                                    .distinctBy { it.episode }
+                                    .sortedBy { it.episode }
+                            )
+                        }
+                        .sortedBy { if (it.seasonNumber <= 0) Int.MAX_VALUE else it.seasonNumber })
+                }
                 val resolvedIsMovie = detail.seasons.isEmpty() &&
                     detail.item.mediaType == com.example.data.model.MediaCategoryType.MOVIE
                 val firstSeasonNum = detail.seasons.firstOrNull()?.seasonNumber ?: 1
@@ -1392,10 +1416,17 @@ class CinePulseViewModel(
                     if (isMovie || episode <= 1) (_detailState.value.detailState as? UiState.Success)?.data?.streams.orEmpty() else emptyList()
                 }
                 val resolvedStreams = fetchedStreams.ifEmpty { detailFallback }
+                // Next episode keeps the language and quality the viewer was watching (Hindi 1080p stays Hindi 1080p).
+                val prev = _detailState.value.selectedStream?.takeIf { _detailState.value.selectedItem?.id == item.id }
+                val keepPick = prev?.let { p ->
+                    val lang = com.example.ui.components.AudioLangs.canonical(p.audioLanguage)
+                    val sameLang = resolvedStreams.filter { com.example.ui.components.AudioLangs.canonical(it.audioLanguage) == lang }
+                    com.example.ui.components.QualityLadder.pick(sameLang, com.example.ui.components.QualityLadder.valueOf(p))
+                }?.takeIf { !com.example.ui.components.PremiumAccess.isLocked(it) }
                 _detailState.update {
                     it.copy(
                         streams = resolvedStreams,
-                        selectedStream = com.example.ui.components.PremiumAccess.preferred(resolvedStreams),
+                        selectedStream = keepPick ?: com.example.ui.components.PremiumAccess.preferred(resolvedStreams),
                         failedStreamUrls = emptySet(),
                         captions = captions,
                         selectedCaption = null,
@@ -1417,8 +1448,16 @@ class CinePulseViewModel(
                 if (!isMovie && resolvedStreams.isNotEmpty()) {
                     nextPrefetchJob?.cancel()
                     nextPrefetchJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        kotlinx.coroutines.delay(4_000)
-                        runCatching { apiClient.getStreams(item = item, isMovie = false, season = season, episode = episode + 1, lang = lang, fast = true) }
+                        kotlinx.coroutines.delay(1_500)
+                        // The next one is the next episode, or episode 1 of the next season after the last episode.
+                        val seasons = (_detailState.value.detailState as? UiState.Success)?.data?.seasons.orEmpty()
+                        val cur = seasons.firstOrNull { it.seasonNumber == season }
+                        val last = cur?.episodes?.lastOrNull()?.episode
+                        val (ns, ne) = if (last != null && episode >= last) {
+                            val nextSeason = seasons.firstOrNull { it.seasonNumber > season }
+                            if (nextSeason != null) nextSeason.seasonNumber to (nextSeason.episodes.firstOrNull()?.episode ?: 1) else (season to episode + 1)
+                        } else season to (cur?.episodes?.firstOrNull { it.episode > episode }?.episode ?: (episode + 1))
+                        runCatching { apiClient.getStreams(item = item, isMovie = false, season = ns, episode = ne, lang = lang, fast = true) }
                     }
                 }
                 // The other server's qualities join the list while the video is already playing.

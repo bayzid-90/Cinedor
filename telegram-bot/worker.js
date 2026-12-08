@@ -14,10 +14,10 @@
  *
  * Settings (Cloudflare → Worker → Settings → Variables and Secrets)
  *   BOT_TOKEN        Secret. Token from @BotFather.
- *   WEBHOOK_SECRET   Secret. Any long random text; also used in the webhook setup link.
- *   ADMIN_CHAT_ID    Text. Chat id of the admin/moderator group where requests go (e.g. -1001234567890).
- *   STAFF_IDS        Text. Telegram user ids of admins and moderators, comma separated.
- *   CINEDOR_API_KEY  Secret. The app's API key for the Cinedor server (x-api-key).
+ *   STAFF_IDS        Text. (needed) Telegram user ids of admins and moderators, comma separated.
+ *   WEBHOOK_SECRET   Secret (optional). If set, the setup link needs ?secret=<it>.
+ *   ADMIN_CHAT_ID    Text (optional). Where requests go; default = the first id in STAFF_IDS.
+ *   CINEDOR_API_KEY  Secret (optional). The app's API key for the Cinedor server (x-api-key).
  *   CINEDOR_API      Text (optional). Default https://serverofficial.cinedor.workers.dev
  *   APP_LINK         Text (optional). Default https://cinedor.vercel.app
  * Bindings
@@ -54,13 +54,14 @@ export default {
       return json({ status: "online", bot: "Cinedor", ai: !!env.AI, token: !!env.BOT_TOKEN });
     }
 
-    // One-time setup: open https://<worker>/setup?secret=<WEBHOOK_SECRET> in a browser.
+    // One-time setup: open https://<worker>/setup in a browser (add ?secret=... if WEBHOOK_SECRET is set).
     if (request.method === "GET" && url.pathname === "/setup") {
-      if (!env.WEBHOOK_SECRET || url.searchParams.get("secret") !== env.WEBHOOK_SECRET) return json({ ok: false, error: "wrong secret" }, 403);
+      if (!env.BOT_TOKEN) return json({ ok: false, error: "BOT_TOKEN is not set" }, 400);
+      if (env.WEBHOOK_SECRET && url.searchParams.get("secret") !== env.WEBHOOK_SECRET) return json({ ok: false, error: "wrong secret" }, 403);
       const hook = `${url.origin}/telegram`;
       const r1 = await tg(env, "setWebhook", {
         url: hook,
-        secret_token: env.WEBHOOK_SECRET,
+        secret_token: await hookSecret(env),
         allowed_updates: ["message", "callback_query"],
         drop_pending_updates: true,
       });
@@ -76,7 +77,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/telegram") {
-      if (env.WEBHOOK_SECRET && request.headers.get("x-telegram-bot-api-secret-token") !== env.WEBHOOK_SECRET) {
+      if (request.headers.get("x-telegram-bot-api-secret-token") !== (await hookSecret(env))) {
         return new Response("forbidden", { status: 403 });
       }
       const update = await request.json().catch(() => null);
@@ -100,7 +101,7 @@ async function handleUpdate(update, env) {
 
   const chat = msg.chat;
   const isPrivate = chat.type === "private";
-  const adminChat = String(env.ADMIN_CHAT_ID || "");
+  const adminChat = String(adminChatId(env));
 
   // Staff replying to a request in the admin chat → pass the answer to the user.
   if (adminChat && String(chat.id) === adminChat) {
@@ -178,7 +179,7 @@ async function handleCallback(q, env) {
 // ---------------------------------------------------------------- requests
 
 async function doRequest(env, msg, title, language, quietReply = false) {
-  const adminChat = env.ADMIN_CHAT_ID;
+  const adminChat = adminChatId(env);
   const u = msg.from;
   const where = msg.chat.type === "private" ? "Private chat" : `Group: ${esc(msg.chat.title || "")}`;
   // Hidden route tag lets staff reply to this message and the bot sends the answer back.
@@ -404,6 +405,18 @@ function factsText(facts) {
 }
 
 // ---------------------------------------------------------------- staff
+
+/** Requests go here: ADMIN_CHAT_ID, or the first staff id when it isn't set. */
+function adminChatId(env) {
+  return String(env.ADMIN_CHAT_ID || String(env.STAFF_IDS || "").split(",")[0] || "").trim();
+}
+
+/** Secret Telegram sends with every update, so nobody else can post to the bot. */
+async function hookSecret(env) {
+  if (env.WEBHOOK_SECRET) return String(env.WEBHOOK_SECRET).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 256);
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("cinedor:" + (env.BOT_TOKEN || "")));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
+}
 
 const adminCache = new Map(); // chatId -> {at, ids:Set}
 
