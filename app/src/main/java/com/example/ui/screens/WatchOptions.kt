@@ -63,6 +63,15 @@ import com.example.ui.theme.CinetorRedSoft
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 
+/** A plain round button (Download, My List, Share) shown in the same rows as the options. */
+internal data class WatchAction(
+    val icon: ImageVector,
+    val label: String,
+    val active: Boolean,
+    val tag: String,
+    val onClick: () -> Unit
+)
+
 /** One choice in the Watch options card (a language, a subtitle or a quality). */
 internal data class WatchChoice(
     val key: String,
@@ -90,29 +99,31 @@ internal fun WatchOptionsCard(
     languageTitle: String = "Language",
     modifier: Modifier = Modifier,
     seasons: List<WatchChoice> = emptyList(),
-    initiallyOpen: String? = null
+    initiallyOpen: String? = null,
+    actions: List<WatchAction> = emptyList()
 ) {
-    if (languages.isEmpty() && subtitles.isEmpty() && qualities.isEmpty() && seasons.isEmpty()) return
+    if (actions.isEmpty() && languages.isEmpty() && subtitles.isEmpty() && qualities.isEmpty() && seasons.isEmpty()) return
     val langs = languages.ifEmpty { listOf(WatchChoice("orig", "Original", true) {}) }
     var open by remember { mutableStateOf(initiallyOpen) }
     // Keep the last opened list while it slides away.
     var shownKey by remember { mutableStateOf(initiallyOpen) }
     if (open != null) shownKey = open
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .watchCard()
-            .padding(horizontal = 10.dp, vertical = 12.dp)
-    ) {
-        CardTitle("Watch options", Modifier.padding(start = 4.dp))
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            fun toggle(k: String) { open = if (open == k) null else k }
-            MovieBoxActionPill(Icons.Rounded.Translate, languageTitle.ifBlank { "Language" }, open == "a", { toggle("a") }, "wo_language", Modifier.weight(1f))
-            MovieBoxActionPill(Icons.Rounded.ClosedCaption, "Subtitle", open == "s", { if (subtitles.isNotEmpty()) toggle("s") }, "wo_subtitle", Modifier.weight(1f))
-            MovieBoxActionPill(Icons.Rounded.HighQuality, "Quality", open == "q", { if (qualities.isNotEmpty()) toggle("q") }, "wo_quality", Modifier.weight(1f))
-            if (seasons.size > 1) {
-                MovieBoxActionPill(Icons.Rounded.VideoLibrary, "Season", open == "se", { toggle("se") }, "wo_season", Modifier.weight(1f))
+    // No box around it: the same row, size and spacing as Download / My List / Share above,
+    // always 4 slots so every button sits right under the one above it.
+    Column(modifier = modifier.fillMaxWidth()) {
+        fun toggle(k: String) { open = if (open == k) null else k }
+        // One set of round buttons: Download, My List, Share, then Language, Subtitle, Quality, Season.
+        // The option buttons only open their list when tapped.
+        val buttons = actions + listOf(
+            WatchAction(Icons.Rounded.Translate, languageTitle.ifBlank { "Language" }, open == "a", "wo_language") { toggle("a") },
+            WatchAction(Icons.Rounded.ClosedCaption, "Subtitle", open == "s", "wo_subtitle") { if (subtitles.isNotEmpty()) toggle("s") },
+            WatchAction(Icons.Rounded.HighQuality, "Quality", open == "q", "wo_quality") { if (qualities.isNotEmpty()) toggle("q") }
+        ) + (if (seasons.size > 1) listOf(WatchAction(Icons.Rounded.VideoLibrary, "Season", open == "se", "wo_season") { toggle("se") }) else emptyList())
+        buttons.chunked(4).forEachIndexed { i, row ->
+            if (i > 0) Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { b -> MovieBoxActionPill(b.icon, b.label, b.active, b.onClick, b.tag, Modifier.weight(1f)) }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         androidx.compose.animation.AnimatedVisibility(
@@ -169,8 +180,7 @@ internal fun SeasonEpisodeCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .watchCard()
-            .padding(14.dp)
+            .padding(horizontal = 4.dp)
             .animateContentSize()
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

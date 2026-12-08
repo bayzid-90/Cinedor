@@ -609,38 +609,7 @@ fun DetailPlayerScreen(
                             onToggleList = { onToggleWatchlist(displayItem) }
                         )
                     }
-                    // Exact MovieBox Horizontal Rounded Action Pills Row
-                    Spacer(modifier = Modifier.height(12.dp))
-                    if (displayItem.source != "tmdb") {
-                        // Every action is its own button: Download, My List, Share, Audio, Quality, Subtitles.
-                        val qualityValue = if (state.streams.isEmpty()) "Loading…" else
-                            QualityLadder.choices(state.streams, state.selectedStream?.audioLanguage)
-                                .firstOrNull { it.stream.url == state.selectedStream?.url }?.title?.ifBlank { null } ?: "Auto"
-                        // Same round buttons as before, one for each: Download, My List, Share, Audio, Quality, Subtitles.
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            MovieBoxActionPill(Icons.Rounded.Download, "Download", true, { downloadSheetOpen = true }, "detail_download_button", Modifier.weight(1f))
-                            MovieBoxActionPill(
-                                if (isInWatchlist) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                if (isInWatchlist) "In list" else "My List", isInWatchlist,
-                                { onToggleWatchlist(displayItem) }, "detail_watchlist_button", Modifier.weight(1f)
-                            )
-                            MovieBoxActionPill(Icons.Rounded.Share, stringResource(R.string.share), false, {
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "🎬 Watch \"${displayItem.title}\" free on Cinedor — movies, series & live sports in HD.\n\n📲 Download the app: https://cinedor.vercel.app")
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, "Share via"))
-                            }, "detail_share_button", Modifier.weight(1f))
-                            MovieBoxActionPill(Icons.Rounded.ClosedCaption,
-                                if (state.selectedCaption != null) "CC on" else "Subtitles", state.selectedCaption != null,
-                                {
-                                    // One tap: subtitles on (English first) / off. All languages are in Watch options below.
-                                    if (state.selectedCaption != null) onSelectCaption(null)
-                                    else state.captions.firstOrNull { it.language.startsWith("en", true) || it.label.contains("english", true) }
-                                        ?.let(onSelectCaption) ?: state.captions.firstOrNull()?.let(onSelectCaption)
-                                }, "detail_subtitles_toggle", Modifier.weight(1f))
-                        }
-                    }
+                    // Download, My List, Share and the watch options are one set of round buttons below.
                 }
             }
 
@@ -719,6 +688,20 @@ fun DetailPlayerScreen(
 
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                     WatchOptionsCard(
+                        actions = listOf(
+                            WatchAction(Icons.Rounded.Download, "Download", true, "detail_download_button") { downloadSheetOpen = true },
+                            WatchAction(
+                                if (isInWatchlist) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                if (isInWatchlist) "In list" else "My List", isInWatchlist, "detail_watchlist_button"
+                            ) { onToggleWatchlist(currentItem) },
+                            WatchAction(Icons.Rounded.Share, ctxForLock.getString(R.string.share), false, "detail_share_button") {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "🎬 Watch \"${currentItem.title}\" free on Cinedor — movies, series & live sports in HD.\n\n📲 Download the app: https://cinedor.vercel.app")
+                                }
+                                ctxForLock.startActivity(Intent.createChooser(sendIntent, "Share via"))
+                            }
+                        ),
                         languages = languages,
                         subtitles = subtitles,
                         qualities = qualities,
