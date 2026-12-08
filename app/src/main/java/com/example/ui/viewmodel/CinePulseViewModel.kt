@@ -65,7 +65,11 @@ data class HomeUiState(
     val updates24h: List<MediaItem> = emptyList(),
     val ranking: List<MediaItem> = emptyList(),
     /** Newest Server 2 (MovieLink) uploads; kept on its own so Home refreshes never remove it. */
-    val newUploads: List<MediaItem> = emptyList()
+    val newUploads: List<MediaItem> = emptyList(),
+    /** Trending from both servers (MovieBox + the worker), mixed, for the poster carousel. */
+    val trendingAll: List<MediaItem> = emptyList(),
+    /** Anime trending on AniList (Anime tab row); opening one finds it on Cinedor's servers. */
+    val aniTrending: List<MediaItem> = emptyList()
 )
 
 data class ExploreUiState(
@@ -271,6 +275,18 @@ class CinePulseViewModel(
                         .getOrDefault(emptyList())
                     _homeState.update { it.copy(updates24h = updates) }
                 }
+                // Trending from both servers for the carousel (one failing never blocks the other).
+                launch {
+                    val src = prefs.source
+                    val a = async { runCatching { apiClient.getTrending(src, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList()) }
+                    val b = async {
+                        if (src == com.example.data.model.ContentSource.MOVIEBOX) emptyList()
+                        else runCatching { apiClient.getTrending(com.example.data.model.ContentSource.MOVIEBOX, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList())
+                    }
+                    val x = a.await(); val y = b.await()
+                    val mixed = buildList { for (i in 0 until maxOf(x.size, y.size)) { x.getOrNull(i)?.let(::add); y.getOrNull(i)?.let(::add) } }
+                    if (mixed.isNotEmpty()) _homeState.update { it.copy(trendingAll = mixed) }
+                }
                 // Top-10 ranking list from the API (shown as its own row on Home)
                 launch {
                     val ranking = runCatching { apiClient.getRanking(prefs.source, prefs.safeMode, prefs.language.code) }
@@ -326,13 +342,25 @@ class CinePulseViewModel(
         }
     }
 
+    private var homeTabJob: Job? = null
+
+    /** Keeps a list only when it still belongs to the open tab (a slow old tab can't fill a new one). */
+    private fun fillTab(tab: String, change: (HomeUiState) -> HomeUiState) =
+        _homeState.update { if (it.selectedTab == tab) change(it) else it }
+
     fun selectHomeTab(tab: String) {
-        _homeState.update { it.copy(selectedTab = tab) }
+        if (tab == "Anime" && _homeState.value.aniTrending.isEmpty()) viewModelScope.launch {
+            val list = com.example.data.remote.AniList.trending().map { it.toMediaItem() }
+                .filter { it.posterUrl.isNotBlank() }
+            if (list.isNotEmpty()) _homeState.update { it.copy(aniTrending = list) }
+        }
+        homeTabJob?.cancel()
+        _homeState.update { it.copy(selectedTab = tab, categoryLoadingMore = false) }
         if (tab == "All" || tab == "Live Sports") {
             _homeState.update { it.copy(filteredItems = emptyList(), isCategoryLoading = false) }
             return
         }
-        viewModelScope.launch {
+        homeTabJob = viewModelScope.launch {
             val prefs = preferences.value
             _homeState.update { it.copy(isCategoryLoading = true, filteredItems = emptyList()) }
             if (tab == "Upcoming") {
@@ -349,11 +377,11 @@ class CinePulseViewModel(
                             apiClient.filterCatalog(prefs.source, "movies", "", thisYear.toString(), 1, prefs.safeMode)
                         }.getOrDefault(emptyList())
                     }
-                _homeState.update { it.copy(filteredItems = upcoming.distinctBy { it.id }, isCategoryLoading = false) }
+                fillTab(tab) { it.copy(filteredItems = upcoming.distinctBy { it.id }, isCategoryLoading = false) }
                 return@launch
             }
             val items = fetchCategoryPage(tab, 1)
-            _homeState.update { it.copy(filteredItems = items, isCategoryLoading = false, categoryPage = 1, categoryEnd = items.isEmpty()) }
+            fillTab(tab) { it.copy(filteredItems = items, isCategoryLoading = false, categoryPage = 1, categoryEnd = items.isEmpty()) }
         }
     }
 
@@ -387,7 +415,7 @@ class CinePulseViewModel(
                     runCatching { apiClient.filterCatalog(prefs.source, "anime", "", "", page, prefs.safeMode) }
                         .getOrDefault(emptyList())
                 }
-                (pool.filter { looksLikeAnime(it) }.ifEmpty { direct } + mlbd).distinctBy { "${it.source}:${it.id}" }
+                (pool.filter { looksLikeAnime(it) } + mlbd).distinctBy { "${it.source}:${it.id}" }
             }
         } else {
             kotlinx.coroutines.coroutineScope {
@@ -413,7 +441,7 @@ class CinePulseViewModel(
                 }
                 // Each tab keeps only its own kind: no movies under Series, no series under Movies.
                 val keep: (MediaItem) -> Boolean = when (tab) {
-                    "Movies" -> { it -> it.kind == com.example.data.model.ContentKind.MOVIE }
+                    "Movies" -> { it -> it.kind == com.example.data.model.ContentKind.MOVIE && !it.isSeriesLike }
                     "Series" -> { it -> it.isSeriesLike && it.kind != com.example.data.model.ContentKind.ANIME }
                     "Dramas" -> { it -> it.isSeriesLike && it.kind != com.example.data.model.ContentKind.ANIME }
                     else -> { _ -> true }
@@ -439,7 +467,7 @@ class CinePulseViewModel(
         val tab = st.selectedTab
         if (tab !in listOf("Movies", "Series", "Anime", "Dramas")) return
         _homeState.update { it.copy(categoryLoadingMore = true) }
-        viewModelScope.launch {
+        homeTabJob = viewModelScope.launch {
             val next = st.categoryPage + 1
             val more = fetchCategoryPage(tab, next)
             _homeState.update { cur ->
@@ -751,6 +779,22 @@ class CinePulseViewModel(
         }
     }
 
+    private var exploreJob: Job? = null
+
+    /** The kinds a catalog category or chip may show; null = mixed (search, platforms, "Trending"). */
+    private fun wantedKinds(category: String): Set<com.example.data.model.ContentKind>? = when (category.lowercase()) {
+        "movies", "movie" -> setOf(com.example.data.model.ContentKind.MOVIE)
+        "tv", "series" -> setOf(com.example.data.model.ContentKind.SERIES, com.example.data.model.ContentKind.KDRAMA, com.example.data.model.ContentKind.CDRAMA)
+        "drama" -> setOf(com.example.data.model.ContentKind.KDRAMA, com.example.data.model.ContentKind.CDRAMA, com.example.data.model.ContentKind.SERIES)
+        "anime" -> setOf(com.example.data.model.ContentKind.ANIME)
+        else -> com.example.data.model.CategoryRules.kindOfShelf(category)
+    }
+
+    private fun keepKinds(items: List<MediaItem>, want: Set<com.example.data.model.ContentKind>?): List<MediaItem> =
+        if (want == null) items else items.filter { m ->
+            m.kind in want && (com.example.data.model.ContentKind.MOVIE !in want || !m.isSeriesLike)
+        }
+
     fun selectExploreCategoryChip(chip: CategoryChip) {
         val togglingOff = _exploreState.value.selectedCategoryChip?.id == chip.id
         if (togglingOff) {
@@ -760,6 +804,7 @@ class CinePulseViewModel(
             loadFilteredCatalog(reset = true)
             return
         }
+        exploreJob?.cancel()
         _exploreState.update {
             it.copy(
                 query = "",
@@ -771,12 +816,14 @@ class CinePulseViewModel(
                 page = 1
             )
         }
-        viewModelScope.launch {
+        exploreJob = viewModelScope.launch {
             val prefs = preferences.value
             try {
-                val items = apiClient.getCatalog(chip.path, 1, prefs.source, prefs.safeMode)
+                val raw = apiClient.getCatalog(chip.path, 1, prefs.source, prefs.safeMode)
+                val items = keepKinds(raw, wantedKinds(chip.name))
                 _exploreState.update {
-                    it.copy(itemsState = UiState.Success(items), canLoadMore = items.size >= 10)
+                    if (it.selectedCategoryChip?.id != chip.id) it
+                    else it.copy(itemsState = UiState.Success(items), canLoadMore = raw.size >= 10)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -960,7 +1007,8 @@ class CinePulseViewModel(
         val nextPage = if (reset) 1 else state.page + 1
         if (!reset && (state.isLoadingMore || !state.canLoadMore)) return
 
-        viewModelScope.launch {
+        if (reset) exploreJob?.cancel()
+        exploreJob = viewModelScope.launch {
             val prefs = preferences.value
             if (reset) {
                 _exploreState.update { it.copy(itemsState = UiState.Loading, page = 1) }
@@ -983,9 +1031,17 @@ class CinePulseViewModel(
                         lang = prefs.language.code
                     )
                 }
+                val want = when {
+                    state.query.isNotBlank() || state.selectedPlatform != null -> null
+                    state.selectedCategoryChip != null -> wantedKinds(state.selectedCategoryChip.name)
+                    else -> wantedKinds(state.selectedCategory)
+                }
                 val currentList = if (reset) emptyList() else (state.itemsState as? UiState.Success)?.data.orEmpty()
-                val merged = (currentList + fetched).distinctBy { "${it.source}:${it.id}:${it.title}" }
+                val merged = (currentList + keepKinds(fetched, want)).distinctBy { "${it.source}:${it.id}:${it.title}" }
                 _exploreState.update {
+                    // The user moved to another category meanwhile: don't show this one's titles there.
+                    if (it.selectedCategory != state.selectedCategory || it.selectedCategoryChip?.id != state.selectedCategoryChip?.id ||
+                        it.query != state.query || it.selectedPlatform != state.selectedPlatform) return@update it.copy(isLoadingMore = false)
                     it.copy(
                         itemsState = UiState.Success(merged),
                         page = nextPage,
@@ -1147,6 +1203,23 @@ class CinePulseViewModel(
         }
     }
 
+    /** The server title that is the same anime as an AniList entry (English name, then Japanese name). */
+    private suspend fun findOnServers(item: MediaItem): MediaItem? {
+        val prefs = preferences.value
+        val names = listOf(item.title, item.detailPath).filter { it.isNotBlank() }.distinct()
+        for (name in names) {
+            val found = runCatching { apiClient.search(name, 1, prefs.source, prefs.safeMode, prefs.language.code) }
+                .getOrDefault(emptyList())
+            val want = com.example.data.remote.AniList.clean(name)
+            val hit = found.filter { com.example.data.remote.AniList.clean(it.title) == want }
+                .ifEmpty { found.filter { com.example.data.remote.AniList.clean(it.title).startsWith(want) && want.length >= 4 } }
+                .sortedByDescending { it.kind == com.example.data.model.ContentKind.ANIME }
+                .firstOrNull()
+            if (hit != null) return hit
+        }
+        return null
+    }
+
     fun openMediaDetail(
         item: MediaItem,
         initialSeason: Int = 1,
@@ -1157,6 +1230,19 @@ class CinePulseViewModel(
         detailJob?.cancel()
         streamJob?.cancel()
         lastSavedProgressMs = -1L
+
+        // AniList title: find the same anime on Cinedor's servers and open that one.
+        if (item.source == "anilist") {
+            _detailState.value = DetailUiState(selectedItem = item, detailState = UiState.Loading, isMovie = false)
+            detailJob = viewModelScope.launch {
+                val match = findOnServers(item)
+                if (match != null) openMediaDetail(match)
+                else _detailState.update {
+                    it.copy(detailState = UiState.Error("\"${item.title}\" isn't on Cinedor yet. Request it from Me › Feedback and we'll add it."))
+                }
+            }
+            return
+        }
 
         // Coming Soon title (not released yet): show its details and release date, nothing to play.
         if (item.source == "tmdb") {

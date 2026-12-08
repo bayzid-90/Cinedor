@@ -420,6 +420,21 @@ fun HomeScreen(
                         }
 
                         "Movies", "Series", "Anime", "Dramas" -> {
+                            if (homeState.selectedTab == "Anime" && homeState.aniTrending.isNotEmpty()) {
+                                item(key = "anilist_trending") {
+                                    SectionHeaderRow(title = "\uD83D\uDD25 Trending Anime (AniList)")
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        itemsIndexed(homeState.aniTrending.take(20), key = { _, it -> "al_${it.id}" }) { index, item ->
+                                            PosterCard(item = item, onClick = { onOpenMedia(item) }, rankNumber = if (index < 10) index + 1 else null)
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(18.dp))
+                                }
+                            }
                             item(key = "filtered_header") {
                                 SectionHeaderRow(title = "Top ${homeState.selectedTab}")
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -483,15 +498,21 @@ fun HomeScreen(
                             val adminSlides = com.example.ui.components.RemoteConsole.config.let { c ->
                                 c?.pinned.orEmpty() + c?.carousel.orEmpty()
                             }
-                            if (feed.banners.isNotEmpty() || adminSlides.isNotEmpty()) {
+                            if (feed.banners.isNotEmpty() || adminSlides.isNotEmpty() || feed.trendingItems.isNotEmpty() || homeState.trendingAll.isNotEmpty() || homeState.newUploads.isNotEmpty()) {
                                 item(key = "hero_banner") {
                                     // Everything that is trending goes into the slider (trending first, then banners)
-                                    val heroItems = remember(feed, homeState.updates24h, adminSlides) {
-                                        // Admin app: pinned titles first, then the ones put in the carousel.
-                                        (adminSlides.map { it.openItem() } + feed.trendingItems + homeState.updates24h + feed.banners)
+                                    val heroItems = remember(feed, homeState.updates24h, homeState.trendingAll, homeState.newUploads, adminSlides) {
+                                        // Admin app: pinned titles first, then everything trending on both servers,
+                                        // mixed one by one so Server 1 and Server 2 both show up.
+                                        val one = feed.trendingItems + homeState.trendingAll + homeState.updates24h
+                                        val two = homeState.newUploads
+                                        val mixed = buildList {
+                                            for (i in 0 until maxOf(one.size, two.size)) { one.getOrNull(i)?.let(::add); two.getOrNull(i)?.let(::add) }
+                                        }
+                                        (adminSlides.map { it.openItem() } + mixed + feed.banners)
                                             .filter { it.posterUrl.isNotBlank() || it.backdropUrl.isNotBlank() }
                                             .distinctBy { it.title.lowercase().replace(Regex("\\s*\\[[^\\]]*\\]"), "").trim() }
-                                            .take(25)
+                                            .take(40)
                                             .ifEmpty { feed.banners }
                                             .ifEmpty { adminSlides.map { it.openItem() } }
                                     }
@@ -506,6 +527,31 @@ fun HomeScreen(
                             } else {
                                 item(key = "top_spacer") {
                                     Spacer(modifier = Modifier.height(8.dp))
+                                }
+                            }
+
+                            // Top 10: the servers' ranking, or what's trending on both servers when it's empty.
+                            val top10 = (homeState.ranking.ifEmpty { homeState.trendingAll.ifEmpty { feed.trendingItems } })
+                                .filter { it.posterUrl.isNotBlank() }
+                                .distinctBy { it.title.lowercase().trim() }
+                                .take(10)
+                            if (top10.size >= 3) {
+                                item(key = "ranking_top10") {
+                                    SectionHeaderRow(
+                                        title = "\uD83C\uDFC6 Top 10 Today",
+                                        actionLabel = "All",
+                                        onActionClick = onOpenSearch
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        itemsIndexed(top10, key = { _, it -> "rk_${it.source}_${it.id}" }) { index, item ->
+                                            PosterCard(item = item, onClick = { onOpenMedia(item) }, rankNumber = index + 1)
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(18.dp))
                                 }
                             }
 
@@ -729,30 +775,6 @@ fun HomeScreen(
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(18.dp))
-                            }
-
-                            // Top 10 ranking from the API
-                            if (homeState.ranking.isNotEmpty()) {
-                                item(key = "ranking_top10") {
-                                    SectionHeaderRow(
-                                        title = "Top 10 today",
-                                        actionLabel = "All",
-                                        onActionClick = onOpenSearch
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        itemsIndexed(
-                                            homeState.ranking.distinctBy { it.id }.take(10),
-                                            key = { _, it -> "rk_${it.source}_${it.id}" }
-                                        ) { index, item ->
-                                            PosterCard(item = item, onClick = { onOpenMedia(item) }, rankNumber = index + 1)
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(18.dp))
-                                }
                             }
 
                             // 7. "🔥 Fresh in Last 24h" / Hot Picks

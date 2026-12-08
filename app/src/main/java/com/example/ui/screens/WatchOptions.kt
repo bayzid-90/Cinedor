@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -24,6 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import com.example.ui.theme.SolidSurfaceVariant
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -72,8 +78,8 @@ private val ChipShape = RoundedCornerShape(14.dp)
 private fun Modifier.watchCard(): Modifier = this.glassFill(CardShape, 0.32f).glassRim(CardShape)
 
 /**
- * "Watch options" under the video: Language and Subtitle side by side, Quality below
- * (highest first). Everything is visible at once — one tap to change.
+ * "Watch options" under the video: round buttons like Download / My List / Share — Language,
+ * Subtitle, Quality and Season. Tap one and its choices slide in smoothly under the row.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -82,45 +88,62 @@ internal fun WatchOptionsCard(
     subtitles: List<WatchChoice>,
     qualities: List<WatchChoice>,
     languageTitle: String = "Language",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    seasons: List<WatchChoice> = emptyList(),
+    initiallyOpen: String? = null
 ) {
-    if (languages.isEmpty() && subtitles.isEmpty() && qualities.isEmpty()) return
+    if (languages.isEmpty() && subtitles.isEmpty() && qualities.isEmpty() && seasons.isEmpty()) return
+    val langs = languages.ifEmpty { listOf(WatchChoice("orig", "Original", true) {}) }
+    var open by remember { mutableStateOf(initiallyOpen) }
+    // Keep the last opened list while it slides away.
+    var shownKey by remember { mutableStateOf(initiallyOpen) }
+    if (open != null) shownKey = open
     Column(
         modifier = modifier
             .fillMaxWidth()
             .watchCard()
-            .padding(14.dp)
-            .animateContentSize()
+            .padding(horizontal = 10.dp, vertical = 12.dp)
     ) {
-        CardTitle("Watch options")
-        Spacer(Modifier.height(12.dp))
-        if (languages.isNotEmpty() || subtitles.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    SectionPill(Icons.Rounded.Translate, languageTitle)
-                    Spacer(Modifier.height(8.dp))
-                    ChoiceColumn(languages.ifEmpty { listOf(WatchChoice("orig", "Original", true) {}) }, "lang")
-                }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    SectionPill(Icons.Rounded.ClosedCaption, "Subtitle")
-                    Spacer(Modifier.height(8.dp))
-                    if (subtitles.isEmpty()) EmptyNote("No subtitles")
-                    else ChoiceColumn(subtitles, "sub")
-                }
+        CardTitle("Watch options", Modifier.padding(start = 4.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            fun toggle(k: String) { open = if (open == k) null else k }
+            MovieBoxActionPill(Icons.Rounded.Translate, languageTitle.ifBlank { "Language" }, open == "a", { toggle("a") }, "wo_language", Modifier.weight(1f))
+            MovieBoxActionPill(Icons.Rounded.ClosedCaption, "Subtitle", open == "s", { if (subtitles.isNotEmpty()) toggle("s") }, "wo_subtitle", Modifier.weight(1f))
+            MovieBoxActionPill(Icons.Rounded.HighQuality, "Quality", open == "q", { if (qualities.isNotEmpty()) toggle("q") }, "wo_quality", Modifier.weight(1f))
+            if (seasons.size > 1) {
+                MovieBoxActionPill(Icons.Rounded.VideoLibrary, "Season", open == "se", { toggle("se") }, "wo_season", Modifier.weight(1f))
             }
         }
-        if (qualities.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                SectionPill(Icons.Rounded.HighQuality, "Quality")
-                Spacer(Modifier.height(10.dp))
+        androidx.compose.animation.AnimatedVisibility(
+            visible = open != null,
+            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(260)) +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) +
+                androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { -it / 4 },
+            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(200)) +
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))
+        ) {
+            val list = when (shownKey) { "a" -> langs; "s" -> subtitles; "q" -> qualities; "se" -> seasons; else -> emptyList() }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .glassFill(RoundedCornerShape(18.dp), 0.08f)
+                    .padding(10.dp)
+            ) {
+                Text(
+                    when (shownKey) { "a" -> languageTitle.ifBlank { "Language" }; "s" -> "Subtitle"; "q" -> "Quality"; else -> "Season" },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = TextMuted,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
+                )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    qualities.forEach { q ->
-                        Chip(q, Modifier.widthIn(min = 84.dp).testTag("quality_chip_${q.label}"))
+                    list.forEach { c ->
+                        SmallChip(c.copy(onPick = { c.onPick(); open = null }), Modifier.testTag("wo_chip_${shownKey}_${c.key}"))
                     }
                 }
             }
@@ -128,10 +151,7 @@ internal fun WatchOptionsCard(
     }
 }
 
-/**
- * Season and Episode, like the Watch options card: seasons listed on the left, the episode
- * numbers of the chosen season on the right (all of them, in order).
- */
+/** Episode numbers of the chosen season, in order (the season is picked in Watch options). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SeasonEpisodeCard(
@@ -144,90 +164,209 @@ internal fun SeasonEpisodeCard(
     val current = seasons.firstOrNull { it.seasonNumber == selectedSeason } ?: seasons.firstOrNull() ?: return
     if (current.episodes.isEmpty()) return
     var showAll by remember(current.seasonNumber) { mutableStateOf(false) }
-    val many = current.episodes.size > 24
-    val eps = if (many && !showAll) current.episodes.take(24) else current.episodes
-    Row(
+    val many = current.episodes.size > 30
+    val eps = if (many && !showAll) current.episodes.take(30) else current.episodes
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .watchCard()
             .padding(14.dp)
-            .animateContentSize(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            .animateContentSize()
     ) {
-        if (seasons.size > 1) {
-            Column(Modifier.weight(0.48f), horizontalAlignment = Alignment.CenterHorizontally) {
-                SectionPill(Icons.Rounded.VideoLibrary, "Season")
-                Spacer(Modifier.height(8.dp))
-                ChoiceColumn(
-                    seasons.map { se ->
-                        WatchChoice(
-                            key = "se_${se.seasonNumber}",
-                            label = se.title.ifBlank { "Season ${se.seasonNumber}" },
-                            selected = se.seasonNumber == current.seasonNumber
-                        ) {
-                            onSelectEpisode(se.seasonNumber, se.episodes.firstOrNull()?.episode ?: 1)
-                        }
-                    },
-                    "season"
-                )
-            }
-        }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            SectionPill(Icons.Rounded.PlaylistPlay, "Episode")
-            Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CardTitle("Episodes")
+            Spacer(Modifier.width(8.dp))
             Text(
                 "${current.title.ifBlank { "Season ${current.seasonNumber}" }} · ${current.episodes.size} episodes",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                 color = TextMuted,
                 maxLines = 1
             )
-            Spacer(Modifier.height(8.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                eps.forEach { ep ->
-                    val sel = ep.season == selectedSeason && ep.episode == selectedEpisode
-                    Box(
-                        modifier = Modifier
-                            .size(width = 46.dp, height = 40.dp)
-                            .then(if (sel) Modifier.glassAccent(ChipShape) else Modifier.glassFill(ChipShape, 0.12f).glassRim(ChipShape, 0.6f))
-                            .clickable { onSelectEpisode(ep.season, ep.episode) }
-                            .testTag("episode_chip_${ep.season}_${ep.episode}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            ep.episode.toString().padStart(2, '0'),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (sel) FontWeight.Black else FontWeight.SemiBold, fontSize = 13.sp),
-                            color = if (sel) Color.White else TextPrimary
-                        )
-                    }
+        }
+        Spacer(Modifier.height(12.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            eps.forEach { ep ->
+                val sel = ep.season == selectedSeason && ep.episode == selectedEpisode
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .then(if (sel) Modifier.glassAccent(CircleShape) else Modifier.glassFill(CircleShape, 0.28f).glassRim(CircleShape))
+                        .clickable { onSelectEpisode(ep.season, ep.episode) }
+                        .testTag("episode_chip_${ep.season}_${ep.episode}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        ep.episode.toString().padStart(2, '0'),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (sel) FontWeight.Black else FontWeight.SemiBold, fontSize = 13.sp),
+                        color = if (sel) Color.White else TextPrimary
+                    )
                 }
-                if (many) {
-                    Box(
-                        modifier = Modifier
-                            .height(40.dp)
-                            .glassFill(ChipShape, 0.12f).glassRim(ChipShape, 0.6f)
-                            .clickable { showAll = !showAll }
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            if (showAll) "Less" else "All ${current.episodes.size}",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
-                            color = AccentBright
-                        )
-                    }
+            }
+            if (many) {
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .glassFill(CircleShape, 0.28f).glassRim(CircleShape)
+                        .clickable { showAll = !showAll }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (showAll) "Less" else "All ${current.episodes.size}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                        color = AccentBright
+                    )
                 }
             }
         }
     }
 }
 
+/** A button that shows only its name; tapping it pops up its choices under it. */
 @Composable
-private fun CardTitle(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun OptionButton(
+    icon: ImageVector,
+    title: String,
+    choices: List<WatchChoice>,
+    tag: String,
+    modifier: Modifier,
+    startOpen: Boolean = false
+) {
+    var open by remember { mutableStateOf(startOpen) }
+    val enabled = choices.isNotEmpty()
+    Box(modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 46.dp)
+                .then(if (open) Modifier.glassAccent(ChipShape) else Modifier.glassFill(ChipShape, 0.14f).glassRim(ChipShape, 0.7f))
+                .clickable(enabled = enabled) { open = !open }
+                .padding(horizontal = 12.dp)
+                .testTag("wo_$tag"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = if (open) Color.White else AccentBright, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(7.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp),
+                color = if (open) Color.White else if (enabled) TextPrimary else TextMuted,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.width(5.dp))
+            Icon(
+                if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = if (open) Color.White else TextMuted,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = open && enabled,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(18.dp),
+            containerColor = SolidSurfaceVariant,
+            modifier = Modifier.widthIn(min = 170.dp).heightIn(max = 340.dp)
+        ) {
+            choices.forEach { c ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .clip(ChipShape)
+                        .then(if (c.selected) Modifier.glassAccent(ChipShape) else Modifier)
+                        .clickable { open = false; if (!c.selected) c.onPick() }
+                        .padding(horizontal = 14.dp, vertical = 11.dp)
+                        .testTag("${tag}_chip_${c.key}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (c.locked) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = if (c.selected) Color.White else TextMuted, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        c.label,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (c.selected) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 14.sp),
+                        color = if (c.selected) Color.White else TextPrimary,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (c.selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Small button: icon, a tiny name on top and the current choice, with ▾ / ▴. */
+@Composable
+private fun SmallButton(
+    icon: ImageVector,
+    title: String?,
+    value: String,
+    open: Boolean,
+    modifier: Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .then(if (open) Modifier.glassAccent(ChipShape) else Modifier.glassFill(ChipShape, 0.12f).glassRim(ChipShape, 0.6f))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = if (open) Color.White else AccentBright, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            if (title != null) Text(
+                title, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Medium),
+                color = if (open) Color.White.copy(alpha = 0.85f) else TextMuted, maxLines = 1
+            )
+            Text(
+                value, style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
+                color = if (open) Color.White else if (enabled) TextPrimary else TextMuted,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(2.dp))
+        Text(if (open) "▴" else "▾", fontSize = 11.sp, color = if (open) Color.White else TextMuted)
+    }
+}
+
+/** Small choice chip used inside an opened button. */
+@Composable
+private fun SmallChip(c: WatchChoice, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .height(38.dp)
+            .then(if (c.selected) Modifier.glassAccent(CircleShape) else Modifier.glassFill(CircleShape, 0.28f).glassRim(CircleShape))
+            .clickable(enabled = !c.selected) { c.onPick() }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (c.locked) {
+            Icon(Icons.Rounded.Lock, contentDescription = null, tint = if (c.selected) Color.White else TextMuted, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            c.label,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (c.selected) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 12.5.sp),
+            color = if (c.selected) Color.White else TextPrimary,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun CardTitle(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(5.dp, 18.dp).clip(RoundedCornerShape(3.dp))
                 .background(Brush.verticalGradient(listOf(AccentBright, CinedorMagenta)))
@@ -258,7 +397,7 @@ private fun SectionPill(icon: ImageVector, text: String) {
 @Composable
 private fun ChoiceColumn(items: List<WatchChoice>, tag: String) {
     var all by remember(items.size) { mutableStateOf(false) }
-    val max = 5
+    val max = 4
     // Keep the selected one visible even when the list is cut.
     val shown = if (items.size <= max + 1 || all) items else {
         val head = items.take(max)

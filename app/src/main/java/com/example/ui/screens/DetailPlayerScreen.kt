@@ -600,6 +600,7 @@ fun DetailPlayerScreen(
                         }
                     }
 
+                    com.example.ui.components.AniListStrip(displayItem)
                     if (displayItem.source == "tmdb") {
                         Spacer(modifier = Modifier.height(14.dp))
                         UpcomingReleaseBanner(
@@ -722,7 +723,14 @@ fun DetailPlayerScreen(
                         subtitles = subtitles,
                         qualities = qualities,
                         languageTitle = com.example.ui.components.RemoteConsole.config?.audioDubsTitle?.ifBlank { null }
-                            ?.takeIf { it.length <= 14 } ?: "Language"
+                            ?.takeIf { it.length <= 10 } ?: "Language",
+                        seasons = seasons.filter { it.episodes.isNotEmpty() }.map { se ->
+                            WatchChoice(
+                                key = "se_${se.seasonNumber}",
+                                label = se.title.ifBlank { "Season ${se.seasonNumber}" },
+                                selected = se.seasonNumber == state.selectedSeason
+                            ) { onSelectEpisode(se.seasonNumber, se.episodes.firstOrNull()?.episode ?: 1) }
+                        }
                     )
                     if (seasons.any { it.episodes.isNotEmpty() }) {
                         Spacer(modifier = Modifier.height(12.dp))
