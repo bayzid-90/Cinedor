@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.glassBubble
+import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -122,11 +124,45 @@ internal fun WatchOptionsCard(
             WatchAction(Icons.Rounded.HighQuality, "Quality", open == "q", "wo_quality") { if (qualities.isNotEmpty()) toggle("q") }
         ) + (if (seasons.size > 1) listOf(WatchAction(Icons.Rounded.VideoLibrary, "Season", open == "se", "wo_season") { toggle("se") }) else emptyList()) +
             (if (episodes.isNotEmpty()) listOf(WatchAction(Icons.Rounded.PlaylistPlay, "Episode", open == "ep", "wo_episode") { toggle("ep") }) else emptyList())
-        buttons.chunked(4).forEachIndexed { i, row ->
-            if (i > 0) Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                row.forEach { b -> MovieBoxActionPill(b.icon, b.label, b.active, b.onClick, b.tag, Modifier.weight(1f)) }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+        // Download: one wide glowing button. Everything else: a glass keypad (cells split by hairlines).
+        val primary = buttons.firstOrNull { it.tag == "detail_download_button" }
+        val rest = buttons.filter { it !== primary }
+        if (primary != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .shadow(16.dp, RoundedCornerShape(18.dp), ambientColor = AccentBright, spotColor = AccentBright)
+                    .glassAccent(RoundedCornerShape(18.dp))
+                    .clickable(onClick = primary.onClick)
+                    .testTag(primary.tag),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(primary.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    primary.label,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
+                    color = Color.White
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glassBubble(RoundedCornerShape(22.dp))
+        ) {
+            rest.chunked(4).forEachIndexed { i, row ->
+                if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    row.forEachIndexed { j, b ->
+                        if (j > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 12.dp).background(Color.White.copy(alpha = 0.12f)))
+                        KeypadCell(b, Modifier.weight(1f))
+                    }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
         androidx.compose.animation.AnimatedVisibility(
@@ -178,6 +214,36 @@ internal fun WatchOptionsCard(
                 }
             }
         }
+    }
+}
+
+/** One cell of the glass keypad: icon in a small glass dot, name underneath; lit when switched on. */
+@Composable
+private fun KeypadCell(b: WatchAction, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clickable(onClick = b.onClick)
+            .then(if (b.active) Modifier.background(Brush.verticalGradient(listOf(AccentBright.copy(alpha = 0.22f), Color.Transparent))) else Modifier)
+            .padding(vertical = 12.dp)
+            .testTag(b.tag),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier
+                .size(38.dp)
+                .then(if (b.active) Modifier.glassAccent(CircleShape) else Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(b.icon, contentDescription = b.label, tint = if (b.active) Color.White else TextPrimary, modifier = Modifier.size(21.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            b.label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp),
+            color = if (b.active) AccentBright else TextPrimary,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
     }
 }
 

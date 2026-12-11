@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.blur
 import com.example.ui.components.glassAccent
 import com.example.ui.components.glassFill
 import com.example.ui.components.glassRim
@@ -426,176 +429,200 @@ fun DetailPlayerScreen(
                 val displayItem = detail?.item ?: item
 
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                  // One solid-glass card: poster, title, chips, genres and the story.
-                  Column(
-                      modifier = Modifier
-                          .fillMaxWidth()
-                          .solidGlassCard(InfoCardShape)
-                          .padding(14.dp)
-                  ) {
-                    // Poster + title + info chips
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier = Modifier
-                                .width(100.dp)
-                                .height(146.dp)
-                                .shadow(14.dp, RoundedCornerShape(18.dp), ambientColor = CinedorMagenta, spotColor = CinedorMagenta)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(ObsidianSurfaceVariant)
-                                .glassRim(RoundedCornerShape(18.dp))
-                        ) {
-                            AsyncImage(
-                                model = displayItem.posterUrl.ifBlank { item.posterUrl }.ifBlank { displayItem.backdropUrl },
-                                contentDescription = displayItem.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = displayItem.title,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 20.sp,
-                                    lineHeight = 25.sp
-                                ),
-                                color = TextPrimary,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            // Caption line written in the Admin app for this title.
-                            val adminCaption = remember(displayItem.title) {
-                                com.example.data.remote.TitleEdits.caption(displayItem.title).ifBlank {
-                                    com.example.ui.components.RemoteConsole.config?.pinned
-                                        ?.firstOrNull { com.example.data.remote.TitleEdits.key(it.title) == com.example.data.remote.TitleEdits.key(displayItem.title) }
-                                        ?.caption.orEmpty()
-                                }
-                            }
-                            if (adminCaption.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = adminCaption,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = com.example.ui.theme.CinedorMagenta,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            val seasonCount = detail?.seasons?.size ?: 0
-                            DetailMetaChips(
-                                rating = displayItem.rating,
-                                chips = buildList {
-                                    if (displayItem.year.isNotBlank()) add(displayItem.year)
-                                    if (displayItem.country.isNotBlank()) add(displayItem.country)
-                                    if (seasonCount > 0) {
-                                        add("$seasonCount Season${if (seasonCount > 1) "s" else ""}")
-                                    } else if (detail?.durationText?.isNotBlank() == true) {
-                                        add(detail.durationText)
-                                    }
-                                    com.example.ui.components.AudioLangs.sorted(
-                                        detail?.audioLanguages.orEmpty().filter { it.isNotBlank() }
-                                            .map { com.example.ui.components.AudioLangs.canonical(it) }.distinct()
-                                    ) { it }.take(3).forEach { add(it) }
-                                }
-                            )
-                            if (displayItem.genres.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                GenrePills(displayItem.genres.filter { it.isNotBlank() }.take(4))
-                            }
+                    val seasonCount = detail?.seasons?.size ?: 0
+                    val audioList = com.example.ui.components.AudioLangs.sorted(
+                        detail?.audioLanguages.orEmpty().filter { it.isNotBlank() }
+                            .map { com.example.ui.components.AudioLangs.canonical(it) }.distinct()
+                    ) { it }
+                    val adminCaption = remember(displayItem.title) {
+                        com.example.data.remote.TitleEdits.caption(displayItem.title).ifBlank {
+                            com.example.ui.components.RemoteConsole.config?.pinned
+                                ?.firstOrNull { com.example.data.remote.TitleEdits.key(it.title) == com.example.data.remote.TitleEdits.key(displayItem.title) }
+                                ?.caption.orEmpty()
                         }
                     }
-
-                    // Synopsis with Show more / less
+                    val posterUrl = displayItem.posterUrl.ifBlank { item.posterUrl }.ifBlank { displayItem.backdropUrl }
                     val headerSynopsis = com.example.data.remote.TitleEdits.overview(displayItem.title)
                         .ifBlank { detail?.synopsis?.ifBlank { displayItem.description }.orEmpty() }
                         .ifBlank { displayItem.description }
-                    if (headerSynopsis.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(Color.Transparent, Color.White.copy(alpha = 0.22f), Color.Transparent)
-                                    )
-                                )
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = headerSynopsis,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
-                            color = TextSecondary,
-                            maxLines = if (infoExpanded) Int.MAX_VALUE else 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateContentSize()
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier
-                                .glassBubble(CircleShape)
-                                .clickable { infoExpanded = !infoExpanded }
-                                .padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (infoExpanded) "Show less" else "Show more",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                                color = AccentBright
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Icon(
-                                imageVector = if (infoExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+
+                    // ---- Poster-tinted glass panel: the poster, blurred, glows through frosted glass ----
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(InfoCardShape)
+                            .background(ObsidianSurfaceVariant)
+                    ) {
+                        if (posterUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = posterUrl,
                                 contentDescription = null,
-                                tint = AccentBright,
-                                modifier = Modifier.size(18.dp)
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .blur(46.dp)
+                                    .graphicsLayer { alpha = 0.55f; scaleX = 1.4f; scaleY = 1.4f }
                             )
                         }
-                    }
-                  }
-
-                    // Expandable Info Drawer (Synopsis + Cast, hidden by default just like MovieBox!)
-                    // Cast & stars: always shown (tap a face to see their other titles)
-                    AnimatedVisibility(visible = detail?.cast?.isNotEmpty() == true) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.62f))
+                                    )
+                                )
+                                .glassSheen(1f)
+                        )
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 12.dp)
-                                .solidGlassCard(InfoCardShape)
-                                .padding(vertical = 14.dp)
+                                .glassRim(InfoCardShape)
+                                .padding(14.dp)
                         ) {
-                            if (detail != null && detail.cast.isNotEmpty()) {
-                                val castList = detail.cast.distinctBy { it.id.ifBlank { it.name } }
-                                GlassSectionTitle("Cast", "${castList.size}", Modifier.padding(horizontal = 14.dp))
-                                Spacer(modifier = Modifier.height(10.dp))
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(108.dp)
+                                        .height(158.dp)
+                                        .shadow(18.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black, spotColor = Color.Black)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(ObsidianSurfaceVariant)
                                 ) {
+                                    AsyncImage(
+                                        model = posterUrl,
+                                        contentDescription = displayItem.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    // glass reflection over the poster
+                                    Box(Modifier.matchParentSize().glassSheen(0.9f).glassRim(RoundedCornerShape(20.dp)))
+                                }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    if (displayItem.genres.isNotEmpty()) {
+                                        Text(
+                                            text = displayItem.genres.filter { it.isNotBlank() }.take(3).joinToString("   ") { "#" + it.replace(" ", "") },
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.3.sp),
+                                            color = AccentBright,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                    }
+                                    Text(
+                                        text = displayItem.title,
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 22.sp,
+                                            lineHeight = 26.sp
+                                        ),
+                                        color = Color.White,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (adminCaption.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = adminCaption,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = AccentBright,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (audioList.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        AudioStrip(audioList)
+                                    }
+                                }
+                            }
+
+                            // Stat bar: one liquid-glass strip split into cells.
+                            val stats = buildList {
+                                if (displayItem.rating.isNotBlank()) add(Triple(displayItem.rating, "Rating", true))
+                                if (displayItem.year.isNotBlank()) add(Triple(displayItem.year, "Year", false))
+                                if (seasonCount > 0) add(Triple("$seasonCount", if (seasonCount > 1) "Seasons" else "Season", false))
+                                else if (detail?.durationText?.isNotBlank() == true) add(Triple(detail.durationText, "Length", false))
+                                if (displayItem.country.isNotBlank()) add(Triple(displayItem.country, "Country", false))
+                            }
+                            if (stats.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                StatBar(stats)
+                            }
+
+                            if (headerSynopsis.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                // Story in an inset glass well with an accent quote line.
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(Color.Black.copy(alpha = 0.28f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                                        .clickable { infoExpanded = !infoExpanded }
+                                        .padding(12.dp)
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .width(3.dp)
+                                            .height(if (infoExpanded) 48.dp else 40.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.verticalGradient(listOf(AccentBright, Color.Transparent)))
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = headerSynopsis,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
+                                            color = Color.White.copy(alpha = 0.82f),
+                                            maxLines = if (infoExpanded) Int.MAX_VALUE else 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.animateContentSize()
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = if (infoExpanded) "Less" else "Read more",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                                                color = AccentBright
+                                            )
+                                            Icon(
+                                                imageVector = if (infoExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                                contentDescription = null,
+                                                tint = AccentBright,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---- Cast: glass capsules (photo + name + role), scroll sideways ----
+                    AnimatedVisibility(visible = detail?.cast?.isNotEmpty() == true) {
+                        if (detail != null && detail.cast.isNotEmpty()) {
+                            val castList = detail.cast.distinctBy { it.id.ifBlank { it.name } }
+                            Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                                GlassSectionTitle("Cast", "${castList.size}", Modifier.padding(horizontal = 4.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     items(castList, key = { it.id.ifBlank { it.name } }) { member ->
-                                        Column(
+                                        Row(
                                             modifier = Modifier
-                                                .width(80.dp)
-                                                .clip(RoundedCornerShape(16.dp))
+                                                .widthIn(max = 210.dp)
+                                                .glassBubble(CircleShape)
                                                 .clickable { onOpenStaff(member) }
-                                                .padding(vertical = 4.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally
+                                                .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            // Glass ring: frosted bubble with an accent edge light around the photo.
                                             Box(
                                                 modifier = Modifier
-                                                    .size(68.dp)
-                                                    .glassBubble(CircleShape)
-                                                    .border(
-                                                        1.5.dp,
-                                                        Brush.linearGradient(listOf(AccentBright, CinedorMagenta.copy(alpha = 0.15f), AccentBright.copy(alpha = 0.7f))),
-                                                        CircleShape
-                                                    )
-                                                    .padding(4.dp)
+                                                    .size(44.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Brush.linearGradient(listOf(AccentBright, CinedorMagenta)))
+                                                    .padding(2.dp)
                                                     .clip(CircleShape)
                                                     .background(ObsidianSurfaceVariant),
                                                 contentAlignment = Alignment.Center
@@ -609,29 +636,30 @@ fun DetailPlayerScreen(
                                                     )
                                                 } else {
                                                     Text(
-                                                        text = member.name.take(2).uppercase(),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = TextSecondary
+                                                        text = member.name.take(1).uppercase(),
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                        color = TextPrimary
                                                     )
                                                 }
                                             }
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Text(
-                                                text = member.name,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                                                color = TextPrimary,
-                                                maxLines = 2,
-                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (member.role.isNotBlank()) {
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Column {
                                                 Text(
-                                                    text = member.role,
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                    color = TextMuted,
+                                                    text = member.name,
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                                                    color = TextPrimary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
+                                                if (member.role.isNotBlank()) {
+                                                    Text(
+                                                        text = member.role,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                        color = TextMuted,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -639,7 +667,6 @@ fun DetailPlayerScreen(
                             }
                         }
                     }
-
                     com.example.ui.components.AniListStrip(displayItem)
                     if (displayItem.source == "tmdb") {
                         Spacer(modifier = Modifier.height(14.dp))
@@ -726,13 +753,7 @@ fun DetailPlayerScreen(
                         }
                     }
 
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .fillMaxWidth()
-                        .solidGlassCard(InfoCardShape)
-                        .padding(horizontal = 8.dp, vertical = 14.dp)
-                ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     WatchOptionsCard(
                         actions = listOf(
                             WatchAction(Icons.Rounded.Download, "Download", true, "detail_download_button") { downloadSheetOpen = true },
@@ -1340,6 +1361,73 @@ private fun GlassSectionTitle(title: String, count: String, modifier: Modifier =
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
                 color = TextSecondary,
                 modifier = Modifier.glassBubble(CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+/** Rating · Year · Seasons · Country in one liquid-glass strip, split by hairlines. */
+@Composable
+private fun StatBar(stats: List<Triple<String, String, Boolean>>) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+            .glassBubble(RoundedCornerShape(18.dp))
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        stats.forEachIndexed { i, (value, label, star) ->
+            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 4.dp).background(Color.White.copy(alpha = 0.16f)))
+            Column(
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (star) {
+                        Icon(Icons.Rounded.Star, contentDescription = null, tint = CinemaGold, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(3.dp))
+                    }
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, letterSpacing = 0.4.sp),
+                    color = Color.White.copy(alpha = 0.55f),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** Audio languages: a small headphone icon then the languages as tiny outlined tags. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun AudioStrip(langs: List<String>) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.Headphones, contentDescription = "Audio", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
+        langs.take(4).forEach { l ->
+            Text(
+                text = l,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
+                color = Color.White,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
             )
         }
     }
