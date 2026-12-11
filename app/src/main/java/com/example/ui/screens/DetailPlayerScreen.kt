@@ -468,8 +468,8 @@ fun DetailPlayerScreen(
                         val posterShape = RoundedCornerShape(14.dp)
                         Box(
                             modifier = Modifier
-                                .width(104.dp)
-                                .height(150.dp)
+                                .width(84.dp)
+                                .height(120.dp)
                                 .shadow(14.dp, posterShape)
                                 .glassBubble(posterShape)
                         ) {
@@ -487,8 +487,8 @@ fun DetailPlayerScreen(
                                 text = displayItem.title,
                                 style = MaterialTheme.typography.headlineSmall.copy(
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 23.sp,
-                                    lineHeight = 27.sp
+                                    fontSize = 18.sp,
+                                    lineHeight = 22.sp
                                 ),
                                 color = TextPrimary,
                                 maxLines = 3,
@@ -504,7 +504,7 @@ fun DetailPlayerScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(7.dp))
                             val tagLang = splitTitleTag(displayItem.title).second
                             InfoChips(
                                 rating = displayItem.rating,
@@ -520,7 +520,7 @@ fun DetailPlayerScreen(
                                 Spacer(modifier = Modifier.height(9.dp))
                                 Text(
                                     text = displayItem.genres.filter { it.isNotBlank() }.take(3).joinToString("  •  "),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                                     color = AccentBright,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -530,7 +530,7 @@ fun DetailPlayerScreen(
                     }
 
                     // Big Play / Next button, then round Download and My List buttons.
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     val seasonsSorted = detail?.seasons.orEmpty().filter { it.episodes.isNotEmpty() }.sortedBy { it.seasonNumber }
                     val nextEp = run {
                         val cur = seasonsSorted.firstOrNull { it.seasonNumber == state.selectedSeason }
@@ -540,11 +540,11 @@ fun DetailPlayerScreen(
                     val playing = com.example.ui.components.PipState.videoPlaying
                     val ctxShare = LocalContext.current
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val pillShape = RoundedCornerShape(30.dp)
+                        val pillShape = RoundedCornerShape(23.dp)
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(58.dp)
+                                .height(44.dp)
                                 .shadow(16.dp, pillShape, ambientColor = AccentBright, spotColor = AccentBright)
                                 .glassAccent(pillShape)
                                 .clickable {
@@ -563,7 +563,7 @@ fun DetailPlayerScreen(
                                 },
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -572,7 +572,7 @@ fun DetailPlayerScreen(
                                     playing -> "Playing"
                                     else -> "Play"
                                 },
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 17.sp),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp),
                                 color = Color.White,
                                 maxLines = 1
                             )
@@ -600,10 +600,10 @@ fun DetailPlayerScreen(
 
                     // Story: three lines, "Show more" opens it all.
                     if (headerSynopsis.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = headerSynopsis,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
                             color = TextPrimary.copy(alpha = 0.9f),
                             maxLines = if (infoExpanded) Int.MAX_VALUE else 3,
                             overflow = TextOverflow.Ellipsis,
@@ -617,7 +617,7 @@ fun DetailPlayerScreen(
                         )
                         Text(
                             text = if (infoExpanded) "Show less" else "Show more",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 12.5.sp),
                             color = AccentBright,
                             modifier = Modifier
                                 .padding(top = 2.dp)
@@ -738,7 +738,7 @@ fun DetailPlayerScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = "${shownSeason.episodes.size} Episodes",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                                 color = TextSecondary
                             )
                         }
@@ -749,23 +749,23 @@ fun DetailPlayerScreen(
                                     val sel = se.seasonNumber == shownSeason.seasonNumber
                                     Row(
                                         modifier = Modifier
-                                            .height(46.dp)
+                                            .height(34.dp)
                                             .then(if (sel) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape))
                                             .clickable { if (!sel) onSelectEpisode(se.seasonNumber, se.episodes.minOf { it.episode }) }
-                                            .padding(horizontal = 20.dp)
+                                            .padding(horizontal = 14.dp)
                                             .testTag("season_pill_${se.seasonNumber}"),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
                                             text = se.title.ifBlank { "Season ${se.seasonNumber}" },
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 15.5.sp),
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 13.sp),
                                             color = if (sel) Color.White else TextPrimary,
                                             maxLines = 1
                                         )
                                         Spacer(modifier = Modifier.width(7.dp))
                                         Text(
                                             text = se.episodes.size.toString(),
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
                                             color = if (sel) Color.White.copy(alpha = 0.8f) else TextSecondary
                                         )
                                     }
@@ -779,7 +779,7 @@ fun DetailPlayerScreen(
                             val cur = eps.firstOrNull { it.episode == state.selectedEpisode && it.season == state.selectedSeason }
                             if (cur != null && cur !in head) head + cur else head
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             shownEps.forEach { ep ->
                                 EpisodeGlassCard(
                                     episode = ep,
@@ -822,14 +822,14 @@ fun DetailPlayerScreen(
                                     items(castList, key = { it.id.ifBlank { it.name } }) { member ->
                                         Column(
                                             modifier = Modifier
-                                                .width(84.dp)
+                                                .width(68.dp)
                                                 .clip(RoundedCornerShape(14.dp))
                                                 .clickable { onOpenStaff(member) },
                                             horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(76.dp)
+                                                    .size(58.dp)
                                                     .glassBubble(CircleShape),
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -847,7 +847,7 @@ fun DetailPlayerScreen(
                                             Spacer(modifier = Modifier.height(7.dp))
                                             Text(
                                                 text = member.name,
-                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                                                 color = TextPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -855,7 +855,7 @@ fun DetailPlayerScreen(
                                             if (member.role.isNotBlank()) {
                                                 Text(
                                                     text = member.role,
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                                                     color = TextSecondary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -1453,14 +1453,14 @@ private fun InfoChips(rating: String, parts: List<String>) {
         val r = rating.trim().toDoubleOrNull()?.takeIf { it > 0 }
         if (r != null) {
             Row(
-                modifier = Modifier.glassBubble(shape).padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.glassBubble(shape).padding(horizontal = 7.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFC94D), modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFC94D), modifier = Modifier.size(12.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = String.format(java.util.Locale.US, "%.1f", r),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.5.sp),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 11.5.sp),
                     color = TextPrimary
                 )
             }
@@ -1468,10 +1468,10 @@ private fun InfoChips(rating: String, parts: List<String>) {
         parts.filter { it.isNotBlank() }.distinct().forEach { p ->
             Text(
                 text = p,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp),
                 color = TextPrimary.copy(alpha = 0.92f),
                 maxLines = 1,
-                modifier = Modifier.glassBubble(shape).padding(horizontal = 10.dp, vertical = 6.dp)
+                modifier = Modifier.glassBubble(shape).padding(horizontal = 7.dp, vertical = 3.dp)
             )
         }
     }
@@ -1482,13 +1482,13 @@ private fun InfoChips(rating: String, parts: List<String>) {
 private fun RoundGlassButton(icon: ImageVector, label: String, active: Boolean, tag: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(54.dp)
+            .size(44.dp)
             .then(if (active) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape))
             .clickable(onClick = onClick)
             .testTag(tag),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = label, tint = if (active) Color.White else TextPrimary, modifier = Modifier.size(25.dp))
+        Icon(icon, contentDescription = label, tint = if (active) Color.White else TextPrimary, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -1498,14 +1498,14 @@ private fun DetailSectionTitle(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(width = 4.dp, height = 20.dp)
+                .size(width = 3.dp, height = 16.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(AccentBright)
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = text,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 18.sp),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp),
             color = TextPrimary
         )
     }
@@ -1519,7 +1519,7 @@ private fun EpisodeGlassCard(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1528,15 +1528,15 @@ private fun EpisodeGlassCard(
             .then(if (selected) Modifier.border(1.5.dp, AccentBright.copy(alpha = 0.85f), shape) else Modifier)
             .clip(shape)
             .clickable(onClick = onClick)
-            .padding(8.dp)
+            .padding(6.dp)
             .testTag("episode_card_${episode.season}_${episode.episode}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val thumbShape = RoundedCornerShape(14.dp)
         Box(
             modifier = Modifier
-                .width(128.dp)
-                .height(74.dp)
+                .width(104.dp)
+                .height(60.dp)
                 .clip(thumbShape)
                 .glassBubble(thumbShape)
         ) {
@@ -1550,7 +1550,7 @@ private fun EpisodeGlassCard(
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(32.dp)
+                    .size(26.dp)
                     .glassBubble(CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -1558,22 +1558,22 @@ private fun EpisodeGlassCard(
                     if (selected) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "Episode ${episode.episode}",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.5.sp),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
                 color = AccentBright
             )
             val name = episode.title.takeUnless { it.isBlank() || it.equals("Episode ${episode.episode}", true) }
             if (name != null) {
                 Text(
                     text = name,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
                     color = TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis

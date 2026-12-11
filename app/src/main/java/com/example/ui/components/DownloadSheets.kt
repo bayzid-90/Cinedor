@@ -210,19 +210,19 @@ internal object DownloadJobs {
 private fun SheetChip(text: String, selected: Boolean, modifier: Modifier = Modifier, sub: String = "", onClick: () -> Unit) {
     Row(
         modifier = modifier
-            .height(42.dp)
+            .height(34.dp)
             .then(if (selected) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape))
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selected) {
-            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(5.dp))
         }
         Text(
             text,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 14.5.sp),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 12.5.sp),
             color = if (selected) Color.White else TextPrimary,
             maxLines = 1
         )
@@ -230,7 +230,7 @@ private fun SheetChip(text: String, selected: Boolean, modifier: Modifier = Modi
             Spacer(Modifier.width(6.dp))
             Text(
                 sub,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
                 color = if (selected) Color.White.copy(alpha = 0.82f) else TextSecondary,
                 maxLines = 1
             )
@@ -243,11 +243,11 @@ private fun GlassCheck(checked: Boolean) {
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier
-            .size(26.dp)
+            .size(20.dp)
             .then(if (checked) Modifier.glassAccent(shape) else Modifier.glassBubble(shape)),
         contentAlignment = Alignment.Center
     ) {
-        if (checked) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+        if (checked) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
     }
 }
 
@@ -255,7 +255,7 @@ private fun GlassCheck(checked: Boolean) {
 private fun SheetLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.5.sp),
         color = TextPrimary,
         modifier = modifier
     )
@@ -267,13 +267,13 @@ private fun SheetHeader(title: String, subtitle: String, onClose: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 24.sp),
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 19.sp),
                 color = TextPrimary
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 subtitle,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                 color = TextSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -282,12 +282,12 @@ private fun SheetHeader(title: String, subtitle: String, onClose: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Box(
             Modifier
-                .size(42.dp)
+                .size(34.dp)
                 .glassBubble(CircleShape)
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TextPrimary, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TextPrimary, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -297,7 +297,7 @@ private fun SheetHeader(title: String, subtitle: String, onClose: () -> Unit) {
 private fun SubtitlePicker(names: List<String>, chosen: Set<String>, onToggle: (String) -> Unit) {
     if (names.isEmpty()) return
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier
             .fillMaxWidth()
@@ -308,16 +308,16 @@ private fun SubtitlePicker(names: List<String>, chosen: Set<String>, onToggle: (
                 .fillMaxWidth()
                 .clip(shape)
                 .clickable { open = !open }
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Subtitles", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 15.5.sp), color = TextPrimary)
+                Text("Subtitles", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.5.sp), color = TextPrimary)
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "${names.size} language${if (names.size == 1) "" else "s"} · " +
                         if (chosen.isEmpty()) "none selected" else chosen.joinToString(", "),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
                     color = AccentBright,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -327,7 +327,7 @@ private fun SubtitlePicker(names: List<String>, chosen: Set<String>, onToggle: (
                 if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                 contentDescription = null,
                 tint = TextSecondary,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(21.dp)
             )
         }
         AnimatedVisibility(open) {
@@ -338,12 +338,12 @@ private fun SubtitlePicker(names: List<String>, chosen: Set<String>, onToggle: (
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .clickable { onToggle(n) }
-                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         GlassCheck(n in chosen)
                         Spacer(Modifier.width(14.dp))
-                        Text(n, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), color = TextPrimary)
+                        Text(n, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp), color = TextPrimary)
                     }
                 }
             }
@@ -358,18 +358,18 @@ private fun LocationRow() {
         Modifier
             .fillMaxWidth()
             .glassBubble(shape)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Rounded.Folder, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(12.dp))
+        Icon(Icons.Rounded.Folder, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(10.dp))
         Text(
             "Internal storage (app)",
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
             color = TextPrimary,
             modifier = Modifier.weight(1f)
         )
-        Text("Me › Downloads", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = AccentBright)
+        Text("Me › Downloads", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp), color = AccentBright)
     }
 }
 
@@ -378,7 +378,7 @@ private fun BigDownloadButton(text: String, enabled: Boolean, modifier: Modifier
     val shape = CircleShape
     Row(
         modifier = modifier
-            .height(58.dp)
+            .height(46.dp)
             .then(if (enabled) Modifier.shadow(18.dp, shape, ambientColor = AccentBright, spotColor = AccentBright).glassAccent(shape) else Modifier.glassBubble(shape))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 18.dp)
@@ -386,11 +386,11 @@ private fun BigDownloadButton(text: String, enabled: Boolean, modifier: Modifier
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Rounded.Download, contentDescription = null, tint = if (enabled) Color.White else TextMuted, modifier = Modifier.size(22.dp))
+        Icon(Icons.Rounded.Download, contentDescription = null, tint = if (enabled) Color.White else TextMuted, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(
             text,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.5.sp),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp),
             color = if (enabled) Color.White else TextMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -456,7 +456,7 @@ internal fun MovieDownloadBody(
     val files = remember(streams) { streams.filter { it.isDownloadable() } }
     val languages = remember(files) { AudioLangs.sorted(files.map { downloadLangOf(it) }.distinct()) { it } }
     var lang by remember(languages) { mutableStateOf(languages.firstOrNull().orEmpty()) }
-    val rows = remember(files, lang) { QualityLadder.choices(files.filter { downloadLangOf(it) == lang }.ifEmpty { files }) }
+    val rows = remember(files, lang) { QualityLadder.choices(files.filter { downloadLangOf(it) == lang }.ifEmpty { files }).distinctBy { it.title } }
     var picked by remember(rows) { mutableStateOf(rows.firstOrNull()?.stream) }
     val subNames = remember(captions) { captions.map { it.label.ifBlank { it.language } }.filter { it.isNotBlank() }.distinct() }
     var subs by remember { mutableStateOf(setOf<String>()) }
@@ -464,7 +464,7 @@ internal fun MovieDownloadBody(
     Column(
         Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.9f)
+            .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.9f).dp)
             .sheetGlass(SheetShape)
             .navigationBarsPadding()
     ) {
@@ -478,10 +478,10 @@ internal fun MovieDownloadBody(
         )
         LazyColumn(
             Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
                 .fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             item { SheetHeader("Download", title, onDismiss) }
             if (files.isEmpty()) {
@@ -493,7 +493,7 @@ internal fun MovieDownloadBody(
                         color = TextSecondary,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .glassBubble(RoundedCornerShape(20.dp))
+                            .glassBubble(RoundedCornerShape(16.dp))
                             .padding(18.dp)
                     )
                 }
@@ -512,7 +512,7 @@ internal fun MovieDownloadBody(
                 item { SheetLabel("Quality") }
                 items(rows, key = { "${it.step?.value}_${it.server}_${it.variant}_${it.stream.url}" }) { ch ->
                     val sel = picked?.url == ch.stream.url
-                    val shape = RoundedCornerShape(22.dp)
+                    val shape = RoundedCornerShape(16.dp)
                     val size = prettySize(ch.stream.sizeText)
                     Row(
                         Modifier
@@ -520,22 +520,22 @@ internal fun MovieDownloadBody(
                             .glassBubble(shape)
                             .then(if (sel) Modifier.border(1.6.dp, AccentBright.copy(alpha = 0.9f), shape) else Modifier)
                             .clickable { picked = ch.stream }
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             ch.title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 13.sp),
                             color = if (sel) Color.White else TextPrimary,
                             modifier = Modifier
                                 .then(if (sel) Modifier.glassAccent(RoundedCornerShape(12.dp)) else Modifier.glassFill(RoundedCornerShape(12.dp), 0.2f))
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
                         )
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                ch.server?.let { "Server $it" } ?: (ch.badge ?: "Video"),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.5.sp),
+                                "Cinedor ${ch.title}",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
                                 color = TextPrimary
                             )
                             Text(
@@ -543,19 +543,19 @@ internal fun MovieDownloadBody(
                                     ch.stream.format.ifBlank { "mp4" }.uppercase(),
                                     if (PremiumAccess.isLocked(ch.stream)) "Premium" else ""
                                 ).filter { it.isNotBlank() }.joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
                                 color = TextSecondary
                             )
                         }
                         if (size.isNotBlank()) Text(
                             size,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
                             color = TextPrimary
                         )
                         if (sel) {
                             Spacer(Modifier.width(10.dp))
-                            Box(Modifier.size(24.dp).glassAccent(CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Box(Modifier.size(20.dp).glassAccent(CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
                             }
                         }
                     }
@@ -566,7 +566,7 @@ internal fun MovieDownloadBody(
         val p = picked
         BigDownloadButton(
             text = if (p == null) "Download" else buildString {
-                append("Download · ")
+                append("Download Cinedor ")
                 append(QualityLadder.stepFor(QualityLadder.valueOf(p))?.label ?: p.quality.ifBlank { "Video" })
                 prettySize(p.sizeText).takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
             },
@@ -654,7 +654,7 @@ internal fun EpisodeDownloadBody(
     Column(
         Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.92f)
+            .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.92f).dp)
             .sheetGlass(SheetShape)
             .navigationBarsPadding()
     ) {
@@ -668,10 +668,10 @@ internal fun EpisodeDownloadBody(
         )
         LazyColumn(
             Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
                 .fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             item {
                 Box(Modifier.padding(horizontal = 18.dp)) {
@@ -731,7 +731,7 @@ internal fun EpisodeDownloadBody(
             }
             // The shown season's episodes as a tick list.
             if (season != null) item {
-                val shape = RoundedCornerShape(22.dp)
+                val shape = RoundedCornerShape(16.dp)
                 Column(
                     Modifier
                         .padding(horizontal = 18.dp)
@@ -750,8 +750,8 @@ internal fun EpisodeDownloadBody(
                                 .clip(RoundedCornerShape(16.dp))
                                 .then(if (on) Modifier.glassBubble(RoundedCornerShape(16.dp)) else Modifier)
                                 .clickable { chosen = if (on) chosen - key else chosen + key }
-                                .heightIn(min = 48.dp)
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .heightIn(min = 38.dp)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
                                 .testTag("dl_ep_${ep.season}_${ep.episode}"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -762,7 +762,7 @@ internal fun EpisodeDownloadBody(
                                     append("E").append(ep.episode)
                                     if (ep.title.isNotBlank() && !ep.title.equals("Episode ${ep.episode}", true)) append(" · ").append(ep.title)
                                 },
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                                 color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -787,12 +787,12 @@ internal fun EpisodeDownloadBody(
         ) {
             Text(
                 "Cancel",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
                 color = TextSecondary,
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable(onClick = onDismiss)
-                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             )
             Spacer(Modifier.width(10.dp))
             BigDownloadButton(
