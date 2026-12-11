@@ -80,6 +80,47 @@ internal fun downloadLangOf(o: StreamOption): String {
     return if (a.isBlank() || "orig" in l) "Original" else AudioLangs.canonical(a)
 }
 
+/**
+ * Some links don't say how big the file is. Ask the server for the first byte only: its answer
+ * carries the full size ("Content-Range: bytes 0-0/<size>"), so nothing is downloaded.
+ */
+internal object FileSizes {
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val client by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .dns(com.example.data.remote.SmartDns)
+            .addInterceptor(com.example.data.remote.MultiNet)
+            .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    fun cached(url: String): Long? = known[url]
+
+    suspend fun of(o: StreamOption): Long? = withContext(Dispatchers.IO) {
+        known[o.url]?.let { return@withContext it }
+        val u = o.url.lowercase()
+        if (!u.startsWith("http") || ".m3u8" in u || ".mpd" in u) return@withContext null
+        runCatching {
+            val b = okhttp3.Request.Builder().url(o.url).get()
+                .header("Range", "bytes=0-0")
+                .header("Accept-Encoding", "identity")
+            o.headers.forEach { (k, v) -> if (!k.equals("Range", true)) b.header(k, v) }
+            if (o.headers.keys.none { it.equals("User-Agent", true) }) {
+                b.header("User-Agent", com.example.data.remote.MovieBoxDirectClient.CHROME_USER_AGENT)
+            }
+            client.newCall(b.build()).execute().use { r ->
+                val type = r.header("Content-Type").orEmpty().lowercase()
+                if (!r.isSuccessful || "text" in type || "json" in type || "xml" in type) return@use null
+                r.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                    ?: if (r.code == 200) r.header("Content-Length")?.toLongOrNull() else null
+            }
+        }.getOrNull()?.takeIf { it > 0 }?.also { known[o.url] = it }
+    }
+}
+
 /** Subtitle files saved next to a video: "<video name>.<language>.vtt|srt". */
 internal object SubtitleSidecars {
     private val client by lazy {
@@ -460,6 +501,14 @@ internal fun MovieDownloadBody(
     var picked by remember(rows) { mutableStateOf(rows.firstOrNull()?.stream) }
     val subNames = remember(captions) { captions.map { it.label.ifBlank { it.language } }.filter { it.isNotBlank() }.distinct() }
     var subs by remember { mutableStateOf(setOf<String>()) }
+    // Sizes the links don't carry are asked from the server (only the first byte is fetched).
+    val probed = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    androidx.compose.runtime.LaunchedEffect(rows) {
+        rows.map { it.stream }.filter { prettySize(it.sizeText).isBlank() && it.url !in probed }.forEach { o ->
+            launch { FileSizes.of(o)?.let { probed[o.url] = prettySize(it.toString()) } }
+        }
+    }
+    fun sizeOf(o: StreamOption): String = prettySize(o.sizeText).ifBlank { probed[o.url].orEmpty() }
 
     Column(
         Modifier
@@ -513,7 +562,7 @@ internal fun MovieDownloadBody(
                 items(rows, key = { "${it.step?.value}_${it.server}_${it.variant}_${it.stream.url}" }) { ch ->
                     val sel = picked?.url == ch.stream.url
                     val shape = RoundedCornerShape(16.dp)
-                    val size = prettySize(ch.stream.sizeText)
+                    val size = sizeOf(ch.stream)
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -568,7 +617,7 @@ internal fun MovieDownloadBody(
             text = if (p == null) "Download" else buildString {
                 append("Download Cinedor ")
                 append(QualityLadder.stepFor(QualityLadder.valueOf(p))?.label ?: p.quality.ifBlank { "Video" })
-                prettySize(p.sizeText).takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
+                sizeOf(p).takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
             },
             enabled = p != null,
             modifier = Modifier

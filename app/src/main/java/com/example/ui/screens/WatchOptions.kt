@@ -230,16 +230,16 @@ private fun IconAction(b: WatchAction, modifier: Modifier = Modifier) {
     ) {
         Box(
             Modifier
-                .size(38.dp)
+                .size(46.dp)
                 .then(if (b.active) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(b.icon, contentDescription = b.label, tint = if (b.active) Color.White else TextPrimary, modifier = Modifier.size(18.dp))
+            Icon(b.icon, contentDescription = b.label, tint = if (b.active) Color.White else TextPrimary, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.height(6.dp))
         Text(
             b.label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, fontSize = 10.5.sp),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, fontSize = 12.5.sp),
             color = if (b.active) AccentBright else TextSecondary,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis

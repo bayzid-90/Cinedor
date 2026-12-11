@@ -540,11 +540,11 @@ fun DetailPlayerScreen(
                     val playing = com.example.ui.components.PipState.videoPlaying
                     val ctxShare = LocalContext.current
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val pillShape = RoundedCornerShape(23.dp)
+                        val pillShape = RoundedCornerShape(26.dp)
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
+                                .height(50.dp)
                                 .shadow(16.dp, pillShape, ambientColor = AccentBright, spotColor = AccentBright)
                                 .glassAccent(pillShape)
                                 .clickable {
@@ -563,7 +563,7 @@ fun DetailPlayerScreen(
                                 },
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(23.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -572,7 +572,7 @@ fun DetailPlayerScreen(
                                     playing -> "Playing"
                                     else -> "Play"
                                 },
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
                                 color = Color.White,
                                 maxLines = 1
                             )
@@ -603,7 +603,7 @@ fun DetailPlayerScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = headerSynopsis,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
                             color = TextPrimary.copy(alpha = 0.9f),
                             maxLines = if (infoExpanded) Int.MAX_VALUE else 3,
                             overflow = TextOverflow.Ellipsis,
@@ -617,7 +617,7 @@ fun DetailPlayerScreen(
                         )
                         Text(
                             text = if (infoExpanded) "Show less" else "Show more",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 12.5.sp),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
                             color = AccentBright,
                             modifier = Modifier
                                 .padding(top = 2.dp)
@@ -1482,13 +1482,13 @@ private fun InfoChips(rating: String, parts: List<String>) {
 private fun RoundGlassButton(icon: ImageVector, label: String, active: Boolean, tag: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(50.dp)
             .then(if (active) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape))
             .clickable(onClick = onClick)
             .testTag(tag),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = label, tint = if (active) Color.White else TextPrimary, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = label, tint = if (active) Color.White else TextPrimary, modifier = Modifier.size(23.dp))
     }
 }
 
