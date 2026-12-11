@@ -92,11 +92,19 @@ internal fun enqueueVideoDownload(
     title: String,
     option: StreamOption,
     posterUrl: String = ""
-): Boolean {
+): Boolean = enqueueVideoDownloadFile(context, title, option, posterUrl) != null
+
+/** Same as [enqueueVideoDownload] but gives back the file path (null when it couldn't start). */
+internal fun enqueueVideoDownloadFile(
+    context: Context,
+    title: String,
+    option: StreamOption,
+    posterUrl: String = ""
+): String? {
     return runCatching {
         val quality = option.quality.ifBlank { option.label }.ifBlank { "HD" }
         val fileName = "${safeFileName("$title [$quality]")}_${System.currentTimeMillis() % 100000}.${guessExtension(option)}"
-        val dir = DownloadStore.downloadDir(context) ?: return false
+        val dir = DownloadStore.downloadDir(context) ?: return null
         val file = java.io.File(dir, fileName)
         val headers = LinkedHashMap<String, String>()
         option.headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) headers[k] = v }
@@ -113,8 +121,8 @@ internal fun enqueueVideoDownload(
                 createdAt = System.currentTimeMillis()
             )
         )
-        true
-    }.getOrDefault(false)
+        file.absolutePath
+    }.getOrNull()
 }
 
 /**
@@ -350,7 +358,7 @@ internal fun DownloadSheetBody(
 }
 
 /** "802 MB" / "1.3 GB" from a byte count; text that is already readable is kept. */
-private fun prettySize(raw: String): String {
+internal fun prettySize(raw: String): String {
     val t = raw.trim()
     val bytes = t.toLongOrNull() ?: return t
     if (bytes <= 0) return ""

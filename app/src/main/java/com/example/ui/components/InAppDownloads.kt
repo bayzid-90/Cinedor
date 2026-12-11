@@ -184,6 +184,7 @@ object DownloadStore {
             dm.remove(record.id)
         }
         runCatching { File(record.filePath).takeIf { it.exists() }?.delete() }
+        SubtitleSidecars.deleteFor(record.filePath)
         writeAll(context, readAll(context).filterNot { it.id == record.id })
     }
 
@@ -557,7 +558,20 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
 
     val player = remember(record.filePath) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(File(record.filePath))))
+            // Subtitles saved next to the file ("<name>.<language>.vtt|srt") play along; the first is on.
+            val subs = SubtitleSidecars.find(record.filePath).mapIndexed { i, f ->
+                MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(f))
+                    .setMimeType(if (f.name.endsWith(".srt", true)) androidx.media3.common.MimeTypes.APPLICATION_SUBRIP else androidx.media3.common.MimeTypes.TEXT_VTT)
+                    .setLabel(SubtitleSidecars.languageOf(record.filePath, f))
+                    .setSelectionFlags(if (i == 0) androidx.media3.common.C.SELECTION_FLAG_DEFAULT else 0)
+                    .build()
+            }
+            setMediaItem(
+                MediaItem.Builder()
+                    .setUri(Uri.fromFile(File(record.filePath)))
+                    .setSubtitleConfigurations(subs)
+                    .build()
+            )
             prepare()
             playWhenReady = true
         }

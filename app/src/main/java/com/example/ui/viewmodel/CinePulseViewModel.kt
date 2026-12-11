@@ -1465,6 +1465,16 @@ class CinePulseViewModel(
         loadStreamForEpisode(item, season, episode, isMovie = false)
     }
 
+    /** Links of one episode, for downloading several episodes at once (doesn't touch the player). */
+    suspend fun streamsForEpisode(item: MediaItem, season: Int, episode: Int): Pair<List<StreamOption>, List<CaptionTrack>> {
+        val lang = preferences.value.language.code
+        val first = runCatching { apiClient.getStreams(item = item, isMovie = false, season = season, episode = episode, lang = lang) }.getOrNull()
+        if (first != null && first.first.isNotEmpty()) return first
+        return runCatching {
+            apiClient.getStreams(item = item, isMovie = false, season = season, episode = episode, lang = lang, forceRefresh = true)
+        }.getOrDefault(emptyList<StreamOption>() to emptyList())
+    }
+
     fun loadStreamForEpisode(
         item: MediaItem,
         season: Int,
