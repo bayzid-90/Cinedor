@@ -351,8 +351,8 @@ fun AppUpdatePrompt(manualCheck: Boolean = false, onFinished: () -> Unit = {}) {
             modifier = Modifier
                 .padding(22.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(30.dp))
-                .background(ObsidianCard)
+                .glassFill(RoundedCornerShape(30.dp), 0.36f)
+                .glassRim(RoundedCornerShape(30.dp))
         ) {
             // Gradient header: Cinedor logo with a breathing glow; while downloading, a progress
             // ring wraps around the logo.

@@ -65,6 +65,9 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -422,16 +425,24 @@ fun DetailPlayerScreen(
                 val detail: MediaDetail? = (state.detailState as? UiState.Success)?.data
                 val displayItem = detail?.item ?: item
 
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                  // One solid-glass card: poster, title, chips, genres and the story.
+                  Column(
+                      modifier = Modifier
+                          .fillMaxWidth()
+                          .solidGlassCard(InfoCardShape)
+                          .padding(14.dp)
+                  ) {
                     // Poster + title + info chips
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Box(
                             modifier = Modifier
-                                .width(92.dp)
-                                .height(134.dp)
-                                .shadow(6.dp, RoundedCornerShape(14.dp))
-                                .clip(RoundedCornerShape(14.dp))
+                                .width(100.dp)
+                                .height(146.dp)
+                                .shadow(14.dp, RoundedCornerShape(18.dp), ambientColor = CinedorMagenta, spotColor = CinedorMagenta)
+                                .clip(RoundedCornerShape(18.dp))
                                 .background(ObsidianSurfaceVariant)
+                                .glassRim(RoundedCornerShape(18.dp))
                         ) {
                             AsyncImage(
                                 model = displayItem.posterUrl.ifBlank { item.posterUrl }.ifBlank { displayItem.backdropUrl },
@@ -446,8 +457,8 @@ fun DetailPlayerScreen(
                                 text = displayItem.title,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 19.sp,
-                                    lineHeight = 23.sp
+                                    fontSize = 20.sp,
+                                    lineHeight = 25.sp
                                 ),
                                 color = TextPrimary,
                                 maxLines = 3,
@@ -491,13 +502,7 @@ fun DetailPlayerScreen(
                             )
                             if (displayItem.genres.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = displayItem.genres.filter { it.isNotBlank() }.take(4).joinToString("  •  "),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
-                                    color = CinedorMagenta,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                GenrePills(displayItem.genres.filter { it.isNotBlank() }.take(4))
                             }
                         }
                     }
@@ -507,25 +512,51 @@ fun DetailPlayerScreen(
                         .ifBlank { detail?.synopsis?.ifBlank { displayItem.description }.orEmpty() }
                         .ifBlank { displayItem.description }
                     if (headerSynopsis.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color.Transparent, Color.White.copy(alpha = 0.22f), Color.Transparent)
+                                    )
+                                )
+                        )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = headerSynopsis,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
                             color = TextSecondary,
                             maxLines = if (infoExpanded) Int.MAX_VALUE else 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (infoExpanded) "Show less" else "Show more",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = CinedorMagenta,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .padding(top = 4.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { infoExpanded = !infoExpanded }
-                                .padding(vertical = 2.dp)
+                                .fillMaxWidth()
+                                .animateContentSize()
                         )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .glassBubble(CircleShape)
+                                .clickable { infoExpanded = !infoExpanded }
+                                .padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (infoExpanded) "Show less" else "Show more",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                                color = AccentBright
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Icon(
+                                imageVector = if (infoExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = AccentBright,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
+                  }
 
                     // Expandable Info Drawer (Synopsis + Cast, hidden by default just like MovieBox!)
                     // Cast & stars: always shown (tap a face to see their other titles)
@@ -534,29 +565,38 @@ fun DetailPlayerScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 12.dp)
+                                .solidGlassCard(InfoCardShape)
+                                .padding(vertical = 14.dp)
                         ) {
                             if (detail != null && detail.cast.isNotEmpty()) {
-                                Text(
-                                    text = "Cast",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp),
-                                    color = TextPrimary
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(detail.cast.distinctBy { it.id.ifBlank { it.name } }, key = { it.id.ifBlank { it.name } }) { member ->
+                                val castList = detail.cast.distinctBy { it.id.ifBlank { it.name } }
+                                GlassSectionTitle("Cast", "${castList.size}", Modifier.padding(horizontal = 14.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)
+                                ) {
+                                    items(castList, key = { it.id.ifBlank { it.name } }) { member ->
                                         Column(
                                             modifier = Modifier
-                                                .width(76.dp)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .width(80.dp)
+                                                .clip(RoundedCornerShape(16.dp))
                                                 .clickable { onOpenStaff(member) }
                                                 .padding(vertical = 4.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
+                                            // Glass ring: frosted bubble with an accent edge light around the photo.
                                             Box(
                                                 modifier = Modifier
-                                                    .size(62.dp)
+                                                    .size(68.dp)
+                                                    .glassBubble(CircleShape)
+                                                    .border(
+                                                        1.5.dp,
+                                                        Brush.linearGradient(listOf(AccentBright, CinedorMagenta.copy(alpha = 0.15f), AccentBright.copy(alpha = 0.7f))),
+                                                        CircleShape
+                                                    )
+                                                    .padding(4.dp)
                                                     .clip(CircleShape)
-                                                    .border(2.dp, CinedorMagenta.copy(alpha = 0.5f), CircleShape)
                                                     .background(ObsidianSurfaceVariant),
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -575,7 +615,7 @@ fun DetailPlayerScreen(
                                                     )
                                                 }
                                             }
-                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Spacer(modifier = Modifier.height(6.dp))
                                             Text(
                                                 text = member.name,
                                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
@@ -686,7 +726,13 @@ fun DetailPlayerScreen(
                         }
                     }
 
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .fillMaxWidth()
+                        .solidGlassCard(InfoCardShape)
+                        .padding(horizontal = 8.dp, vertical = 14.dp)
+                ) {
                     WatchOptionsCard(
                         actions = listOf(
                             WatchAction(Icons.Rounded.Download, "Download", true, "detail_download_button") { downloadSheetOpen = true },
@@ -1125,8 +1171,11 @@ internal fun MovieBoxActionPill(
     ) {
         Box(
             modifier = Modifier
-                .size(50.dp)
-                .then(if (active) Modifier.glassAccent(CircleShape) else Modifier.glassFill(CircleShape, 0.28f).glassRim(CircleShape)),
+                .size(54.dp)
+                .then(
+                    if (active) Modifier.shadow(10.dp, CircleShape, ambientColor = CinedorMagenta, spotColor = CinedorMagenta).glassAccent(CircleShape)
+                    else Modifier.glassBubble(CircleShape)
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1151,11 +1200,11 @@ internal fun MovieBoxActionPill(
 private fun CommentCard(comment: CommentItem) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = ObsidianCard,
+        color = Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
-            .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
+            .glassFill(RoundedCornerShape(16.dp), 0.32f).glassRim(RoundedCornerShape(16.dp))
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -1197,8 +1246,11 @@ private fun DetailMetaChips(rating: String, chips: List<String>) {
         if (rating.isNotBlank()) {
             Row(
                 modifier = Modifier
-                    .glassBubble(RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(CinemaGold.copy(alpha = 0.30f), CinemaGold.copy(alpha = 0.12f))))
+                    .glassSheen(0.8f)
+                    .border(1.dp, CinemaGold.copy(alpha = 0.55f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.Star, contentDescription = null, tint = CinemaGold, modifier = Modifier.size(13.dp))
@@ -1213,8 +1265,8 @@ private fun DetailMetaChips(rating: String, chips: List<String>) {
         chips.forEach { c ->
             Box(
                 modifier = Modifier
-                    .glassBubble(RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .glassBubble(CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = c,
@@ -1259,6 +1311,62 @@ private fun OptionSelectorButton(
             if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
             contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp)
         )
+    }
+}
+
+private val InfoCardShape = RoundedCornerShape(28.dp)
+
+/** Section heading inside a glass card: a glowing accent bar, the name, and a small count pill. */
+@Composable
+private fun GlassSectionTitle(title: String, count: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .width(4.dp)
+                .height(18.dp)
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(AccentBright, CinedorMagenta)))
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
+            color = TextPrimary
+        )
+        if (count.isNotBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = count,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                color = TextSecondary,
+                modifier = Modifier.glassBubble(CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+/** Genres as small accent-tinted glass pills. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun GenrePills(genres: List<String>) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        genres.forEach { g ->
+            Text(
+                text = g,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+                color = AccentBright,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(CinedorMagenta.copy(alpha = 0.14f))
+                    .glassSheen(0.6f)
+                    .border(1.dp, CinedorMagenta.copy(alpha = 0.45f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
     }
 }
 

@@ -365,9 +365,7 @@ fun ExploreScreen(
                     recentSearches.forEach { q ->
                         Row(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(ObsidianCard)
-                                .border(1.dp, ObsidianBorder, CircleShape)
+                                .glassBubble(CircleShape)
                                 .clickable { search(q) }
                                 .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically

@@ -987,8 +987,7 @@ private fun SettingsPage(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(ObsidianSurfaceVariant)
+                .glassBubble(RoundedCornerShape(14.dp))
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

@@ -217,8 +217,7 @@ fun CastSheet(title: String, stream: StreamOption?, onDismiss: () -> Unit, onCas
             // Google Cast TVs (Android TV, Google TV, Chromecast) show up here by themselves.
             castTvs.forEach { r ->
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
-                        .background(ObsidianSurfaceVariant).border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp).glassBubble(RoundedCornerShape(12.dp))
                         .clickable(enabled = sendingTo == null) {
                             val url = stream?.url
                             if (url.isNullOrBlank()) {
@@ -257,8 +256,7 @@ fun CastSheet(title: String, stream: StreamOption?, onDismiss: () -> Unit, onCas
                 )
                 else -> devices.forEach { d ->
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
-                            .background(ObsidianSurfaceVariant).border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp).glassBubble(RoundedCornerShape(12.dp))
                             .clickable(enabled = sendingTo == null) {
                                 val url = stream?.url
                                 if (url.isNullOrBlank()) {
@@ -303,8 +301,7 @@ fun CastSheet(title: String, stream: StreamOption?, onDismiss: () -> Unit, onCas
 @Composable
 private fun CastActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ObsidianSurfaceVariant)
-            .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(14.dp),
+        Modifier.fillMaxWidth().glassBubble(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {

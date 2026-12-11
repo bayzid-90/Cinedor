@@ -867,9 +867,7 @@ fun CategoryBannerChip(
     Box(
         modifier = modifier
             .height(40.dp)
-            .clip(CircleShape)
-            .background(ObsidianCard)
-            .border(1.dp, ObsidianBorder, CircleShape)
+            .glassBubble(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -1099,8 +1097,7 @@ fun ApiErrorOrKeyCard(
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = ObsidianCard,
-        shadowElevation = 2.dp,
+        color = Color.Transparent,
         modifier = modifier
             .fillMaxWidth()
             .padding(16.dp)
@@ -1109,6 +1106,7 @@ fun ApiErrorOrKeyCard(
                 if (isApiKeyMissing) CinemaGold.copy(alpha = 0.6f) else ObsidianBorder,
                 RoundedCornerShape(24.dp)
             )
+        .glassFill(RoundedCornerShape(24.dp), 0.32f).glassRim(RoundedCornerShape(24.dp))
     ) {
         Column(
             modifier = Modifier.padding(22.dp),
@@ -1167,11 +1165,11 @@ fun EmptyLibraryCard(
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = ObsidianCard,
+        color = Color.Transparent,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
-            .border(1.dp, ObsidianBorder, RoundedCornerShape(24.dp))
+            .glassFill(RoundedCornerShape(24.dp), 0.32f).glassRim(RoundedCornerShape(24.dp))
     ) {
         Column(
             modifier = Modifier.padding(24.dp),

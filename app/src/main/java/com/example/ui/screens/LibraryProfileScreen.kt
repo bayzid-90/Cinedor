@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.Color
+import com.example.ui.components.glassRim
+import com.example.ui.components.glassFill
 import com.example.ui.components.glassBackground
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -162,7 +165,7 @@ fun LibraryProfileScreen(
         item(key = "library_header") {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = ObsidianCard,
+                color = Color.Transparent,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
@@ -177,6 +180,7 @@ fun LibraryProfileScreen(
                         ),
                         RoundedCornerShape(22.dp)
                     )
+                .glassFill(RoundedCornerShape(22.dp), 0.32f).glassRim(RoundedCornerShape(22.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -379,11 +383,11 @@ fun LibraryProfileScreen(
                     items(history.distinctBy { it.id }, key = { it.id }) { h ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = ObsidianCard,
+                            color = Color.Transparent,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 5.dp)
-                                .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
+                                .glassFill(RoundedCornerShape(14.dp), 0.32f).glassRim(RoundedCornerShape(14.dp))
                                 .clickable { onResumeHistory(h) }
                         ) {
                             Row(
@@ -456,11 +460,11 @@ fun LibraryProfileScreen(
                     items(reminders.distinctBy { it.id }, key = { it.id }) { rem ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = ObsidianCard,
+                            color = Color.Transparent,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 5.dp)
-                                .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
+                                .glassFill(RoundedCornerShape(14.dp), 0.32f).glassRim(RoundedCornerShape(14.dp))
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
@@ -530,11 +534,11 @@ private fun StreamingPreferencesCard(
 
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = ObsidianCard,
+            color = Color.Transparent,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
-                .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
+                .glassFill(RoundedCornerShape(16.dp), 0.32f).glassRim(RoundedCornerShape(16.dp))
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Preferred Language", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
@@ -608,8 +612,8 @@ private fun LibraryStatChip(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = ObsidianSurface,
-        modifier = modifier.border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+        color = Color.Transparent,
+        modifier = modifier.glassFill(RoundedCornerShape(12.dp), 0.32f).glassRim(RoundedCornerShape(12.dp))
     ) {
         Column(
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),

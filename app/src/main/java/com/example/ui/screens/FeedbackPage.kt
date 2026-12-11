@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.ui.components.glassBubble
+import com.example.ui.components.glassAccent
+import com.example.ui.components.glassRim
+import com.example.ui.components.glassFill
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -127,9 +131,7 @@ internal fun FeedbackPage() {
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (sel) CinetorRed else ObsidianCard)
-                        .border(1.dp, if (sel) CinetorRed else ObsidianBorder, CircleShape)
+                        .then(if (sel) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape))
                         .clickable { type = t }
                         .padding(horizontal = 14.dp, vertical = 9.dp)
                 )
@@ -217,8 +219,8 @@ private fun FeedbackCard(f: FeedbackItem) {
         Modifier
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(ObsidianCard)
+            .glassFill(RoundedCornerShape(18.dp), 0.32f)
+            .glassRim(RoundedCornerShape(18.dp))
             .border(1.dp, if (fixed) Color(0xFF22C55E).copy(alpha = 0.5f) else ObsidianBorder, RoundedCornerShape(18.dp))
             .padding(14.dp)
     ) {
