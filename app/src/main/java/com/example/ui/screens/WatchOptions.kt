@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import com.example.ui.components.glassBubble
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.animateContentSize
@@ -64,6 +65,7 @@ import com.example.ui.theme.CinedorMagenta
 import com.example.ui.theme.CinetorRedSoft
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 
 /** A plain round button (Download, My List, Share) shown in the same rows as the options. */
 internal data class WatchAction(
@@ -149,20 +151,18 @@ internal fun WatchOptionsCard(
             }
             Spacer(Modifier.height(10.dp))
         }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .glassBubble(RoundedCornerShape(22.dp))
-        ) {
-            rest.chunked(4).forEachIndexed { i, row ->
-                if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(Color.White.copy(alpha = 0.12f)))
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    row.forEachIndexed { j, b ->
-                        if (j > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 12.dp).background(Color.White.copy(alpha = 0.12f)))
-                        KeypadCell(b, Modifier.weight(1f))
-                    }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+        // The other actions: one clean row of icons with their names (scrolls when there are many).
+        if (rest.size <= 5) {
+            Row(Modifier.fillMaxWidth()) {
+                rest.forEach { b -> IconAction(b, Modifier.weight(1f)) }
+            }
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+            ) {
+                rest.forEach { b -> IconAction(b, Modifier.width(74.dp)) }
             }
         }
         androidx.compose.animation.AnimatedVisibility(
@@ -217,30 +217,30 @@ internal fun WatchOptionsCard(
     }
 }
 
-/** One cell of the glass keypad: icon in a small glass dot, name underneath; lit when switched on. */
+/** One action: a plain icon with its name underneath; lit in the accent colour when switched on. */
 @Composable
-private fun KeypadCell(b: WatchAction, modifier: Modifier = Modifier) {
+private fun IconAction(b: WatchAction, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = b.onClick)
-            .then(if (b.active) Modifier.background(Brush.verticalGradient(listOf(AccentBright.copy(alpha = 0.22f), Color.Transparent))) else Modifier)
-            .padding(vertical = 12.dp)
+            .padding(horizontal = 6.dp, vertical = 8.dp)
             .testTag(b.tag),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             Modifier
-                .size(38.dp)
-                .then(if (b.active) Modifier.glassAccent(CircleShape) else Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f))),
+                .size(44.dp)
+                .then(if (b.active) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(b.icon, contentDescription = b.label, tint = if (b.active) Color.White else TextPrimary, modifier = Modifier.size(21.dp))
+            Icon(b.icon, contentDescription = b.label, tint = if (b.active) Color.White else TextPrimary, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.height(6.dp))
         Text(
             b.label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp),
-            color = if (b.active) AccentBright else TextPrimary,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, fontSize = 11.5.sp),
+            color = if (b.active) AccentBright else TextSecondary,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
