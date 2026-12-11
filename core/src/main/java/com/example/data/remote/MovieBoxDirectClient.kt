@@ -209,8 +209,6 @@ class MovieBoxDirectClient {
                     .header("X-No-High-Risk-Restrict", "1")
                     .header("X-Request-Lang", lang.ifBlank { "en" })
                     .header("X-Client-Token", generateClientToken())
-                    .header("X-Forwarded-For", "103.106.238.10")
-                    .header("X-Real-IP", "103.106.238.10")
                     .get()
                     .build()
                 httpClient.newCall(req).execute().use { res ->
@@ -305,11 +303,7 @@ class MovieBoxDirectClient {
                 reqBuilder.header("X-Client-Token", generateClientToken())
             }
 
-            if (!useRealIp) {
-                reqBuilder
-                    .header("X-Forwarded-For", "103.106.238.10")
-                    .header("X-Real-IP", "103.106.238.10")
-            }
+            // No made-up address headers: MovieBox gives empty video lists to requests carrying them.
 
             if (method.equals("POST", ignoreCase = true)) {
                 val payload = (jsonBody ?: JSONObject()).toString()
@@ -613,7 +607,45 @@ class MovieBoxDirectClient {
         )
     }
 
+    /**
+     * MovieBox only gives video links when the title's exact page name (detailPath) is sent, both in the
+     * query and in the Referer page address. A missing or old name gives an empty list, so look it up.
+     */
     suspend fun getStreams(
+        subjectId: String,
+        detailPath: String,
+        se: Int,
+        ep: Int,
+        lang: String = "en"
+    ): Pair<List<StreamOption>, List<CaptionTrack>> {
+        val given = detailPath.trim().trimStart('/')
+        val known = given.isNotBlank() && !given.equals("movie", ignoreCase = true)
+        val path = if (known) given else (lookUpDetailPath(subjectId, lang) ?: given)
+        val first = getStreamsFor(subjectId, path, se, ep, lang)
+        if (first.first.isNotEmpty() || !known) return first
+        // The name we had gave nothing: ask MovieBox for the current one and try once more.
+        val fresh = lookUpDetailPath(subjectId, lang)
+        if (fresh.isNullOrBlank() || fresh == path) return first
+        return getStreamsFor(subjectId, fresh, se, ep, lang)
+    }
+
+    private val detailPathCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private suspend fun lookUpDetailPath(subjectId: String, lang: String): String? {
+        if (subjectId.isBlank()) return null
+        detailPathCache[subjectId]?.let { return it }
+        return runCatching {
+            val (body, _) = mbRequest(
+                path = "/wefeed-h5api-bff/detail",
+                queryParams = mapOf("subjectId" to subjectId),
+                lang = lang
+            )
+            JSONObject(body).optJSONObject("data")?.optJSONObject("subject")
+                ?.optString("detailPath").orEmpty().trim()
+        }.getOrNull()?.takeIf { it.isNotBlank() }?.also { detailPathCache[subjectId] = it }
+    }
+
+    private suspend fun getStreamsFor(
         subjectId: String,
         detailPath: String,
         se: Int,

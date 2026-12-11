@@ -21,7 +21,6 @@ const API = "/wefeed-h5api-bff";
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const REFERER = "https://movie-box.co/";
-const BD_IP = "103.106.238.10";
 const VERSION = "2.0.0";
 
 const PLATFORMS = {
@@ -122,8 +121,6 @@ function baseHeaders(lang, referer, withBearer) {
     "X-Vip-Restrict": "0",
     "X-No-High-Risk-Restrict": "1",
     "X-Request-Lang": lang || "en",
-    "X-Forwarded-For": BD_IP,
-    "X-Real-IP": BD_IP,
   };
   if (withBearer && bearer) h.Authorization = `Bearer ${bearer}`;
   else h["X-Client-Token"] = clientToken();
