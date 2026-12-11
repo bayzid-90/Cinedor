@@ -10,6 +10,8 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.provider.OpenableColumns
@@ -281,6 +283,16 @@ internal fun CinedorPlayerControlsOverlay(
         }
     }
 
+    // A pinch changed how the picture fits: say so for a moment.
+    var lastResize by remember { mutableStateOf(resizeOption) }
+    LaunchedEffect(resizeOption) {
+        if (resizeOption != lastResize) {
+            lastResize = resizeOption
+            resizeToastText = if (resizeOption == VideoResizeOption.ZOOM) "Full screen" else "Display: ${resizeOption.label}"
+            resizeToastTick++
+        }
+    }
+
     LaunchedEffect(resizeToastTick) {
         if (resizeToastTick > 0) {
             delay(1100L)
@@ -300,10 +312,31 @@ internal fun CinedorPlayerControlsOverlay(
             }
             .pointerInput(isLocked) {
                 if (isLocked) return@pointerInput
+                // Two fingers: spread apart = video fills the whole screen, pinch together = whole picture.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var lastSpan = 0f
+                    var twoFingers = false
+                    do {
+                        val event = awaitPointerEvent()
+                        val down = event.changes.filter { it.pressed }
+                        if (down.size >= 2) {
+                            val a = down[0].position
+                            val b = down[1].position
+                            val span = (a - b).getDistance()
+                            if (twoFingers && lastSpan > 0f && span > 0f) onPinchZoom(span / lastSpan)
+                            lastSpan = span
+                            twoFingers = true
+                            event.changes.forEach { it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .pointerInput(isLocked) {
+                if (isLocked) return@pointerInput
+                // One finger up / down: volume (left) or brightness (right).
                 detectTransformGestures { centroid, pan, zoom, _ ->
-                    if (zoom != 1f) {
-                        onPinchZoom(zoom)
-                    } else if (kotlin.math.abs(pan.y) > kotlin.math.abs(pan.x) * 1.4f) {
+                    if (zoom == 1f && kotlin.math.abs(pan.y) > kotlin.math.abs(pan.x) * 1.4f) {
                         val delta = -pan.y / containerHeightPx.toFloat()
                         // Left side = volume, right side = brightness.
                         if (centroid.x >= containerWidthPx / 2f) {

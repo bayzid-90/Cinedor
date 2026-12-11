@@ -182,16 +182,54 @@ object CinedorDownloader {
 
     // ---------------------------------------------------------------- engine
 
+    /**
+     * Opens the link, following redirects by hand: Android won't follow an https → http move on
+     * its own, and a worker link often hands the file over that way.
+     */
     private fun open(t: Task, range: String?): HttpURLConnection {
-        val c = URL(t.url).openConnection() as HttpURLConnection
-        c.connectTimeout = 15_000
-        c.readTimeout = 30_000
-        c.instanceFollowRedirects = true
-        t.headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) c.setRequestProperty(k, v) }
-        if (t.headers.keys.none { it.equals("User-Agent", true) }) c.setRequestProperty("User-Agent", UA)
-        if (range != null) c.setRequestProperty("Range", range)
-        return c
+        var target = t.url
+        repeat(6) {
+            val c = URL(target).openConnection() as HttpURLConnection
+            c.connectTimeout = 15_000
+            c.readTimeout = 30_000
+            c.instanceFollowRedirects = false
+            t.headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) c.setRequestProperty(k, v) }
+            if (t.headers.keys.none { it.equals("User-Agent", true) }) c.setRequestProperty("User-Agent", UA)
+            // Raw bytes only: a zipped answer would break the byte ranges.
+            c.setRequestProperty("Accept-Encoding", "identity")
+            if (range != null) c.setRequestProperty("Range", range)
+            val code = c.responseCode
+            val loc = c.getHeaderField("Location")
+            if (code in 300..399 && !loc.isNullOrBlank()) {
+                target = URL(URL(target), loc).toString()
+                c.disconnect()
+            } else {
+                return c
+            }
+        }
+        throw IllegalStateException("Too many redirects")
     }
+
+    /** True when the response is a web page / error text instead of a video file. */
+    private fun isTextReply(c: HttpURLConnection): Boolean {
+        val type = c.contentType?.lowercase().orEmpty()
+        return "text/" in type || "json" in type || "xml" in type
+    }
+
+    /** Looks at the first bytes: MP4/MOV, MKV/WebM, MPEG-TS, AVI or FLV. */
+    private fun looksLikeVideo(path: String): Boolean = runCatching {
+        val head = ByteArray(16)
+        val n = java.io.FileInputStream(path).use { it.read(head) }
+        if (n < 12) return false
+        val s4 = String(head, 4, 4, Charsets.ISO_8859_1)
+        when {
+            s4 == "ftyp" || s4 == "moov" || s4 == "mdat" || s4 == "free" || s4 == "wide" -> true
+            head[0] == 0x1A.toByte() && head[1] == 0x45.toByte() && head[2] == 0xDF.toByte() && head[3] == 0xA3.toByte() -> true
+            head[0] == 0x47.toByte() -> true
+            String(head, 0, 4, Charsets.ISO_8859_1) == "RIFF" || String(head, 0, 3, Charsets.ISO_8859_1) == "FLV" -> true
+            else -> false
+        }
+    }.getOrDefault(false)
 
     private fun isMetered(context: Context): Boolean = runCatching {
         (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
@@ -244,7 +282,8 @@ object CinedorDownloader {
                 }
                 saver.cancel()
                 val complete = if (t.single) true else t.parts.all { it.pos > it.end }
-                t.state = if (complete) DownloadState.DONE else DownloadState.FAILED
+                // A finished file that isn't a video (an error page saved instead) can't play: mark it failed.
+                t.state = if (complete && looksLikeVideo(t.filePath)) DownloadState.DONE else DownloadState.FAILED
             } catch (e: kotlinx.coroutines.CancellationException) {
                 if (t.state != DownloadState.DONE) t.state = DownloadState.PAUSED
                 save(app)
@@ -265,6 +304,7 @@ object CinedorDownloader {
         val c = open(t, "bytes=0-0")
         try {
             val code = c.responseCode
+            if (code in 200..299 && isTextReply(c)) throw IllegalStateException("Not a video file")
             if (code == 206) {
                 ranges = true
                 total = c.getHeaderField("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: -1L
@@ -310,7 +350,7 @@ object CinedorDownloader {
             try {
                 val c = open(t, "bytes=${p.pos}-${p.end}")
                 try {
-                    if (c.responseCode != 206) throw IllegalStateException("No range support (${c.responseCode})")
+                    if (c.responseCode != 206 || isTextReply(c)) throw IllegalStateException("No range support (${c.responseCode})")
                     RandomAccessFile(t.filePath, "rw").use { raf ->
                         raf.seek(p.pos)
                         c.inputStream.use { input ->
@@ -350,7 +390,7 @@ object CinedorDownloader {
                 try {
                     val code = c.responseCode
                     val append = have > 0 && code == 206
-                    if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                    if (code !in 200..299 || isTextReply(c)) throw IllegalStateException("HTTP $code")
                     if (t.total <= 0) t.total = if (append) have + c.contentLengthLong else c.contentLengthLong
                     java.io.FileOutputStream(file, append).use { out ->
                         c.inputStream.use { input ->

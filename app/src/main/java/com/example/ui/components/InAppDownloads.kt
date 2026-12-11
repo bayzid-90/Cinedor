@@ -543,6 +543,7 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
     var pinchScale by remember { mutableFloatStateOf(1f) }
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(true) }
+    var playError by remember { mutableStateOf<String?>(null) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var bufferedMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -593,6 +594,12 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
             override fun onPlaybackStateChanged(state: Int) {
                 isBuffering = state == Player.STATE_BUFFERING
                 if (player.duration > 0L) durationMs = player.duration
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                isBuffering = false
+                playError = if (!File(record.filePath).exists()) "This file is no longer on the phone. Download it again."
+                else "This file can't be played (it didn't download fully or isn't a video). Delete it and download again."
             }
         }
         player.addListener(listener)
@@ -677,6 +684,16 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                 modifier = if (isFullscreen) Modifier.fillMaxSize()
                 else Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.Center)
             )
+            playError?.let { msg ->
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(msg, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
             CinedorPlayerControlsOverlay(
                 title = "${record.title} • ${record.quality}",
                 isPlaying = isPlaying,
