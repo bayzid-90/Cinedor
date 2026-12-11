@@ -141,194 +141,205 @@ fun DownloadQualitySheet(
             runCatching { notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
         }
     }
-    val started = remember { mutableStateListOf<String>() }
-
+    val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianSurface,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-        dragHandle = {
-            Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(42.dp, 5.dp).clip(CircleShape).background(TextMuted.copy(alpha = 0.5f)))
-        }
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        shape = sheetShape,
+        dragHandle = null
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .glassAccent(RoundedCornerShape(15.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, tint = OnAccent, modifier = Modifier.size(24.dp))
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Download",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 19.sp),
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+        DownloadSheetBody(title, streams, posterUrl, sheetShape)
+    }
+}
+
+/** The sheet's content (separate so it can also be drawn on its own). */
+@Composable
+internal fun DownloadSheetBody(
+    title: String,
+    streams: List<StreamOption>,
+    posterUrl: String,
+    sheetShape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+) {
+    val context = LocalContext.current
+    val started = remember { mutableStateListOf<String>() }
+    // Solid glass sheet: near-opaque frosted fill, glossy top sheen and a bright rim.
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassFill(sheetShape, 0.36f)
+            .glassRim(sheetShape)
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp)
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(top = 10.dp, bottom = 14.dp)
+                .size(44.dp, 5.dp)
+                .clip(CircleShape)
+                .background(TextMuted.copy(alpha = 0.55f))
+        )
+        // Header: poster, small caption, the title and where the file goes.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(width = 56.dp, height = 80.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(ObsidianSurfaceVariant)
+                    .glassRim(RoundedCornerShape(14.dp))
+            ) {
+                if (posterUrl.isNotBlank()) {
+                    coil.compose.AsyncImage(
+                        model = posterUrl,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(80.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (streams.isEmpty()) {
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "No video sources yet. Wait for the stream to load, then try again.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(vertical = 16.dp)
+                    text = "OFFLINE DOWNLOAD",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.5.sp, letterSpacing = 1.4.sp),
+                    color = CinetorRed
                 )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .glassFill(RoundedCornerShape(14.dp), 0.1f)
-                        .glassRim(RoundedCornerShape(14.dp), 0.5f)
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.DownloadDone, contentDescription = null, tint = CinetorRed, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, lineHeight = 23.sp),
+                    color = TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.DownloadDone, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Saved inside the app · watch offline from Me › Downloads",
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                        color = TextSecondary
+                        text = "Saved in the app · Me › Downloads",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                        color = TextSecondary,
+                        maxLines = 1
                     )
                 }
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = "Choose a quality",
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-                    color = TextPrimary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Only the qualities this video really has are listed.
-                    val dlStreams = streams.filter { it.isDownloadable() }
-                    // One row per quality AND server (Server 1 and Server 2 files are both listed).
-                    val rows: List<Pair<Int?, StreamOption>> = if (dlStreams.isNotEmpty()) {
-                        QualityLadder.choices(dlStreams).map { it.step?.value to it.stream }
-                    } else {
-                        streams.map { null to it }
-                    }
-                    items(rows, key = { "${it.first ?: 0}_${it.second.url}" }) { (stepValue, opt) ->
-                        val step = stepValue?.let { v -> QualityLadder.steps.firstOrNull { it.value == v } }
-                        val actualLabel = QualityLadder.stepFor(QualityLadder.valueOf(opt))?.label
-                            ?: opt.quality.ifBlank { opt.label }
-                        val exact = step == null || QualityLadder.stepFor(QualityLadder.valueOf(opt))?.value == step.value
-                        val downloadable = opt.isDownloadable()
-                        val isStarted = opt.url in started
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .glassFill(RoundedCornerShape(20.dp), if (isStarted) 0.0f else 0.22f)
-                                .then(
-                                    if (isStarted) Modifier.border(1.dp, CinetorRed.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-                                    else Modifier.glassRim(RoundedCornerShape(20.dp))
-                                )
-                                .clickable(enabled = downloadable && !isStarted) {
-                                    if (PremiumAccess.isLocked(opt)) { PremiumAccess.ask(context); return@clickable }
-                                    if (enqueueVideoDownload(context, title, opt, posterUrl)) {
-                                        started.add(opt.url)
-                                        DownloadNotifier.ensureRunning(context)
-                                        Toast.makeText(
-                                            context,
-                                            "Downloading ${opt.quality.ifBlank { opt.label }} • open Me › Downloads",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    } else {
-                                        Toast.makeText(context, "Couldn't start download", Toast.LENGTH_SHORT).show()
-                                    }
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (streams.isEmpty()) {
+            Text(
+                text = "No video sources yet. Wait for the stream to load, then try again.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassBubble(RoundedCornerShape(20.dp))
+                    .padding(16.dp)
+            )
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Only the qualities this video really has are listed.
+                val dlStreams = streams.filter { it.isDownloadable() }
+                // One row per quality AND server (Server 1 and Server 2 files are both listed).
+                val rows: List<Pair<Int?, StreamOption>> = if (dlStreams.isNotEmpty()) {
+                    QualityLadder.choices(dlStreams).map { it.step?.value to it.stream }
+                } else {
+                    streams.map { null to it }
+                }
+                items(rows, key = { "${it.first ?: 0}_${it.second.url}" }) { (stepValue, opt) ->
+                    val step = stepValue?.let { v -> QualityLadder.steps.firstOrNull { it.value == v } }
+                    val actualLabel = QualityLadder.stepFor(QualityLadder.valueOf(opt))?.label
+                        ?: opt.quality.ifBlank { opt.label }
+                    val exact = step == null || QualityLadder.stepFor(QualityLadder.valueOf(opt))?.value == step.value
+                    val downloadable = opt.isDownloadable()
+                    val isStarted = opt.url in started
+                    val qualityName = (step?.label?.let { l -> QualityLadder.variantOf(opt).let { v -> if (v.isNotBlank()) "$l $v" else l } })
+                        ?: opt.quality.ifBlank { opt.label }.ifBlank { "Auto" }
+                    val size = prettySize(opt.sizeText)
+                    val server = Regex("Server\\s*\\d").find(opt.label)?.value
+                        ?: opt.label.split("•").map { it.trim() }.lastOrNull { it.isNotBlank() && it != opt.quality }.orEmpty()
+                    val sub = if (!exact) "Not available · downloads $actualLabel" else buildList {
+                        if (server.isNotBlank()) add(server)
+                        if (opt.audioLanguage.isNotBlank()) add(AudioLangs.canonical(opt.audioLanguage))
+                        if (opt.format.isNotBlank()) add(opt.format.uppercase())
+                        if (!downloadable) add("streaming only")
+                    }.joinToString(" • ")
+                    val rowShape = RoundedCornerShape(22.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassBubble(rowShape)
+                            .then(if (isStarted) Modifier.border(1.5.dp, CinetorRed.copy(alpha = 0.7f), rowShape) else Modifier)
+                            .clickable(enabled = downloadable && !isStarted) {
+                                if (PremiumAccess.isLocked(opt)) { PremiumAccess.ask(context); return@clickable }
+                                if (enqueueVideoDownload(context, title, opt, posterUrl)) {
+                                    started.add(opt.url)
+                                    DownloadNotifier.ensureRunning(context)
+                                    Toast.makeText(
+                                        context,
+                                        "Downloading ${opt.quality.ifBlank { opt.label }} • open Me › Downloads",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    Toast.makeText(context, "Couldn't start download", Toast.LENGTH_SHORT).show()
                                 }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                            }
+                            .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = qualityName,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 18.sp),
+                                    color = if (downloadable && exact) TextPrimary else TextMuted
+                                )
+                                if (size.isNotBlank()) {
+                                    Text(
+                                        text = "  •  $size",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                                        color = if (downloadable && exact) TextPrimary.copy(alpha = 0.85f) else TextMuted
+                                    )
+                                }
+                                if (step != null) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        step.badge,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 9.sp),
+                                        color = OnAccent,
+                                        modifier = Modifier
+                                            .then(if (exact) Modifier.glassAccent(RoundedCornerShape(6.dp)) else Modifier.clip(RoundedCornerShape(6.dp)).background(ObsidianBorder))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            if (sub.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = sub,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (downloadable) {
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .then(
-                                        if (downloadable) Modifier.glassAccent(RoundedCornerShape(14.dp))
-                                        else Modifier.glassBubble(RoundedCornerShape(14.dp))
-                                    ),
+                                    .size(46.dp)
+                                    .then(if (isStarted) Modifier.glassBubble(CircleShape) else Modifier.glassAccent(CircleShape)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (downloadable) Icons.Rounded.HighQuality else Icons.Rounded.Stream,
-                                    contentDescription = null,
-                                    tint = if (downloadable) OnAccent else TextMuted,
-                                    modifier = Modifier.size(22.dp)
+                                    imageVector = if (isStarted) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                    contentDescription = "Download ${opt.quality}",
+                                    tint = if (isStarted) CinetorRed else OnAccent,
+                                    modifier = Modifier.size(23.dp)
                                 )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = (step?.label?.let { l -> QualityLadder.variantOf(opt).let { v -> if (v.isNotBlank()) "$l $v" else l } }) ?: opt.quality.ifBlank { opt.label }.ifBlank { "Auto" },
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
-                                        color = if (downloadable && exact) TextPrimary else TextMuted
-                                    )
-                                    if (step != null) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(5.dp))
-                                                .background(if (exact) CinetorRed else ObsidianBorder)
-                                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                                        ) {
-                                            Text(
-                                                step.badge,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 9.sp),
-                                                color = OnAccent
-                                            )
-                                        }
-                                    }
-                                }
-                                val sub = if (!exact) "Not available · downloads $actualLabel" else buildList {
-                                    if (opt.label.isNotBlank() && opt.label != opt.quality) add(opt.label)
-                                    if (opt.format.isNotBlank()) add(opt.format.uppercase())
-                                    if (opt.audioLanguage.isNotBlank()) add(AudioLangs.canonical(opt.audioLanguage))
-                                    if (opt.sizeText.isNotBlank()) add(opt.sizeText)
-                                    if (!downloadable) add("streaming only")
-                                }.joinToString(" • ")
-                                if (sub.isNotBlank()) {
-                                    Text(
-                                        text = sub,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                        color = TextSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            if (downloadable) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .then(if (isStarted) Modifier.glassBubble(CircleShape) else Modifier.glassAccent(CircleShape)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (isStarted) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                                        contentDescription = "Download ${opt.quality}",
-                                        tint = if (isStarted) CinetorRed else OnAccent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
                             }
                         }
                     }
@@ -336,4 +347,13 @@ fun DownloadQualitySheet(
             }
         }
     }
+}
+
+/** "802 MB" / "1.3 GB" from a byte count; text that is already readable is kept. */
+private fun prettySize(raw: String): String {
+    val t = raw.trim()
+    val bytes = t.toLongOrNull() ?: return t
+    if (bytes <= 0) return ""
+    val mb = bytes / 1_048_576.0
+    return if (mb >= 1024) String.format(java.util.Locale.US, "%.1f GB", mb / 1024) else "${mb.toInt()} MB"
 }

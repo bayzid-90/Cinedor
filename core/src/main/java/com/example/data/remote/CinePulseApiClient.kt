@@ -816,8 +816,10 @@ class CinePulseApiClient(
         }
 
         // Server 2's copy of a Server 1 title (started now, added below when it arrives).
+        // Also started in the quick start-up pass: when Server 1 has nothing, playback starts from
+        // Server 2 right away instead of after a second, full lookup.
         val server2MatchDeferred = async {
-            if (!fast && !isMovieLinkBdItem && Server2Client.enabled) {
+            if (!isMovieLinkBdItem && Server2Client.enabled) {
                 withTimeoutOrNull(10_000L) {
                     Server2Client.streamsByTitle(item.title, item.year, !isMovie, effectiveSe, effectiveEp)
                 }.orEmpty()
@@ -1030,7 +1032,8 @@ class CinePulseApiClient(
             val workerRes = if (collectedStreams.isNotEmpty()) {
                 withTimeoutOrNull(1300L) { workerDeferred.await() }
             } else {
-                workerDeferred.await()
+                // Don't hang on a slow worker: Server 2 and the title search are waiting behind it.
+                withTimeoutOrNull(7_000L) { workerDeferred.await() }
             }
             if (workerRes != null) {
                 collectedStreams.addAll(workerRes.first)
@@ -1056,7 +1059,9 @@ class CinePulseApiClient(
 
         // Add Server 2's qualities of the same title (Server 1 titles).
         val s2Wait = if (collectedStreams.isEmpty()) 10_000L else 7_000L
-        val s2Extra = if (fast) emptyList() else withTimeoutOrNull(s2Wait) { server2MatchDeferred.await() }.orEmpty()
+        // Quick pass: only wait for Server 2 when Server 1 gave nothing (the full pass adds it later).
+        val s2Extra = if (fast && collectedStreams.isNotEmpty()) emptyList()
+            else withTimeoutOrNull(s2Wait) { server2MatchDeferred.await() }.orEmpty()
         if (!server2MatchDeferred.isCompleted) server2MatchDeferred.cancel()
         collectedStreams.addAll(s2Extra.map { decorateStream(tagServer(it, 2)) })
 
