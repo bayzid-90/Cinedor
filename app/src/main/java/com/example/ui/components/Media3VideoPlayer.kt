@@ -589,6 +589,8 @@ fun CinePulseVideoPlayer(
     // The Cinedor voice line follows the first seconds of the video (see CinedorVoiceSync). Live channels stay quiet.
     CinedorVoiceSync(exoPlayer, enabled = !isWebViewMode && !stream.label.contains("Live", ignoreCase = true))
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
+    // Server 2 videos: the first 3.5 seconds play silent (their "downloaded from movielinkbd" voice).
+    SilentStartSync(exoPlayer, if (!isWebViewMode && SilentStart.isServer2(stream)) SilentStart.SERVER2_MS else 0L)
 
     // Quality lock: free users never go above the free limit (also in an HLS stream's auto mode).
     val qualityCap = PremiumAccess.maxQuality

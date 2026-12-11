@@ -294,7 +294,7 @@ fun CinedorVoiceSync(player: androidx.media3.common.Player?, enabled: Boolean) {
         var finished = false // the line was said for this pass; only a jump back into the start replays it
         var lastPos = player.currentPosition
         var lastAt = android.os.SystemClock.elapsedRealtime()
-        fun quiet() { CinedorVoice.stop(); active = false; player.volume = 1f }
+        fun quiet() { CinedorVoice.stop(); active = false; player.volume = SilentStart.volumeFor(player, 1f) }
         try {
             while (true) {
                 kotlinx.coroutines.delay(200)
@@ -311,7 +311,7 @@ fun CinedorVoiceSync(player: androidx.media3.common.Player?, enabled: Boolean) {
                 if (active) {
                     when {
                         userStopped -> quiet()                       // the viewer paused: stop the voice
-                        !CinedorVoice.busy() -> { active = false; finished = true; player.volume = 1f }
+                        !CinedorVoice.busy() -> { active = false; finished = true; player.volume = SilentStart.volumeFor(player, 1f) }
                         loading -> CinedorVoice.hold()               // video is loading: wait, don't cut
                         // the phone voice can't be moved, so let it finish its sentence
                         !CinedorVoice.isPhoneVoice() && pos >= len + 1_000 -> { quiet(); finished = true }
@@ -321,14 +321,67 @@ fun CinedorVoiceSync(player: androidx.media3.common.Player?, enabled: Boolean) {
                     active = true
                     CinedorVoice.playSynced(
                         context, positionNow = { player.currentPosition },
-                        onStart = { player.volume = 0.15f },
-                        onDone = { player.volume = 1f }
+                        onStart = { player.volume = SilentStart.volumeFor(player, 0.15f) },
+                        onDone = { player.volume = SilentStart.volumeFor(player, 1f) }
                     )
                 }
             }
         } finally {
             CinedorVoice.stop()
             runCatching { player.volume = 1f }
+        }
+    }
+}
+
+/**
+ * Server 2 (MovieLinkBD) videos say "This video downloaded from movielinkbd.com" in their first seconds.
+ * The voice is part of the video's own sound, so it can't be cut out: those first seconds play silent instead.
+ */
+object SilentStart {
+    const val SERVER2_MS = 3_500L
+    @Volatile var untilMs: Long = 0L
+    fun volumeFor(player: androidx.media3.common.Player, wanted: Float): Float =
+        if (untilMs > 0L && player.currentPosition < untilMs) 0f else wanted
+
+    fun isServer2(stream: com.example.data.model.StreamOption): Boolean {
+        if (stream.label.contains("Live", ignoreCase = true)) return false
+        val u = stream.url.lowercase()
+        return stream.label.contains("Server 2", ignoreCase = true) || stream.id.startsWith("s2") ||
+            u.contains("movielinkbd") || u.contains("newcdn.autos") || u.contains("cinedor-server2")
+    }
+}
+
+/** Keeps the video silent while it is inside its first [silentMs] (also after a jump back or the next episode). */
+@androidx.compose.runtime.Composable
+fun SilentStartSync(player: androidx.media3.common.Player?, silentMs: Long) {
+    androidx.compose.runtime.LaunchedEffect(player, silentMs) {
+        if (player == null || silentMs <= 0L) { SilentStart.untilMs = 0L; return@LaunchedEffect }
+        SilentStart.untilMs = silentMs
+        var muted = false
+        fun check() {
+            if (player.currentPosition < silentMs) {
+                if (player.volume != 0f) player.volume = 0f
+                muted = true
+            } else if (muted) {
+                muted = false
+                player.volume = if (CinedorVoice.busy()) 0.15f else 1f
+            }
+        }
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onPositionDiscontinuity(
+                oldPosition: androidx.media3.common.Player.PositionInfo,
+                newPosition: androidx.media3.common.Player.PositionInfo,
+                reason: Int
+            ) = check()
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = check()
+        }
+        player.addListener(listener)
+        try {
+            while (true) { check(); kotlinx.coroutines.delay(50) }
+        } finally {
+            player.removeListener(listener)
+            SilentStart.untilMs = 0L
+            if (muted) runCatching { player.volume = 1f }
         }
     }
 }
