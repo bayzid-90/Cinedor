@@ -215,14 +215,6 @@ fun CollectionHomeScreen(
                     maxLines = 1
                 )
                 Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier.size(40.dp)
-                        .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.18f))
-                        .glassBubble(CircleShape)
-                        .clickable(onClick = onRetry),
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = TextPrimary, modifier = Modifier.size(21.dp)) }
-                Spacer(Modifier.width(10.dp))
                 com.example.ui.components.NotificationBellButton(40)
                 Spacer(Modifier.width(10.dp))
                 Box(

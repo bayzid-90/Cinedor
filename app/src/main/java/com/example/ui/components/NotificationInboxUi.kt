@@ -104,7 +104,7 @@ fun NotificationInboxDialog(onClose: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         val remote = CinedorCloud.announcements(context, maxAgeMs = 15 * 60_000L)
-        items = NotificationInbox.merge(NotificationInbox.items(context), remote)
+        items = NotificationInbox.merge(NotificationInbox.items(context), remote, NotificationInbox.clearedAt(context))
         loading = false
         NotificationInbox.markAllRead(context)
     }

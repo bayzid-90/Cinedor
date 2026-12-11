@@ -978,35 +978,6 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // Refresh button
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.18f))
-                        .glassBubble(CircleShape)
-                        .clickable {
-                            pullRefreshing = true
-                            onRetry()
-                        }
-                        .testTag("home_refresh_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (pullRefreshing) {
-                        CircularProgressIndicator(
-                            color = CinetorRed,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(10.dp))
                 com.example.ui.components.NotificationBellButton(40)
                 Spacer(modifier = Modifier.width(10.dp))
 

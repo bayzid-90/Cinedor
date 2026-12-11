@@ -324,14 +324,19 @@ object NotificationInbox {
     }
 
     /** Local + cloud notifications merged, newest first, without duplicates. */
-    fun merge(local: List<InboxItem>, remote: List<InboxItem>): List<InboxItem> =
+    fun merge(local: List<InboxItem>, remote: List<InboxItem>, clearedAt: Long = 0L): List<InboxItem> =
         (local + remote)
+            .filter { it.at > clearedAt }
             .distinctBy { it.title.trim().lowercase() + "|" + (it.at / 600_000L) }
             .distinctBy { it.title.trim().lowercase() + "|" + it.body.trim().lowercase() }
             .sortedByDescending { it.at }
 
+    /** Notifications from before this moment stay deleted, also the ones that come from the cloud. */
+    fun clearedAt(c: Context): Long = prefs(c).getLong("cleared_at", 0L)
+
     fun clear(c: Context) {
-        prefs(c).edit().putString("items", "[]").putInt("unread", 0).apply()
+        prefs(c).edit().putString("items", "[]").putInt("unread", 0)
+            .putLong("cleared_at", System.currentTimeMillis()).apply()
         setUnreadSafe(0)
     }
 }
