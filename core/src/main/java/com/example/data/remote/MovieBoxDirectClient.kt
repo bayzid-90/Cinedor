@@ -274,7 +274,7 @@ class MovieBoxDirectClient {
         var lastError: Exception? = null
         var retriedTokenRefresh = false
 
-        fun buildReq(host: String): Request {
+        fun buildReq(host: String, withAddress: Boolean): Request {
             val urlBuilder = (host + path).toHttpUrl().newBuilder()
             queryParams.forEach { (k, v) ->
                 if (v.isNotBlank()) urlBuilder.addQueryParameter(k, v)
@@ -303,7 +303,13 @@ class MovieBoxDirectClient {
                 reqBuilder.header("X-Client-Token", generateClientToken())
             }
 
-            // No made-up address headers: MovieBox gives empty video lists to requests carrying them.
+            // The old address header is only sent on the second try (see below): some networks get
+            // nothing from MovieBox without it, while video lists come back empty with it.
+            if (withAddress) {
+                reqBuilder
+                    .header("X-Forwarded-For", "103.106.238.10")
+                    .header("X-Real-IP", "103.106.238.10")
+            }
 
             if (method.equals("POST", ignoreCase = true)) {
                 val payload = (jsonBody ?: JSONObject()).toString()
@@ -314,14 +320,24 @@ class MovieBoxDirectClient {
             return reqBuilder.build()
         }
 
+        val isVideoList = path.contains("/subject/play") || path.contains("/subject/download")
+        val passes = when {
+            sports || useRealIp || isVideoList -> listOf(false)
+            addressHelps -> listOf(true, false)
+            else -> listOf(false, true)
+        }
+        var emptyBody: Pair<String, Long>? = null
+        for (withAddress in passes) {
+        var emptyThisPass = false
         for ((hostIdx, host) in hosts) {
+            if (emptyThisPass) break
             try {
                 var attempt = 0
                 while (attempt < 2) {
                     attempt++
                     val start = System.currentTimeMillis()
                     var shouldRetryWithFreshToken = false
-                    httpClient.newCall(buildReq(host)).execute().use { res ->
+                    httpClient.newCall(buildReq(host, withAddress)).execute().use { res ->
                         val latency = System.currentTimeMillis() - start
                         captureSessionToken(res)
                         val body = res.body?.string().orEmpty()
@@ -341,7 +357,15 @@ class MovieBoxDirectClient {
                         val parsed = runCatching { JSONObject(body) }.getOrNull()
                         if (parsed != null && (parsed.optInt("code", -1) == 0 || parsed.has("data"))) {
                             if (!sports && customHosts == null) preferredHostIndex = hostIdx
-                            return@withContext body to latency
+                            if (withAddress == passes.last() || !looksEmpty(parsed)) {
+                                if (withAddress && !looksEmpty(parsed)) addressHelps = true
+                                if (!withAddress && passes.size > 1 && !looksEmpty(parsed)) addressHelps = false
+                                return@withContext body to latency
+                            }
+                            // Empty answer: keep it, and try the other way once.
+                            if (emptyBody == null) emptyBody = body to latency
+                            emptyThisPass = true
+                            return@use
                         }
                         lastError = IOException("Host $host returned unexpected payload")
                     }
@@ -357,8 +381,29 @@ class MovieBoxDirectClient {
                 lastError = e
             }
         }
-
+        }
+        emptyBody?.let { return@withContext it }
         throw lastError ?: IOException("All MovieBox hosts failed for $path")
+    }
+
+    /** Remembers whether this phone's network only gets MovieBox lists with the address header. */
+    @Volatile
+    private var addressHelps = false
+
+    /** True when the reply has no data, or every list inside it is empty. */
+    private fun looksEmpty(o: JSONObject): Boolean {
+        val data = o.opt("data")
+        if (data == null || data == JSONObject.NULL) return true
+        if (data is org.json.JSONArray) return data.length() == 0
+        if (data !is JSONObject) return false
+        var arrays = 0
+        var filled = 0
+        val keys = data.keys()
+        while (keys.hasNext()) {
+            val v = data.opt(keys.next())
+            if (v is org.json.JSONArray) { arrays++; if (v.length() > 0) filled++ }
+        }
+        return arrays > 0 && filled == 0
     }
 
     suspend fun getHome(lang: String, safeMode: Boolean): HomeFeed = supervisorScope {
