@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
@@ -248,13 +249,15 @@ internal object DownloadJobs {
 // Small glass pieces
 // ---------------------------------------------------------------------------
 
-// Plain dark sheet: solid black-grey surfaces, white for what is chosen.
-private val DlBg = Color(0xFF121212)
-private val DlCard = Color(0xFF1D1D1F)
-private val DlLine = Color(0xFF2E2E31)
-private val DlBadge = Color(0xFF2C2C2F)
-private val DlMuted = Color(0xFF9C9CA3)
-private val DlPale = Color(0xFFC4CCEA)
+// Solid sheet in the app's own theme colours: the chosen things take the theme's accent.
+private val Pal get() = com.example.ui.theme.ThemeState.current
+private val DlBg: Color get() = Pal.surface
+private val DlCard: Color get() = Pal.card
+private val DlLine: Color get() = Pal.border
+private val DlEdge: Color get() = lerp(Pal.border, Pal.textMuted, 0.45f)
+private val DlBadge: Color get() = Pal.surfaceVariant
+private val DlMuted: Color get() = Pal.textSecondary
+private val DlPale: Color get() = AccentBright
 
 @Composable
 private fun SheetChip(text: String, selected: Boolean, modifier: Modifier = Modifier, sub: String = "", onClick: () -> Unit) {
@@ -262,8 +265,8 @@ private fun SheetChip(text: String, selected: Boolean, modifier: Modifier = Modi
         modifier = modifier
             .height(44.dp)
             .clip(CircleShape)
-            .background(if (selected) Color.White else Color.Transparent)
-            .border(1.2.dp, if (selected) Color.White else Color(0xFF5A5A60), CircleShape)
+            .then(if (selected) Modifier.glassAccent(CircleShape) else Modifier.background(Color.Transparent))
+            .border(1.2.dp, if (selected) AccentBright else DlEdge, CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 17.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -271,7 +274,7 @@ private fun SheetChip(text: String, selected: Boolean, modifier: Modifier = Modi
         Text(
             text,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp),
-            color = if (selected) Color(0xFF111111) else Color.White,
+            color = if (selected) Color.White else TextPrimary,
             maxLines = 1
         )
         if (sub.isNotBlank()) {
@@ -279,7 +282,7 @@ private fun SheetChip(text: String, selected: Boolean, modifier: Modifier = Modi
             Text(
                 sub,
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                color = if (selected) Color(0xFF444444) else DlMuted,
+                color = if (selected) Color.White.copy(alpha = 0.8f) else DlMuted,
                 maxLines = 1
             )
         }
@@ -293,11 +296,11 @@ private fun GlassCheck(checked: Boolean) {
         Modifier
             .size(20.dp)
             .clip(shape)
-            .background(if (checked) Color.White else Color.Transparent)
-            .border(1.4.dp, if (checked) Color.White else Color(0xFF6A6A70), shape),
+            .then(if (checked) Modifier.glassAccent(shape) else Modifier)
+            .border(1.4.dp, if (checked) AccentBright else DlEdge, shape),
         contentAlignment = Alignment.Center
     ) {
-        if (checked) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color(0xFF111111), modifier = Modifier.size(15.dp))
+        if (checked) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
     }
 }
 
@@ -306,7 +309,7 @@ private fun SheetLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
-        color = Color.White,
+        color = TextPrimary,
         modifier = modifier
     )
 }
@@ -317,7 +320,7 @@ private fun SheetHeader(title: String, subtitle: String, onClose: () -> Unit) {
         Text(
             title,
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 27.sp),
-            color = Color.White
+            color = TextPrimary
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -351,7 +354,7 @@ private fun SubtitlePicker(names: List<String>, chosen: Set<String>, onToggle: (
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Subtitles", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp), color = Color.White)
+                Text("Subtitles", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp), color = TextPrimary)
                 Spacer(Modifier.height(3.dp))
                 Text(
                     "${names.size} language${if (names.size == 1) "" else "s"} · " +
@@ -382,7 +385,7 @@ private fun SubtitlePicker(names: List<String>, chosen: Set<String>, onToggle: (
                     ) {
                         GlassCheck(n in chosen)
                         Spacer(Modifier.width(14.dp))
-                        Text(n, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp), color = Color.White)
+                        Text(n, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp), color = TextPrimary)
                     }
                 }
             }
@@ -415,7 +418,7 @@ private fun BigDownloadButton(text: String, enabled: Boolean, modifier: Modifier
         modifier = modifier
             .height(56.dp)
             .clip(shape)
-            .background(if (enabled) Color.White else DlBadge)
+            .then(if (enabled) Modifier.shadow(16.dp, shape, ambientColor = AccentBright, spotColor = AccentBright).glassAccent(shape) else Modifier.background(DlBadge))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 18.dp)
             .testTag("download_start_button"),
@@ -425,7 +428,7 @@ private fun BigDownloadButton(text: String, enabled: Boolean, modifier: Modifier
         Text(
             text,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
-            color = if (enabled) Color(0xFF111111) else DlMuted,
+            color = if (enabled) Color.White else DlMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -572,7 +575,7 @@ internal fun MovieDownloadBody(
                 .fillMaxWidth()
                 .clip(shape)
                 .background(DlCard)
-                .border(if (sel) 1.6.dp else 1.dp, if (sel) Color.White else DlLine, shape)
+                .border(if (sel) 1.6.dp else 1.dp, if (sel) AccentBright else DlLine, shape)
                 .clickable { picked = ch.stream }
                 .padding(horizontal = 17.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -580,10 +583,10 @@ internal fun MovieDownloadBody(
             Text(
                 ch.title,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                color = if (sel) Color(0xFF111111) else Color.White,
+                color = if (sel) Color.White else TextPrimary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (sel) Color.White else DlBadge)
+                    .then(if (sel) Modifier.glassAccent(RoundedCornerShape(10.dp)) else Modifier.background(DlBadge))
                     .padding(horizontal = 12.dp, vertical = 7.dp)
             )
             Spacer(Modifier.width(16.dp))
@@ -591,7 +594,7 @@ internal fun MovieDownloadBody(
                 Text(
                     "Server $server",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp),
-                    color = Color.White
+                    color = TextPrimary
                 )
                 Text(
                     listOf(
@@ -606,7 +609,7 @@ internal fun MovieDownloadBody(
             if (size.isNotBlank()) Text(
                 size,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontSize = 15.5.sp),
-                color = Color(0xFFE6E6EA)
+                color = TextPrimary
             )
         }
     }
@@ -624,7 +627,7 @@ internal fun MovieDownloadBody(
                 .padding(top = 10.dp, bottom = 12.dp)
                 .size(44.dp, 5.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFB4BEE6))
+                .background(AccentBright.copy(alpha = 0.7f))
         )
         LazyColumn(
             Modifier
@@ -639,7 +642,7 @@ internal fun MovieDownloadBody(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DlCard).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = AccentBright, strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                     Text("Finding files on both servers…", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp), color = DlMuted)
                 }
@@ -790,7 +793,7 @@ internal fun EpisodeDownloadBody(
                 .padding(top = 10.dp, bottom = 12.dp)
                 .size(44.dp, 5.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFB4BEE6))
+                .background(AccentBright.copy(alpha = 0.7f))
         )
         LazyColumn(
             Modifier
@@ -890,7 +893,7 @@ internal fun EpisodeDownloadBody(
                                     if (ep.title.isNotBlank() && !ep.title.equals("Episode ${ep.episode}", true)) append(" · ").append(ep.title)
                                 },
                                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                                color = Color.White,
+                                color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
