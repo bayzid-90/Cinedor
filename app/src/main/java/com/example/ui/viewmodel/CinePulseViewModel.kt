@@ -878,6 +878,9 @@ class CinePulseViewModel(
     private var collectionKind: com.example.data.model.ContentKind? = null
     private var collectionPage = 0
     private val collectionSeen = LinkedHashMap<String, MediaItem>()
+    /** One entry per title: its dubbed copies ([Hindi], [Tamil]…) share the key and are folded together. */
+    private fun collectionKey(m: MediaItem): String =
+        com.example.data.remote.TitleVersions.key(m.title).ifBlank { m.title.lowercase().trim() } + "|" + m.year.take(4)
     private val collectionLock = kotlinx.coroutines.sync.Mutex()
     private var collectionJob: Job? = null
     private val _collectionLoadingMore = MutableStateFlow(false)
@@ -954,7 +957,7 @@ class CinePulseViewModel(
                     }
                     if (keep.isNotEmpty() && collectionKind == kind) {
                         collectionLock.withLock {
-                            keep.forEach { collectionSeen.putIfAbsent(it.title.lowercase().trim(), it) }
+                            keep.forEach { collectionSeen.putIfAbsent(collectionKey(it), it) }
                             val snap = collectionSeen.values.toList()
                             _exploreState.update { if (it.activeCatalogTitle == title) it.copy(itemsState = UiState.Success(snap)) else it }
                         }
@@ -973,7 +976,7 @@ class CinePulseViewModel(
         _collectionLoadingMore.value = false
         // Titles seen last time show at once; fresh ones are added as each server answers.
         val cached = collectionCache[kind].orEmpty()
-        cached.forEach { collectionSeen.putIfAbsent(it.title.lowercase().trim(), it) }
+        cached.forEach { collectionSeen.putIfAbsent(collectionKey(it), it) }
         _exploreState.update {
             it.copy(
                 query = "", suggestions = emptyList(), selectedPlatform = null, selectedCategoryChip = null,

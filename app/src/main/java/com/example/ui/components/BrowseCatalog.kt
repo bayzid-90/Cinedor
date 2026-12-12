@@ -224,7 +224,7 @@ fun BrowsePage(
         loading = true
         val more = load(type, page)
         val before = items.size
-        items = (items + more).distinctBy { it.title.lowercase().trim() }
+        items = com.example.data.remote.TitleVersions.collapse(items + more)
         if (items.size == before) done = true
         loading = false
     }

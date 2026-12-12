@@ -759,6 +759,13 @@ fun CinePulseVideoPlayer(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                // An episode that breaks in its last seconds (many files do right at the end) is finished:
+                // go on to the next episode instead of trying other links for the same one.
+                val dur = exoPlayer.duration.takeIf { it > 0L } ?: durationMs
+                if (latestOnNextEpisode != null && dur > 180_000L && exoPlayer.currentPosition >= dur - 20_000L) {
+                    videoEnded = true
+                    return
+                }
                 // Live streams: if we fell behind the live edge, jump back to live instead of failing.
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                     exoPlayer.seekToDefaultPosition()
@@ -1037,6 +1044,17 @@ fun CinePulseVideoPlayer(
                     "Next Episode" + (nextEpisodeLabel?.let { " · $it" } ?: ""),
                     color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold
                 )
+            }
+        }
+
+        // Some files never say "ended": they stop and keep loading in the last second or two.
+        // An episode stuck like that for 4 seconds counts as finished.
+        val stuckAtEnd = onNextEpisode != null && !videoEnded && durationMs > 180_000L &&
+            durationMs - currentPositionMs in 0L..2_500L && isBuffering
+        LaunchedEffect(stuckAtEnd) {
+            if (stuckAtEnd) {
+                delay(4_000)
+                videoEnded = true
             }
         }
 

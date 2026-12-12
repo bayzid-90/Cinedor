@@ -891,7 +891,10 @@ fun DetailPlayerScreen(
                                 )
                             }
                         } else {
-                            items(detail.related.chunked(3)) { rowItems ->
+                            // Each title once, and never this same title again.
+                            val relatedOnce = com.example.data.remote.TitleVersions.collapse(detail.related)
+                                .filter { com.example.data.remote.TitleVersions.key(it.title) != com.example.data.remote.TitleVersions.key(detail.item.title) }
+                            items(relatedOnce.chunked(3)) { rowItems ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
