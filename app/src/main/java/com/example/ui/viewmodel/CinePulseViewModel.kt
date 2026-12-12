@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -72,8 +73,20 @@ data class HomeUiState(
     val aniTrending: List<MediaItem> = emptyList()
 )
 
-private fun foldTitles(items: List<MediaItem>): List<MediaItem> =
-    if (items.size < 2) items else com.example.data.remote.TitleVersions.collapse(items)
+// Lists that didn't change keep the same object, so their folded copy is reused instead of
+// being worked out again on every Home update.
+private val foldMemo = java.util.Collections.synchronizedMap(java.util.IdentityHashMap<List<MediaItem>, List<MediaItem>>())
+
+private fun foldTitles(items: List<MediaItem>): List<MediaItem> {
+    if (items.size < 2) return items
+    foldMemo[items]?.let { return it }
+    val out = com.example.data.remote.TitleVersions.collapse(items)
+    synchronized(foldMemo) {
+        if (foldMemo.size > 200) foldMemo.clear()
+        foldMemo[items] = out
+    }
+    return out
+}
 
 /** The same lists with each title once (dubbed copies of one title folded into one poster). */
 internal fun HomeUiState.folded(): HomeUiState {
@@ -182,7 +195,9 @@ class CinePulseViewModel(
 
     private val _homeState = MutableStateFlow(HomeUiState())
     // Every poster row shows one poster per title (its dubs are inside, under Dub).
+    // Folding runs off the main thread so loading Home never stutters.
     val homeState: StateFlow<HomeUiState> = _homeState.map { it.folded() }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, _homeState.value.folded())
 
     private val _exploreState = MutableStateFlow(ExploreUiState())

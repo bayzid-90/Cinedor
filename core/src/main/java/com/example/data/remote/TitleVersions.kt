@@ -13,18 +13,37 @@ object TitleVersions {
 
     private val seasonTail = Regex("\\b(s\\d{1,2}(\\s*[-–]\\s*s?\\d{1,2})?|season\\s*\\d+(\\s*[-–]\\s*\\d+)?|complete( series)?|all episodes)\\b")
 
+    // Patterns are built once: these run for every poster on every list, so building them
+    // again each time made scrolling and loading lag.
+    private val bracketTag = Regex("\\[[^\\]]*\\]")
+    private val bracketInner = Regex("\\[([^\\]]*)\\]")
+    private val yearParen = Regex("\\(\\s*\\d{4}\\s*\\)")
+    private val nonWord = Regex("[^\\p{L}\\p{N}]+")
+    private val latinWord = Regex("\\blatin\\b")
+    private val brazilWord = Regex("\\bbrazilian\\b")
+    private val keyCache = ConcurrentHashMap<String, String>()
+    private val langCache = ConcurrentHashMap<String, String>()
+
+    private fun <T> capped(map: ConcurrentHashMap<String, T>, k: String, make: () -> T): T {
+        map[k]?.let { return it }
+        if (map.size > 4000) map.clear()
+        return make().also { map[k] = it }
+    }
+
     /** Name without [tags], (year) or season marks: "scene", "one piece". */
-    fun key(title: String): String =
+    fun key(title: String): String = capped(keyCache, title) {
         title.lowercase()
-            .replace(Regex("\\[[^\\]]*\\]"), " ")
-            .replace(Regex("\\(\\s*\\d{4}\\s*\\)"), " ")
+            .replace(bracketTag, " ")
+            .replace(yearParen, " ")
             .replace(seasonTail, " ")
-            .replace(Regex("[^\\p{L}\\p{N}]+"), "")
+            .replace(nonWord, "")
+    }
 
     /** "Hindi", "Hindi + Tamil", "Dual Audio" … or "Original" when the name has no language tag. */
-    fun languageOf(title: String): String {
-        val t = Regex("\\[([^\\]]*)\\]").findAll(title).joinToString(" ") { it.groupValues[1] }.lowercase()
-        val names = listOf(
+    fun languageOf(title: String): String = capped(langCache, title) { findLanguage(title) }
+
+    private val langWords: List<Pair<Regex, String>> by lazy {
+        listOf(
             "hindi" to "Hindi", "bangla" to "Bangla", "bengali" to "Bangla", "tamil" to "Tamil", "telugu" to "Telugu",
             "malayalam" to "Malayalam", "kannada" to "Kannada", "urdu" to "Urdu", "english" to "English",
             "marathi" to "Marathi", "punjabi" to "Punjabi", "gujarati" to "Gujarati",
@@ -33,11 +52,16 @@ object TitleVersions {
             "indonesian" to "Indonesian", "malay" to "Malay", "thai" to "Thai", "vietnamese" to "Vietnamese",
             "filipino" to "Filipino", "tagalog" to "Filipino", "korean" to "Korean", "japanese" to "Japanese",
             "chinese" to "Chinese", "mandarin" to "Chinese", "cantonese" to "Cantonese"
-        )
-        var found = names.filter { (k, _) -> Regex("\\b$k\\b").containsMatchIn(t) }.map { it.second }.distinct()
+        ).map { (k, v) -> Regex("\\b$k\\b") to v }
+    }
+
+    private fun findLanguage(title: String): String {
+        if ('[' !in title) return "Original"
+        val t = bracketInner.findAll(title).joinToString(" ") { it.groupValues[1] }.lowercase()
+        var found = langWords.filter { (r, _) -> r.containsMatchIn(t) }.map { it.second }.distinct()
         // Regional dubs stay their own language, not plain Spanish / Portuguese.
-        if (Regex("\\blatin\\b").containsMatchIn(t)) found = found.map { if (it == "Spanish") "Latin Spanish" else it }
-        if (Regex("\\bbrazilian\\b").containsMatchIn(t)) found = found.map { if (it == "Portuguese") "Brazilian Portuguese" else it }
+        if (latinWord.containsMatchIn(t)) found = found.map { if (it == "Spanish") "Latin Spanish" else it }
+        if (brazilWord.containsMatchIn(t)) found = found.map { if (it == "Portuguese") "Brazilian Portuguese" else it }
         return when {
             found.isNotEmpty() -> found.joinToString(" + ")
             "dual" in t -> "Dual Audio"
@@ -131,10 +155,15 @@ object TitleVersions {
     fun collapse(items: List<MediaItem>): List<MediaItem> {
         remember(items)
         val groups = ArrayList<MutableList<MediaItem>>()
+        val byKey = HashMap<String, MutableList<MutableList<MediaItem>>>()
         items.forEach { m ->
             val k = key(m.title)
-            val g = if (k.length < 2) null else groups.firstOrNull { gr -> key(gr[0].title) == k && gr.all { yearsMatch(it, m) } }
-            if (g != null) g.add(m) else groups.add(mutableListOf(m))
+            val g = if (k.length < 2) null else byKey[k]?.firstOrNull { gr -> gr.all { yearsMatch(it, m) } }
+            if (g != null) g.add(m) else {
+                val ng = mutableListOf(m)
+                groups.add(ng)
+                if (k.length >= 2) byKey.getOrPut(k) { ArrayList() }.add(ng)
+            }
         }
         return groups.map { g ->
             g.firstOrNull { languageOf(it.title) == "Original" && it.posterUrl.isNotBlank() }

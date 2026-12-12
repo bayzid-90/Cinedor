@@ -196,7 +196,7 @@ fun ConsolePrompts() {
     // Popups wait until the splash is gone and Home has had a moment to show.
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(AppGate.ready) {
-        if (AppGate.ready) { kotlinx.coroutines.delay(1800); settled = true }
+        if (AppGate.ready) { kotlinx.coroutines.delay(1800); settled = true } else settled = false
     }
 
     if (cfg.maintenanceOn) {

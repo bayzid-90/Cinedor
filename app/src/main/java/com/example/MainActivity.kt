@@ -125,6 +125,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         handlePushIntent(intent)
         super.onCreate(savedInstanceState)
+        // A fresh start shows the splash again: popups must wait for it, even if the app's
+        // process was still alive from last time (the flag would otherwise still say "ready").
+        if (savedInstanceState == null) com.example.ui.components.AppGate.ready = false
         com.example.ui.components.AppSettings.load(applicationContext)
         // Silent "Top 10 / Search" shortcut notification (can be turned off in Me › Settings).
         com.example.ui.components.QuickAccessNotification.show(applicationContext)
@@ -199,7 +202,7 @@ class MainActivity : ComponentActivity() {
                     return@CinePulseTheme
                 }
                 var showSplash by rememberSaveable { mutableStateOf(true) }
-                LaunchedEffect(showSplash) { if (!showSplash) com.example.ui.components.AppGate.ready = true }
+                LaunchedEffect(showSplash) { com.example.ui.components.AppGate.ready = !showSplash }
                 Box(modifier = Modifier.fillMaxSize()) {
                     CinedorMainShell()
                     androidx.compose.animation.AnimatedVisibility(
