@@ -105,6 +105,19 @@ import kotlinx.coroutines.delay
 /** Red gradient used by every primary "Play" style button. */
 private val RedButtonBrush: Brush get() = Brush.verticalGradient(listOf(AccentBright, CinetorRedDark))
 
+/** The title's rating; when it came without one, it is looked up by name (once) and shown when found. */
+@Composable
+fun rememberRating(item: MediaItem): String {
+    if (item.rating.isNotBlank()) return item.rating
+    val state = androidx.compose.runtime.produceState(
+        initialValue = com.example.data.remote.RatingLookup.cached(item).orEmpty(),
+        item.id, item.title
+    ) {
+        if (value.isBlank()) value = com.example.data.remote.RatingLookup.ratingFor(item)
+    }
+    return state.value
+}
+
 /** Small dark translucent pill with a red star + rating (e.g. "★ 7.9"). */
 @Composable
 fun RatingBadge(rating: String, modifier: Modifier = Modifier) {
@@ -285,7 +298,8 @@ fun HeroBannerCarousel(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (item.rating.isNotBlank()) RatingBadge(rating = item.rating)
+                        val shownRating = rememberRating(item)
+                        if (shownRating.isNotBlank()) RatingBadge(rating = shownRating)
                         if (item.year.isNotBlank()) GlassMetaChip(text = item.year)
                         val lang = item.languageBadge
                         if (lang.isNotBlank()) GlassMetaChip(text = lang.take(10), solid = true)
@@ -479,9 +493,10 @@ fun PosterCard(
                     modifier = Modifier.fillMaxSize()
                 )
                 GlassSheen()
-                if (item.rating.isNotBlank()) {
+                val shownRating = rememberRating(item)
+                if (shownRating.isNotBlank()) {
                     RatingBadge(
-                        rating = item.rating,
+                        rating = shownRating,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(6.dp)

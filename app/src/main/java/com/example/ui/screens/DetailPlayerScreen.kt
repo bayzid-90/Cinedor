@@ -507,7 +507,7 @@ fun DetailPlayerScreen(
                             Spacer(modifier = Modifier.height(7.dp))
                             val tagLang = splitTitleTag(displayItem.title).second
                             InfoChips(
-                                rating = displayItem.rating,
+                                rating = com.example.ui.components.rememberRating(displayItem),
                                 parts = buildList {
                                     val langs = audioList.ifEmpty { if (tagLang.isNotBlank()) listOf(com.example.ui.components.AudioLangs.canonical(tagLang)) else emptyList() }
                                     addAll(langs.take(4))
