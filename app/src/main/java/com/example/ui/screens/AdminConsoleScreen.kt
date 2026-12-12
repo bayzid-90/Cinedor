@@ -415,7 +415,7 @@ private fun AdminSwitch(label: String, checked: Boolean, onChange: (Boolean) -> 
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = OnAccent, checkedTrackColor = CinetorRed)
+            colors = com.example.ui.components.cinedorSwitchColors()
         )
     }
 }

@@ -590,10 +590,7 @@ private fun StreamingPreferencesCard(
                     Switch(
                         checked = preferences.safeMode,
                         onCheckedChange = guardedSafeMode,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = OnAccent,
-                            checkedTrackColor = LiveEmerald
-                        ),
+                        colors = com.example.ui.components.cinedorSwitchColors(LiveEmerald),
                         modifier = Modifier.testTag("safe_mode_switch")
                     )
                 }

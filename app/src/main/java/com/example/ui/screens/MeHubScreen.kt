@@ -424,13 +424,7 @@ fun MeHubScreen(
                                     checked = bubbleOn,
                                     onCheckedChange = { on -> com.example.ui.components.AiBubbleState.set(context, !on) },
                                     // Off must stay visible: a light thumb on a see-through track with a clear rim.
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = OnAccent,
-                                        checkedTrackColor = CinetorRed,
-                                        uncheckedThumbColor = Color.White.copy(alpha = 0.92f),
-                                        uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
-                                        uncheckedBorderColor = Color.White.copy(alpha = 0.55f)
-                                    ),
+                                    colors = com.example.ui.components.cinedorSwitchColors(),
                                     modifier = Modifier.testTag("ai_bubble_switch")
                                 )
                             }
@@ -932,11 +926,7 @@ private fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, 
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = OnAccent,
-                checkedTrackColor = CinetorRed,
-                uncheckedBorderColor = ObsidianBorder
-            )
+            colors = com.example.ui.components.cinedorSwitchColors()
         )
     }
 }
