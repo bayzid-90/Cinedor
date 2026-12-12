@@ -540,15 +540,21 @@ fun HomeScreen(
                                     val heroItems = remember(feed, homeState.updates24h, homeState.trendingAll, homeState.newUploads, adminSlides) {
                                         // Admin app: pinned titles first, then everything trending on both servers,
                                         // mixed one by one so Server 1 and Server 2 both show up.
-                                        val one = feed.trendingItems + homeState.trendingAll + homeState.updates24h
-                                        val two = homeState.newUploads
+                                        // Every title is put in its server's line, then the two lines are
+                                        // taken turn by turn (1, 2, 1, 2 ...) so both servers get the same share.
+                                        fun keyOf(m: com.example.data.model.MediaItem) = m.title.lowercase().replace(Regex("\\s*\\[[^\\]]*\\]"), "").trim()
+                                        val pool = (feed.banners + feed.trendingItems + homeState.trendingAll + homeState.updates24h + homeState.newUploads +
+                                            feed.sections.flatMap { it.items.take(6) })
+                                            .filter { it.posterUrl.isNotBlank() || it.backdropUrl.isNotBlank() }
+                                            .distinctBy { keyOf(it) }
+                                        val (two, one) = pool.partition { it.source.equals("movielinkbd", true) }
                                         val mixed = buildList {
                                             for (i in 0 until maxOf(one.size, two.size)) { one.getOrNull(i)?.let(::add); two.getOrNull(i)?.let(::add) }
                                         }
-                                        (adminSlides.map { it.openItem() } + mixed + feed.banners)
+                                        (adminSlides.map { it.openItem() } + mixed)
                                             .filter { it.posterUrl.isNotBlank() || it.backdropUrl.isNotBlank() }
-                                            .distinctBy { it.title.lowercase().replace(Regex("\\s*\\[[^\\]]*\\]"), "").trim() }
-                                            .take(40)
+                                            .distinctBy { keyOf(it) }
+                                            .take(16)
                                             .ifEmpty { feed.banners }
                                             .ifEmpty { adminSlides.map { it.openItem() } }
                                     }

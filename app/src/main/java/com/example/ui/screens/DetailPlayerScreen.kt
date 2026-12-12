@@ -190,6 +190,8 @@ fun DetailPlayerScreen(
     var seasonDropdownExpanded by remember { mutableStateOf(false) }
     var selectedBottomTab by remember { mutableIntStateOf(0) }
     var downloadSheetOpen by remember { mutableStateOf(false) }
+    // The episode whose own download sheet is open (download button on an episode card).
+    var episodeDownload by remember { mutableStateOf<com.example.data.model.EpisodeInfo?>(null) }
     // Audio & Dubs list and the Quality sheet open from their own buttons under the title.
     var audioOpen by remember { mutableStateOf(false) }
     var qualityOpen by remember { mutableStateOf(false) }
@@ -267,6 +269,22 @@ fun DetailPlayerScreen(
                 onDismiss = { downloadSheetOpen = false }
             )
         }
+    }
+
+    episodeDownload?.let { ep ->
+        val dlDetail: MediaDetail? = (state.detailState as? UiState.Success)?.data
+        val dlItem = dlDetail?.item ?: item
+        val playing = ep.season == state.selectedSeason && ep.episode == state.selectedEpisode
+        com.example.ui.components.SingleEpisodeDownloadSheet(
+            title = dlItem.title,
+            posterUrl = dlItem.posterUrl.ifBlank { item.posterUrl },
+            season = ep.season,
+            episode = ep.episode,
+            episodeName = ep.title,
+            known = if (playing && state.streams.isNotEmpty()) state.streams to state.captions else null,
+            fetch = { se, e -> onFetchEpisodeStreams(dlItem, se, e) },
+            onDismiss = { episodeDownload = null }
+        )
     }
 
     if (com.example.ui.components.CastState.open) {
@@ -785,7 +803,8 @@ fun DetailPlayerScreen(
                                     episode = ep,
                                     fallbackImage = displayItem.backdropUrl.ifBlank { displayItem.posterUrl },
                                     selected = ep.season == state.selectedSeason && ep.episode == state.selectedEpisode,
-                                    onClick = { onSelectEpisode(ep.season, ep.episode) }
+                                    onClick = { onSelectEpisode(ep.season, ep.episode) },
+                                    onDownload = { episodeDownload = ep }
                                 )
                             }
                         }
@@ -1517,7 +1536,8 @@ private fun EpisodeGlassCard(
     episode: com.example.data.model.EpisodeInfo,
     fallbackImage: String,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDownload: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(16.dp)
     Row(
@@ -1595,6 +1615,21 @@ private fun EpisodeGlassCard(
                     color = TextSecondary
                 )
             }
+        }
+        if (onDownload != null) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .glassBubble(CircleShape)
+                    .clickable(onClick = onDownload)
+                    .testTag("episode_download_${episode.season}_${episode.episode}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Download, contentDescription = "Download episode ${episode.episode}", tint = TextPrimary, modifier = Modifier.size(20.dp))
+            }
+            Spacer(modifier = Modifier.width(4.dp))
         }
     }
 }

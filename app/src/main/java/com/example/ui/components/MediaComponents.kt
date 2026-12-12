@@ -257,9 +257,9 @@ private fun MediaItem.heroImage(): String = posterUrl.ifBlank { backdropUrl }
 
 /**
  * Hero carousel:
- * - a 3D slider: the middle poster is big and lit with a glow in its own colour, the posters at the
- *   sides turn away and fade a little
- * - under it the title, a short info line and the Play / My List buttons; Play takes the poster's colour
+ * - one big card per title, the next ones peeking at the sides; the poster drifts slowly and melts
+ *   into its own colour at the bottom
+ * - the genre tags, the title and the Watch now / My List buttons sit inside the card
  * - a progress bar fills while the slide waits, then the next one comes (stops while you swipe)
  * - [onTint] gets the current poster's colour so the screen behind can take it too
  */
@@ -313,183 +313,173 @@ fun HeroBannerCarousel(
     ) {
         HorizontalPager(
             state = pagerState,
-            contentPadding = PaddingValues(horizontal = 96.dp),
-            pageSpacing = 4.dp,
+            contentPadding = PaddingValues(horizontal = 26.dp),
+            pageSpacing = 10.dp,
             beyondViewportPageCount = 1,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(292.dp)
+                .height(436.dp)
         ) { page ->
             val item = banners[page]
             val signed = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
             val off = signed.absoluteValue.coerceIn(0f, 1f)
             val focus = 1f - off
             val pageTint = tints[item.heroImage()] ?: tint
+            val cardShape = RoundedCornerShape(28.dp)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(vertical = 8.dp)
                     .graphicsLayer {
-                        val s = 0.84f + 0.16f * focus
-                        scaleX = s
-                        scaleY = s
-                        rotationY = signed.coerceIn(-1f, 1f) * 10f
-                        cameraDistance = 16f * density
-                        alpha = 0.55f + 0.45f * focus
+                        val sc = 0.90f + 0.10f * focus
+                        scaleX = sc
+                        scaleY = sc
+                        alpha = 0.6f + 0.4f * focus
                     }
                     .shadow(
-                        elevation = (4 + 14 * focus).dp,
-                        shape = RoundedCornerShape(20.dp),
+                        elevation = (6 + 16 * focus).dp,
+                        shape = cardShape,
                         ambientColor = pageTint,
                         spotColor = pageTint
                     )
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(cardShape)
                     .background(MediaCardDark)
-                    .border(
-                        1.dp,
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f * focus + 0.1f), pageTint.copy(alpha = 0.35f))),
-                        RoundedCornerShape(20.dp)
-                    )
                     .clickable { onPlayClick(item) }
             ) {
                 FastPosterImage(
                     url = item.heroImage(),
                     contentDescription = item.title,
                     thumbWidth = 720,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // A slow drift while the slide waits makes the poster feel alive.
+                        .graphicsLayer {
+                            val z = 1.04f + 0.04f * (if (page == pagerState.settledPage) progress.value else 0f)
+                            scaleX = z
+                            scaleY = z
+                            translationX = signed.coerceIn(-1f, 1f) * size.width * 0.12f
+                        }
                 )
-                GlassSheen(cornerRadius = 20.dp)
-                // Soft colour at the bottom so the poster melts into its own colour.
+                // The poster melts into its own colour at the bottom, where the words sit.
                 Box(
                     Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to Color.Transparent,
-                                    0.70f to Color.Transparent,
-                                    1.0f to lerp(pageTint, Color.Black, 0.55f).copy(alpha = 0.85f)
+                                    0.0f to Color.Black.copy(alpha = 0.28f),
+                                    0.16f to Color.Transparent,
+                                    0.46f to Color.Transparent,
+                                    0.78f to lerp(pageTint, Color.Black, 0.62f).copy(alpha = 0.82f),
+                                    1.0f to lerp(pageTint, Color.Black, 0.78f).copy(alpha = 0.97f)
                                 )
                             )
                         )
                 )
-                val shownRating = rememberRating(item)
-                if (shownRating.isNotBlank()) {
-                    RatingBadge(
-                        rating = shownRating,
-                        modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
-                    )
-                }
-                val lang = item.languageBadge
-                if (lang.isNotBlank()) {
-                    GlassMetaChip(
-                        text = lang.take(10),
-                        solid = true,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
-                    )
-                }
-            }
-        }
-
-        // Title and info of the poster in the middle.
-        androidx.compose.animation.AnimatedContent(
-            targetState = current,
-            transitionSpec = {
-                (androidx.compose.animation.fadeIn(tween(350)) + androidx.compose.animation.slideInVertically(tween(350)) { it / 4 }) togetherWith
-                    androidx.compose.animation.fadeOut(tween(200))
-            },
-            label = "hero_info",
-            modifier = Modifier.fillMaxWidth()
-        ) { item ->
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = item.title.replace(Regex("\\s*\\[[^\\]]*]"), "").trim(),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 17.sp),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .border(
+                            1.dp,
+                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.06f), pageTint.copy(alpha = 0.45f))),
+                            cardShape
+                        )
                 )
-                val info = buildList {
-                    if (item.year.isNotBlank()) add(item.year)
-                    addAll(item.genres.filter { it.isNotBlank() }.take(3))
-                }.joinToString("  •  ")
-                if (info.isNotBlank()) {
-                    Spacer(Modifier.height(3.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopStart)
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val shownRating = rememberRating(item)
+                    if (shownRating.isNotBlank()) RatingBadge(rating = shownRating)
+                    Spacer(Modifier.weight(1f))
+                    val lang = item.languageBadge
+                    if (lang.isNotBlank()) GlassMetaChip(text = lang.take(10), solid = true)
+                }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomStart)
+                        .padding(start = 18.dp, end = 18.dp, bottom = 18.dp)
+                        .graphicsLayer { alpha = focus }
+                ) {
+                    val info = buildList {
+                        if (item.year.isNotBlank()) add(item.year)
+                        addAll(item.genres.filter { it.isNotBlank() }.take(3))
+                    }
+                    if (info.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        info.forEach { t ->
+                            Text(
+                                text = t,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
+                                color = Color.White.copy(alpha = 0.92f),
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        text = info,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
-                        color = Color.White.copy(alpha = 0.72f),
-                        maxLines = 1,
+                        text = item.title.replace(Regex("\\s*\\[[^\\]]*]"), "").trim(),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 27.sp),
+                        color = Color.White,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.height(12.dp))
+                    val inWatchlist = watchlistIds.contains(item.id)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .clickable { onPlayClick(item) }
+                                .then(if (page == pagerState.currentPage) Modifier.testTag("hero_play_button") else Modifier),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.play_now),
+                                tint = lerp(pageTint, Color.Black, 0.55f),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Watch now",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp),
+                                color = Color(0xFF14090C)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .glassBubble(CircleShape)
+                                .clickable { onToggleWatchlist(item) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (inWatchlist) Icons.Rounded.Check else Icons.Rounded.Add,
+                                contentDescription = if (inWatchlist) "Remove from My List" else "Add to My List",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
                 }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        val inWatchlist = watchlistIds.contains(current.id)
-        Row(
-            modifier = Modifier.padding(horizontal = 56.dp).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            val playBrush = Brush.horizontalGradient(listOf(lerp(tint, Color.White, 0.18f), lerp(tint, Color.Black, 0.12f)))
-            Row(
-                modifier = Modifier
-                    .weight(1.15f)
-                    .height(40.dp)
-                    .shadow(14.dp, CircleShape, ambientColor = tint, spotColor = tint)
-                    .clip(CircleShape)
-                    .background(playBrush)
-                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                    .clickable { onPlayClick(current) }
-                    .testTag("hero_play_button"),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(R.string.play_now),
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Play",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp),
-                    color = Color.White
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(40.dp)
-                    .glassBubble(CircleShape)
-                    .clickable { onToggleWatchlist(current) },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = if (inWatchlist) Icons.Rounded.Check else Icons.Rounded.Add,
-                    contentDescription = if (inWatchlist) "Remove from My List" else "Add to My List",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = if (inWatchlist) "Added" else "My List",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
-                    color = Color.White,
-                    maxLines = 1
-                )
             }
         }
 
         if (banners.size > 1) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically

@@ -484,6 +484,48 @@ fun MovieDownloadSheet(
     }
 }
 
+/**
+ * Download ONE episode (the download button on an episode card). Its links are fetched fresh so
+ * both servers' files (Server 2's 480p / 720p / 1080p too) are listed; links already loaded for
+ * the playing episode show right away meanwhile.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SingleEpisodeDownloadSheet(
+    title: String,
+    posterUrl: String,
+    season: Int,
+    episode: Int,
+    episodeName: String,
+    known: Pair<List<StreamOption>, List<CaptionTrack>>?,
+    fetch: suspend (season: Int, episode: Int) -> Pair<List<StreamOption>, List<CaptionTrack>>,
+    onDismiss: () -> Unit
+) {
+    AskNotificationPermission()
+    var got by remember(season, episode) { mutableStateOf(known ?: (emptyList<StreamOption>() to emptyList())) }
+    var loading by remember(season, episode) { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(season, episode) {
+        val fresh = runCatching { fetch(season, episode) }.getOrNull()
+        if (fresh != null) got = (got.first + fresh.first).distinctBy { it.url } to (got.second + fresh.second).distinctBy { it.url }
+        loading = false
+    }
+    val name = buildString {
+        append(title)
+        append(" · ")
+        append(if (season > 0) "S$season E$episode" else "E$episode")
+        if (episodeName.isNotBlank() && !episodeName.equals("Episode $episode", true)) append(" ").append(episodeName)
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color.Transparent,
+        shape = SheetShape,
+        dragHandle = null
+    ) {
+        MovieDownloadBody(name, got.first, got.second, posterUrl, onDismiss, loading = loading)
+    }
+}
+
 /** "Cinedor Download Server 1 · 4 files" heading of one server's list. */
 @Composable
 private fun ServerHeader(text: String, count: Int, modifier: Modifier = Modifier) {
@@ -512,7 +554,8 @@ internal fun MovieDownloadBody(
     streams: List<StreamOption>,
     captions: List<CaptionTrack>,
     posterUrl: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    loading: Boolean = false
 ) {
     val context = LocalContext.current
     val files = remember(streams) { streams.filter { it.isDownloadable() } }
@@ -614,7 +657,19 @@ internal fun MovieDownloadBody(
             verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             item { SheetHeader("Download", title, onDismiss) }
-            if (files.isEmpty()) {
+            if (loading) item {
+                Row(
+                    Modifier.fillMaxWidth().glassFill(RoundedCornerShape(14.dp), 0.18f).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = AccentBright, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Finding files on both servers…", style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp), color = TextSecondary)
+                }
+            }
+            if (files.isEmpty() && loading) {
+                // Wait: the spinner above is enough.
+            } else if (files.isEmpty()) {
                 item {
                     Text(
                         if (streams.isEmpty()) "No video files yet. Wait for the video to load, then try again."
