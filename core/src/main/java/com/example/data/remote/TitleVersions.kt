@@ -333,13 +333,13 @@ object TitleVersions {
                 if (o === dub || o.shape != dub.shape) return false
                 if (dubYear == null) return true
                 val oy = o.years().minOrNull() ?: return true
-                if (yearIsFilms && o.members.none { m -> yearOf(m)?.let { kotlin.math.abs(it - dubYear) <= 1 } ?: true } &&
+                if (yearIsFilms && o.members.filter { isOriginal(it) }.none { m -> yearOf(m)?.let { kotlin.math.abs(it - dubYear) <= 1 } ?: true } &&
                     !(o.shape == Shape.SERIES && dub.members.any { m -> o.members.any { seasonsExplainGap(it, m) } })) return false
                 // A dubbed film comes out within a year of its original; a much older original of the
                 // same name is another film (Fight Club 1999 vs the Hindi Fight Club 2023). Series dubs
                 // can arrive years later, so only series may have the gap. A copy under a shorter name
                 // ("Baahubali 2 Bangla") is a fan upload whose year is the upload year, so it is exempt.
-                if (sameName && o.shape == Shape.MOVIE && o.members.none { m -> yearOf(m)?.let { kotlin.math.abs(it - dubYear) <= 1 } ?: true }) return false
+                if (sameName && o.shape == Shape.MOVIE && o.members.filter { isOriginal(it) }.none { m -> yearOf(m)?.let { kotlin.math.abs(it - dubYear) <= 1 } ?: true }) return false
                 return oy <= dubYear + 1
             }
             val same = byKey[dub.key].orEmpty().filter { it.hasOriginal && fits(it, sameName = true) }
