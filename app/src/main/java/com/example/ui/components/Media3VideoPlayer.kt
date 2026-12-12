@@ -458,6 +458,9 @@ fun CinePulseVideoPlayer(
     var preservedPositionMs by remember(initialPositionMs, title) { mutableLongStateOf(initialPositionMs) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    // Subtitles live in their own view over the screen, not inside the video frame:
+    // when the video is zoomed or cropped the frame runs past the screen edge and took the text with it.
+    var subtitleViewRef by remember { mutableStateOf<SubtitleView?>(null) }
 
     val speeds = remember { listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f) }
     val activeProfile = profiles[profileIndex.coerceIn(0, profiles.lastIndex)]
@@ -665,11 +668,18 @@ fun CinePulseVideoPlayer(
 
             // Show every subtitle on one line (line breaks inside a cue are joined with spaces).
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
-                val sv = playerViewRef?.subtitleView ?: return
+                val sv = subtitleViewRef ?: return
                 val oneLine = cueGroup.cues.map { c ->
                     val t = c.text
-                    if (t == null || !t.contains('\n')) c
-                    else c.buildUpon().setText(t.toString().replace(Regex("\\s*\\n\\s*"), " ")).build()
+                    var b = c.buildUpon()
+                    if (t != null && t.contains('\n')) b = b.setText(t.toString().replace(Regex("\\s*\\n\\s*"), " "))
+                    // A cue pinned to the very bottom (e.g. line 90-100%) would sit on the edge:
+                    // let it use the normal bottom place, which keeps a gap under the text.
+                    val nearBottom = (c.lineType == androidx.media3.common.text.Cue.LINE_TYPE_FRACTION && c.line != androidx.media3.common.text.Cue.DIMEN_UNSET && c.line > 0.8f) ||
+                        (c.lineType == androidx.media3.common.text.Cue.LINE_TYPE_NUMBER && c.line < 0f && c.line > -3f)
+                    if (nearBottom) b = b.setLine(androidx.media3.common.text.Cue.DIMEN_UNSET, androidx.media3.common.text.Cue.TYPE_UNSET)
+                        .setLineAnchor(androidx.media3.common.text.Cue.TYPE_UNSET)
+                    b.build()
                 }
                 sv.post { sv.setCues(oneLine) }
             }
@@ -998,20 +1008,8 @@ fun CinePulseVideoPlayer(
                     }
                     view.scaleX = videoScale
                     view.scaleY = videoScale
-                    view.subtitleView?.let { sv ->
-                        sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subSizeFactor)
-                        sv.setApplyEmbeddedStyles(!subBg)
-                        sv.setStyle(
-                            CaptionStyleCompat(
-                                android.graphics.Color.WHITE,
-                                if (subBg) 0x99000000.toInt() else android.graphics.Color.TRANSPARENT,
-                                android.graphics.Color.TRANSPARENT,
-                                if (subBg) CaptionStyleCompat.EDGE_TYPE_NONE else CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                                android.graphics.Color.BLACK,
-                                null
-                            )
-                        )
-                    }
+                    // The built-in subtitle view sits inside the (zoomable) video frame; keep it hidden.
+                    view.subtitleView?.visibility = android.view.View.GONE
                 },
                 onRelease = { view ->
                     view.player = null
@@ -1021,6 +1019,35 @@ fun CinePulseVideoPlayer(
                     .fillMaxSize()
                     .padding(bottom = if (!isFullscreen && !PipState.inPip && !PipState.inAppMini) PORTRAIT_CONTROLS_STRIP else 0.dp)
                     .clipToBounds()
+            )
+            // Subtitles on top of the video, sized to the visible screen and never zoomed,
+            // with a little room under the text so it doesn't touch the bottom edge.
+            AndroidView(
+                factory = { ctx ->
+                    SubtitleView(ctx).also { subtitleViewRef = it }
+                },
+                update = { sv ->
+                    sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subSizeFactor)
+                    sv.setBottomPaddingFraction(if (isFullscreen) 0.09f else 0.06f)
+                    sv.setApplyEmbeddedStyles(!subBg)
+                    sv.setStyle(
+                        CaptionStyleCompat(
+                            android.graphics.Color.WHITE,
+                            if (subBg) 0x99000000.toInt() else android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT,
+                            if (subBg) CaptionStyleCompat.EDGE_TYPE_NONE else CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                            android.graphics.Color.BLACK,
+                            null
+                        )
+                    )
+                },
+                onRelease = { sv ->
+                    sv.setCues(emptyList())
+                    if (subtitleViewRef === sv) subtitleViewRef = null
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = if (!isFullscreen && !PipState.inPip && !PipState.inAppMini) PORTRAIT_CONTROLS_STRIP else 0.dp)
             )
         }
 
