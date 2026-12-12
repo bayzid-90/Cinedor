@@ -48,7 +48,7 @@ object TitleVersions {
     private val seasonWords = Regex("(?i)\\b(complete(d)?( series)?|all episodes|full season|ep\\s*\\d+(\\s*[-–]\\s*\\d+)?( added| completed)?)\\b")
     private val spaces = Regex("\\s+")
     // "with Bangla Subtitle", "English Subs": subtitles, not the language of the sound.
-    private val subtitleNote = Regex("(?i)\\b(with\\s+)?[\\p{L}]+\\s+(subtitles?|subs?)\\b")
+    private val subtitleNote = Regex("(?i)\\b(with\\s+)?[\\p{L}]+\\s+(subtitles?|subs?)\\b|\\b[\\p{L}]+\\s+(not\\s+available|coming\\s+soon)\\b")
     private val wordSplit = Regex("[\\s,/|+]+")
     private val subtitleSplit = Regex("\\s*[:–—]\\s*|\\s+-\\s+")
     private val marks = Regex("\\p{M}+")
@@ -297,11 +297,16 @@ object TitleVersions {
             // A movie must fit every copy in its group (remakes stay apart); a series only needs to
             // fit one of them, since its seasons each carry their own year.
             val fitting = if (k.length < 2) emptyList() else byKey[k].orEmpty().filter { gr ->
-                gr.shape == shape && (if (shape == Shape.SERIES) gr.members.any { sameTime(it, m, shape) } else gr.members.all { sameTime(it, m, shape) })
+                gr.shape == shape && (if (shape == Shape.SERIES) {
+                    // Copies with no year say nothing about which series this is; judge by the dated ones.
+                    val dated = gr.members.filter { yearOf(it) != null }
+                    (dated.ifEmpty { gr.members }).any { sameTime(it, m, shape) }
+                } else gr.members.all { sameTime(it, m, shape) })
             }
             val g = fitting.firstOrNull()
             // A season that fits two groups of one series links them (seasons can come in any order).
-            if (g != null && shape == Shape.SERIES) fitting.drop(1).forEach { other ->
+            // A copy with no year fits anything, so it never links two groups (The Flash 1990 and 2014).
+            if (g != null && shape == Shape.SERIES && yearOf(m) != null) fitting.drop(1).forEach { other ->
                 g.members.addAll(other.members)
                 groups.remove(other)
                 byKey[k]?.remove(other)
@@ -324,15 +329,20 @@ object TitleVersions {
             // A year written in the name ("Kranti (2023) Hindi Dubbed") is the film's own year, so it must
             // match; only a year that came from the upload may be later than the original.
             val yearIsFilms = dub.members.any { parse(it.title).namedYear }
-            fun fits(o: Group): Boolean {
+            fun fits(o: Group, sameName: Boolean = false): Boolean {
                 if (o === dub || o.shape != dub.shape) return false
                 if (dubYear == null) return true
                 val oy = o.years().minOrNull() ?: return true
                 if (yearIsFilms && o.members.none { m -> yearOf(m)?.let { kotlin.math.abs(it - dubYear) <= 1 } ?: true } &&
                     !(o.shape == Shape.SERIES && dub.members.any { m -> o.members.any { seasonsExplainGap(it, m) } })) return false
+                // A dubbed film comes out within a year of its original; a much older original of the
+                // same name is another film (Fight Club 1999 vs the Hindi Fight Club 2023). Series dubs
+                // can arrive years later, so only series may have the gap. A copy under a shorter name
+                // ("Baahubali 2 Bangla") is a fan upload whose year is the upload year, so it is exempt.
+                if (sameName && o.shape == Shape.MOVIE && o.members.none { m -> yearOf(m)?.let { kotlin.math.abs(it - dubYear) <= 1 } ?: true }) return false
                 return oy <= dubYear + 1
             }
-            val same = byKey[dub.key].orEmpty().filter { it.hasOriginal && fits(it) }
+            val same = byKey[dub.key].orEmpty().filter { it.hasOriginal && fits(it, sameName = true) }
             val target = when {
                 same.size == 1 -> same[0]
                 // Several originals of this name (remakes): the newest one not after the copy, if only one is.
