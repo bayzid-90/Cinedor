@@ -10,6 +10,7 @@ import coil.request.ImageRequest
 import coil.request.CachePolicy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -198,6 +199,8 @@ fun HomeScreen(
             (successFeed.trendingItems + successFeed.sections.flatMap { it.items }).distinctBy { it.id }
         }
     }
+    // How many posters the bottom grid shows; "More" adds the next ones.
+    var trendLimit by remember(successFeed) { mutableIntStateOf(18) }
     // Warm the image disk cache with the first posters so rows appear instantly while scrolling.
     val prefetchContext = LocalContext.current
     LaunchedEffect(successFeed) {
@@ -895,7 +898,7 @@ fun HomeScreen(
                                     SectionHeaderRow(title = "Most Trending")
                                     Spacer(modifier = Modifier.height(10.dp))
                                 }
-                                items(allPool.take(18).chunked(3)) { rowItems ->
+                                items(allPool.take(trendLimit).chunked(3)) { rowItems ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -911,6 +914,39 @@ fun HomeScreen(
                                         }
                                         repeat(3 - rowItems.size) {
                                             Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                                if (allPool.size > trendLimit) {
+                                    item(key = "most_trending_more") {
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 14.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .height(46.dp)
+                                                    .glassAccent(RoundedCornerShape(23.dp))
+                                                    .clickable { trendLimit += 18 }
+                                                    .padding(horizontal = 34.dp)
+                                                    .testTag("home_more_button"),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    "More",
+                                                    color = Color.White,
+                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Icon(
+                                                    Icons.Rounded.KeyboardArrowDown,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
