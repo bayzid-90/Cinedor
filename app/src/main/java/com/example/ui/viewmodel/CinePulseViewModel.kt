@@ -187,6 +187,7 @@ class CinePulseViewModel(
     init {
         viewModelScope.launch {
             var initialized = false
+            runCatching { preferencesRepository.resetSourceOnce() }
             preferencesRepository.preferencesFlow.collect { prefs ->
                 apiClient.updateRuntimeApiKey(prefs.customApiKey)
                 _isDualSiteActive.value = apiClient.isApiKeyConfigured

@@ -294,11 +294,15 @@ fun HeroBannerCarousel(
     // Auto slide with a visible timer; swiping stops it until the finger is lifted.
     val progress = remember { androidx.compose.animation.core.Animatable(0f) }
     val dragging by pagerState.interactionSource.collectIsDraggedAsState()
-    LaunchedEffect(pagerState.currentPage, dragging, banners.size) {
+    // Keyed on the page it has settled on: while a slide is moving nothing restarts, so a slide is
+    // never stopped halfway between two posters.
+    LaunchedEffect(pagerState.settledPage, dragging, banners.size) {
         progress.snapTo(0f)
         if (dragging || banners.size < 2) return@LaunchedEffect
-        progress.animateTo(1f, tween(5500, easing = androidx.compose.animation.core.LinearEasing))
-        pagerState.animateScrollToPage((pagerState.currentPage + 1) % banners.size, animationSpec = tween(650))
+        progress.animateTo(1f, tween(5000, easing = androidx.compose.animation.core.LinearEasing))
+        val next = (pagerState.settledPage + 1) % banners.size
+        if (next == 0) pagerState.scrollToPage(0)
+        else pagerState.animateScrollToPage(next, animationSpec = tween(550))
     }
 
     Column(
@@ -309,11 +313,12 @@ fun HeroBannerCarousel(
     ) {
         HorizontalPager(
             state = pagerState,
-            contentPadding = PaddingValues(horizontal = 70.dp),
-            pageSpacing = 0.dp,
+            contentPadding = PaddingValues(horizontal = 96.dp),
+            pageSpacing = 4.dp,
+            beyondViewportPageCount = 1,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(390.dp)
+                .height(292.dp)
         ) { page ->
             val item = banners[page]
             val signed = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
@@ -323,27 +328,27 @@ fun HeroBannerCarousel(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(vertical = 10.dp)
+                    .padding(vertical = 8.dp)
                     .graphicsLayer {
-                        val s = 0.80f + 0.20f * focus
+                        val s = 0.84f + 0.16f * focus
                         scaleX = s
                         scaleY = s
-                        rotationY = signed.coerceIn(-1f, 1f) * 22f
-                        cameraDistance = 14f * density
-                        alpha = 0.50f + 0.50f * focus
+                        rotationY = signed.coerceIn(-1f, 1f) * 10f
+                        cameraDistance = 16f * density
+                        alpha = 0.55f + 0.45f * focus
                     }
                     .shadow(
-                        elevation = (6 + 22 * focus).dp,
-                        shape = RoundedCornerShape(24.dp),
+                        elevation = (4 + 14 * focus).dp,
+                        shape = RoundedCornerShape(20.dp),
                         ambientColor = pageTint,
                         spotColor = pageTint
                     )
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(MediaCardDark)
                     .border(
                         1.dp,
                         Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f * focus + 0.1f), pageTint.copy(alpha = 0.35f))),
-                        RoundedCornerShape(24.dp)
+                        RoundedCornerShape(20.dp)
                     )
                     .clickable { onPlayClick(item) }
             ) {
@@ -353,7 +358,7 @@ fun HeroBannerCarousel(
                     thumbWidth = 720,
                     modifier = Modifier.fillMaxSize()
                 )
-                GlassSheen(cornerRadius = 24.dp)
+                GlassSheen(cornerRadius = 20.dp)
                 // Soft colour at the bottom so the poster melts into its own colour.
                 Box(
                     Modifier
@@ -402,7 +407,7 @@ fun HeroBannerCarousel(
             ) {
                 Text(
                     text = item.title.replace(Regex("\\s*\\[[^\\]]*]"), "").trim(),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 20.sp),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 17.sp),
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -416,7 +421,7 @@ fun HeroBannerCarousel(
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = info,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
                         color = Color.White.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -425,17 +430,17 @@ fun HeroBannerCarousel(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         val inWatchlist = watchlistIds.contains(current.id)
         Row(
-            modifier = Modifier.padding(horizontal = 40.dp).fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = 56.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val playBrush = Brush.horizontalGradient(listOf(lerp(tint, Color.White, 0.18f), lerp(tint, Color.Black, 0.12f)))
             Row(
                 modifier = Modifier
                     .weight(1.15f)
-                    .height(46.dp)
+                    .height(40.dp)
                     .shadow(14.dp, CircleShape, ambientColor = tint, spotColor = tint)
                     .clip(CircleShape)
                     .background(playBrush)
@@ -461,7 +466,7 @@ fun HeroBannerCarousel(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
+                    .height(40.dp)
                     .glassBubble(CircleShape)
                     .clickable { onToggleWatchlist(current) },
                 horizontalArrangement = Arrangement.Center,
@@ -484,7 +489,7 @@ fun HeroBannerCarousel(
         }
 
         if (banners.size > 1) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically

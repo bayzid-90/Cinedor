@@ -27,6 +27,20 @@ class UserPreferencesRepository(context: Context) {
         val LANGUAGE = stringPreferencesKey("content_language")
         val SAFE_MODE = booleanPreferencesKey("safe_mode")
         val CUSTOM_API_KEY = stringPreferencesKey("custom_cinepulse_api_key")
+        val SOURCE_RESET = booleanPreferencesKey("source_reset_once_v114")
+    }
+
+    /**
+     * Tapping the Home logo used to switch servers without saying so, which could leave a phone on
+     * "Server 2 only". Put every phone back on All Servers once.
+     */
+    suspend fun resetSourceOnce() {
+        dataStore.edit {
+            if (it[Keys.SOURCE_RESET] != true) {
+                it[Keys.SOURCE] = ContentSource.ALL.apiValue
+                it[Keys.SOURCE_RESET] = true
+            }
+        }
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->

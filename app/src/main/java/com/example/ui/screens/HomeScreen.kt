@@ -77,6 +77,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -1009,19 +1011,14 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Logo + wordmark (tap cycles source ALL / MovieBox / MovieLinkBD)
+                // Logo + wordmark. A long press opens the hidden Server 1 test (for the owner).
+                var diagOpen by remember { mutableStateOf(false) }
+                if (diagOpen) com.example.ui.components.Server1DiagDialog(preferences.source.label) { diagOpen = false }
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            val next = when (preferences.source) {
-                                ContentSource.ALL -> ContentSource.MOVIEBOX
-                                ContentSource.MOVIEBOX -> ContentSource.MOVIELINKBD
-                                ContentSource.MOVIELINKBD -> ContentSource.ALL
-                            }
-                            onCycleSource(next)
-                        }
-                        .testTag("source_switcher_chip"),
+                        .pointerInput(Unit) { detectTapGestures(onLongPress = { diagOpen = true }) }
+                        .testTag("home_logo"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Image(
