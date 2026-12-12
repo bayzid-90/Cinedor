@@ -26,15 +26,59 @@ object TitleVersions {
         val t = Regex("\\[([^\\]]*)\\]").findAll(title).joinToString(" ") { it.groupValues[1] }.lowercase()
         val names = listOf(
             "hindi" to "Hindi", "bangla" to "Bangla", "bengali" to "Bangla", "tamil" to "Tamil", "telugu" to "Telugu",
-            "malayalam" to "Malayalam", "kannada" to "Kannada", "urdu" to "Urdu", "english" to "English"
+            "malayalam" to "Malayalam", "kannada" to "Kannada", "urdu" to "Urdu", "english" to "English",
+            "marathi" to "Marathi", "punjabi" to "Punjabi", "gujarati" to "Gujarati",
+            "french" to "French", "spanish" to "Spanish", "russian" to "Russian", "arabic" to "Arabic",
+            "portuguese" to "Portuguese", "german" to "German", "italian" to "Italian", "turkish" to "Turkish",
+            "indonesian" to "Indonesian", "malay" to "Malay", "thai" to "Thai", "vietnamese" to "Vietnamese",
+            "filipino" to "Filipino", "tagalog" to "Filipino", "korean" to "Korean", "japanese" to "Japanese",
+            "chinese" to "Chinese", "mandarin" to "Chinese", "cantonese" to "Cantonese"
         )
-        val found = names.filter { (k, _) -> Regex("\\b$k\\b").containsMatchIn(t) }.map { it.second }.distinct()
+        var found = names.filter { (k, _) -> Regex("\\b$k\\b").containsMatchIn(t) }.map { it.second }.distinct()
+        // Regional dubs stay their own language, not plain Spanish / Portuguese.
+        if (Regex("\\blatin\\b").containsMatchIn(t)) found = found.map { if (it == "Spanish") "Latin Spanish" else it }
+        if (Regex("\\bbrazilian\\b").containsMatchIn(t)) found = found.map { if (it == "Portuguese") "Brazilian Portuguese" else it }
         return when {
             found.isNotEmpty() -> found.joinToString(" + ")
             "dual" in t -> "Dual Audio"
             "multi" in t -> "Multi Audio"
             else -> "Original"
         }
+    }
+
+    /** "Hindi dub" → "Hindi", "Original Audio" → "Original". */
+    fun cleanDubName(name: String): String {
+        val n = name.replace(Regex("(?i)\\b(dub(bed)?|audio|version)\\b"), "").trim().ifBlank { name.trim() }
+        return when (n.lowercase().replace(Regex("[^a-z]"), "")) {
+            "original" -> "Original"
+            "esla", "es419", "latino", "latinspanish" -> "Latin Spanish"
+            "ptbr", "brazilian", "brazilianportuguese" -> "Brazilian Portuguese"
+            "tagalog", "tl" -> "Filipino"
+            else -> n.replaceFirstChar { it.uppercase() }
+        }
+    }
+
+    private fun baseTitle(title: String) = title.replace(Regex("\\s*\\[[^\\]]*\\]"), "").trim().ifBlank { title }
+
+    /**
+     * Every copy of a title in one list: the dubs MovieBox keeps for it (each its own video) and
+     * the copies found on both servers. One entry per language and server; the open one wins its slot.
+     */
+    fun merge(current: MediaItem, dubs: List<com.example.data.model.DubInfo>, found: List<MediaItem>): List<MediaItem> {
+        val base = baseTitle(current.title)
+        val fromDubs = dubs.map { d ->
+            current.copy(
+                id = d.subjectId,
+                detailPath = d.detailPath,
+                source = "moviebox",
+                title = if (d.original) base else "$base [${d.language}]"
+            )
+        }
+        val all = listOf(current) + found + fromDubs
+        return sort(
+            all.distinctBy { it.source.lowercase() + ":" + it.id }
+                .distinctBy { languageOf(it.title) + "#" + serverOf(it) }
+        )
     }
 
     fun serverOf(item: MediaItem): Int = if (item.source.equals("movielinkbd", true)) 2 else 1
@@ -64,8 +108,18 @@ object TitleVersions {
         return sort(all)
     }
 
+    /** Original first, then the languages most people here pick, then the rest A to Z. */
+    private val LANG_ORDER = listOf(
+        "Original", "Hindi", "Bangla", "Tamil", "Telugu", "Malayalam", "Kannada", "Urdu", "English",
+        "Dual Audio", "Multi Audio"
+    )
+
     fun sort(list: List<MediaItem>): List<MediaItem> = list.sortedWith(
-        compareBy<MediaItem>({ if (languageOf(it.title) == "Original") 0 else 1 }, { languageOf(it.title) }, { serverOf(it) })
+        compareBy<MediaItem>(
+            { LANG_ORDER.indexOf(languageOf(it.title)).let { i -> if (i < 0) LANG_ORDER.size else i } },
+            { languageOf(it.title) },
+            { serverOf(it) }
+        )
     )
 
     /**

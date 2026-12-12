@@ -536,9 +536,8 @@ fun DetailPlayerScreen(
                             val tagLang = splitTitleTag(displayItem.title).second
                             InfoChips(
                                 rating = com.example.ui.components.rememberRating(displayItem),
+                                // Languages live in the Dub button below, so they are not repeated here.
                                 parts = buildList {
-                                    val langs = audioList.ifEmpty { if (tagLang.isNotBlank()) listOf(com.example.ui.components.AudioLangs.canonical(tagLang)) else emptyList() }
-                                    addAll(langs.take(4))
                                     if (displayItem.year.isNotBlank()) add(displayItem.year)
                                     if (seasonCount > 0) add("$seasonCount Season${if (seasonCount > 1) "s" else ""}")
                                     else if (detail?.durationText?.isNotBlank() == true) add(detail.durationText)
@@ -567,10 +566,15 @@ fun DetailPlayerScreen(
                     }
                     val ctxShare = LocalContext.current
                     // Play lives in the video player; this button picks the dub / copy instead.
-                    val versions by produceState(
+                    // Every dub: the ones MovieBox keeps inside this title plus the copies found on both servers.
+                    val titleDubs = detail?.dubs.orEmpty()
+                    val foundCopies by produceState(
                         initialValue = com.example.data.remote.TitleVersions.of(displayItem),
                         displayItem.id, displayItem.title
                     ) { value = runCatching { onFindVersions(displayItem) }.getOrDefault(value) }
+                    val versions = remember(displayItem, titleDubs, foundCopies) {
+                        com.example.data.remote.TitleVersions.merge(displayItem, titleDubs, foundCopies)
+                    }
                     val currentLang = com.example.data.remote.TitleVersions.languageOf(displayItem.title)
                     // One row of round buttons: Dub works like Download (tap, pick in a sheet, press the big button).
                     Row(

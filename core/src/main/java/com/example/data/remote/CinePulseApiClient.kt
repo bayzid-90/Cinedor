@@ -667,6 +667,7 @@ class CinePulseApiClient(
             related = own.related.ifEmpty { mb.related },
             synopsis = story.ifBlank { own.synopsis },
             audioLanguages = own.audioLanguages.ifEmpty { mb.audioLanguages },
+            dubs = own.dubs.ifEmpty { mb.dubs },
             item = own.item.copy(
                 rating = own.item.rating.ifBlank { mb.item.rating },
                 genres = own.item.genres.ifEmpty { mb.item.genres },

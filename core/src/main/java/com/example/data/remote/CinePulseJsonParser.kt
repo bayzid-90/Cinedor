@@ -876,6 +876,7 @@ object CinePulseJsonParser {
 
         // Parse audio/dubs list
         val audioLangs = mutableListOf<String>()
+        val dubCopies = mutableListOf<com.example.data.model.DubInfo>()
         val dubsArr = data.optJSONArray("dubs") ?: subject.optJSONArray("dubs") ?: resourceObj?.optJSONArray("dubs")
         if (dubsArr != null) {
             for (i in 0 until dubsArr.length()) {
@@ -886,6 +887,21 @@ object CinePulseJsonParser {
                     else -> ""
                 }
                 if (label.isNotBlank()) audioLangs.add(label)
+                // A dub (type 0) is its own video; "type 1" copies only add subtitles, so they are left out.
+                if (elem is JSONObject && elem.optInt("type", 0) == 0) {
+                    val sid = elem.optString("subjectId").trim()
+                    if (sid.isNotBlank() && sid.all(Char::isDigit)) {
+                        val original = elem.optBoolean("original", false)
+                        dubCopies.add(
+                            com.example.data.model.DubInfo(
+                                subjectId = sid,
+                                detailPath = elem.optString("detailPath").trim(),
+                                language = if (original) "Original" else com.example.data.remote.TitleVersions.cleanDubName(label),
+                                original = original
+                            )
+                        )
+                    }
+                }
             }
         }
 
@@ -919,6 +935,7 @@ object CinePulseJsonParser {
             seasons = seasons,
             cast = cast.take(16),
             audioLanguages = audioLangs.distinct(),
+            dubs = dubCopies.distinctBy { it.subjectId },
             streams = embeddedStreams,
             captions = embeddedCaptions
         )

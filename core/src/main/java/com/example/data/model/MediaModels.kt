@@ -238,6 +238,14 @@ data class StaffDetail(
     val works: List<MediaItem> = emptyList()
 )
 
+/** One dubbed copy of a title on MovieBox: its own id and page, and its audio language. */
+data class DubInfo(
+    val subjectId: String,
+    val detailPath: String,
+    val language: String,
+    val original: Boolean
+)
+
 data class MediaDetail(
     val item: MediaItem,
     val synopsis: String = "",
@@ -246,6 +254,8 @@ data class MediaDetail(
     val seasons: List<SeasonInfo> = emptyList(),
     val cast: List<CastMember> = emptyList(),
     val audioLanguages: List<String> = emptyList(),
+    /** Every dubbed copy MovieBox keeps of this title (each one is its own video). */
+    val dubs: List<DubInfo> = emptyList(),
     val streams: List<StreamOption> = emptyList(),
     val captions: List<CaptionTrack> = emptyList(),
     val related: List<MediaItem> = emptyList(),
