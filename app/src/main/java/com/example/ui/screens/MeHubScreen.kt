@@ -94,6 +94,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -348,8 +350,9 @@ fun MeHubScreen(
                     onEdit = { editOpen = true }
                 )
                 Spacer(modifier = Modifier.height(14.dp))
-                if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.MUSIC)) {
-                    MusicHubBanner(onClick = { page = MePage.MUSIC })
+                // Premium first, as a card of its own.
+                if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.PREMIUM)) {
+                    PremiumBanner(active = com.example.ui.components.PremiumState.isActive) { page = MePage.PREMIUM }
                     Spacer(modifier = Modifier.height(14.dp))
                 }
                 // Quick doors: Explore / Shorts / My List (moved here from the bottom bar).
@@ -384,27 +387,60 @@ fun MeHubScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Spacer(modifier = Modifier.height(14.dp))
                 val downloadedCount = remember(page) {
                     DownloadStore.entries(context).count { it.state == com.example.ui.components.DownloadState.DONE }
                 }
+                MenuSectionTitle("Your stuff")
                 MenuCard {
-                    if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.PREMIUM)) { MenuRow(
-                        Icons.Rounded.WorkspacePremium,
-                        if (com.example.ui.components.PremiumState.isActive) "Premium · active" else "Go Premium",
-                        if (com.example.ui.components.PremiumState.isActive) "No ads · thank you!" else "Remove ads · redeem a code"
-                    ) { page = MePage.PREMIUM }
-                    MenuDivider() }
                     MenuRow(Icons.Rounded.Bookmarks, "Library", "My List (${watchlist.size})") { page = MePage.LIBRARY }
                     MenuDivider()
                     MenuRow(Icons.Rounded.History, "Watch history", "${history.size} watched") { page = MePage.HISTORY }
-                    MenuDivider()
                     if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.DOWNLOADS)) {
-                        MenuRow(Icons.Rounded.Download, "Downloads", "$downloadedCount downloaded") { page = MePage.DOWNLOADS }
                         MenuDivider()
+                        MenuRow(Icons.Rounded.Download, "Downloads", "$downloadedCount downloaded") { page = MePage.DOWNLOADS }
                     }
-                    if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.MUSIC)) {
+                }
+                val aiOn = com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.AI)
+                val feedbackOn = com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.FEEDBACK)
+                if (aiOn || feedbackOn) {
+                    MenuSectionTitle("Help & Cinedor Ai")
+                    MenuCard {
+                        if (aiOn) {
+                            // Tap the row to chat; the switch shows or hides the floating Cinedor Ai bubble.
+                            val bubbleOn = !com.example.ui.components.AiBubbleState.hidden
+                            MenuRow(
+                                Icons.Rounded.AutoAwesome,
+                                "Cinedor Ai",
+                                if (bubbleOn) "Ask the AI · bubble on" else "Ask the AI · bubble off",
+                                trailing = {
+                                    Switch(
+                                        checked = bubbleOn,
+                                        onCheckedChange = { on ->
+                                            com.example.ui.components.AiBubbleState.set(context, !on)
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                if (on) "Cinedor Ai bubble on" else "Cinedor Ai bubble off",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = OnAccent,
+                                            checkedTrackColor = CinetorRed,
+                                            uncheckedBorderColor = ObsidianBorder
+                                        ),
+                                        modifier = Modifier.testTag("ai_bubble_switch")
+                                    )
+                                }
+                            ) { page = MePage.AI }
+                        }
+                        if (aiOn && feedbackOn) MenuDivider()
+                        if (feedbackOn) {
+                            MenuRow(Icons.Rounded.Feedback, "Feedback & help", "Report a problem or request a title") { page = MePage.FEEDBACK }
+                        }
                     }
+                }
+                MenuSectionTitle("More")
+                MenuCard {
                     if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.ADULT)) {
                         AdultMenuRow(
                             unlocked = AdultLock.sessionUnlocked && AdultLock.hasPin,
@@ -412,21 +448,6 @@ fun MeHubScreen(
                             onClick = openAdult
                         )
                         MenuDivider()
-                    }
-                    if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.FEEDBACK)) {
-                        MenuRow(Icons.Rounded.Feedback, "Feedback & help", "Report a problem or request a title") { page = MePage.FEEDBACK }
-                        MenuDivider()
-                    }
-                    if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.AI)) {
-                        MenuRow(Icons.Rounded.AutoAwesome, "Cinedor Ai", "Can't find a movie? Ask the AI") { page = MePage.AI }
-                        MenuDivider()
-                        if (com.example.ui.components.AiBubbleState.hidden) {
-                            MenuRow(Icons.Rounded.AutoAwesome, "Show Cinedor Ai bubble", "Bring back the floating Cinedor button") {
-                                com.example.ui.components.AiBubbleState.set(context, false)
-                                android.widget.Toast.makeText(context, "Cinedor Ai bubble is back", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                            MenuDivider()
-                        }
                     }
                     MenuRow(Icons.Rounded.Settings, "Settings", "Player, downloads & privacy") { page = MePage.SETTINGS }
                     MenuDivider()
@@ -441,6 +462,11 @@ fun MeHubScreen(
                             page = MePage.ADMIN
                         }
                     }
+                }
+                // Music sits at the bottom now.
+                if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.MUSIC)) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    MusicHubBanner(onClick = { page = MePage.MUSIC })
                 }
             }
 
@@ -556,34 +582,113 @@ private fun MenuCard(content: @Composable () -> Unit) {
 private fun MenuDivider() {
     HorizontalDivider(
         color = ObsidianBorder.copy(alpha = 0.7f),
-        modifier = Modifier.padding(start = 62.dp, end = 16.dp)
+        modifier = Modifier.padding(start = 65.dp, end = 16.dp)
     )
 }
 
 @Composable
-private fun MenuRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+private fun MenuRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(CinetorRedSoft),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = CinetorRed, modifier = Modifier.size(20.dp))
-        }
-        Spacer(modifier = Modifier.width(12.dp))
+        MenuIcon(icon)
+        Spacer(modifier = Modifier.width(13.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp), color = TextPrimary)
             Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp), color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
+        if (trailing != null) trailing()
+        else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
+    }
+}
+
+/** The round-cornered icon of a menu row, lit in the theme colour. */
+@Composable
+private fun MenuIcon(icon: ImageVector) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(CinetorRed.copy(alpha = 0.32f), CinetorRedSoft)))
+            .border(1.dp, CinetorRed.copy(alpha = 0.28f), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = lerp(CinetorRed, Color.White, 0.25f), modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun MenuSectionTitle(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.2.sp),
+        color = TextMuted,
+        modifier = Modifier.padding(start = 30.dp, top = 18.dp, bottom = 8.dp)
+    )
+}
+
+/** Go Premium as a golden card at the top of Me. */
+@Composable
+private fun PremiumBanner(active: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    val gold = listOf(Color(0xFFFFD86B), Color(0xFFF5A524), Color(0xFFC9731A))
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF3A2A12), Color(0xFF1E160C))))
+            .border(1.2.dp, Brush.linearGradient(gold.map { it.copy(alpha = 0.8f) }), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("me_premium_banner"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(gold)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = Color(0xFF3A2405), modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (active) "Premium · active" else "Go Premium",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 18.sp),
+                color = Color(0xFFFFE3A3)
+            )
+            Text(
+                if (active) "No ads · thank you!" else "Remove ads · redeem a code",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                color = Color(0xFFFFE3A3).copy(alpha = 0.75f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            if (active) "View" else "Upgrade",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 13.sp),
+            color = Color(0xFF3A2405),
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(Brush.horizontalGradient(gold))
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        )
     }
 }
 
@@ -1442,24 +1547,11 @@ private fun AdultMenuRow(unlocked: Boolean, hasPin: Boolean, onClick: () -> Unit
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(CinetorRedSoft),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = if (unlocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                contentDescription = null,
-                tint = CinetorRed,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
+        MenuIcon(if (unlocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock)
+        Spacer(modifier = Modifier.width(13.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 "18+ Zone",
