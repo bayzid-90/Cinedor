@@ -64,6 +64,17 @@ class CinePulseApiClient(
         private const val LEGACY_URL = "https://inepulse-edge.siamvai9474737.workers.dev"
         private const val PLACEHOLDER_KEY = "YOUR_CINEPULSE_API_KEY"
         private const val CACHE_TTL_MS = 180_000L
+
+        /**
+         * Cinedor API addresses set in the Admin app ("server1Url", comma separated). They are
+         * tried before the Cloudflare worker, which MovieBox often blocks.
+         */
+        @Volatile
+        var adminBases: List<String> = emptyList()
+
+        /** Key for the Cinedor API ("server1Key" in the Admin app); empty when it is open. */
+        @Volatile
+        var adminKey: String = ""
     }
 
     @Volatile
@@ -135,8 +146,8 @@ class CinePulseApiClient(
 
     private suspend fun getJson(path: String, queryParams: Map<String, String> = emptyMap()): Pair<String, Long> =
         withContext(Dispatchers.IO) {
-            // New Server 1 first; the earlier worker only as a back-up (it needs the key).
-            val bases = if (hasLegacyKey) listOf(BASE_URL, LEGACY_URL) else listOf(BASE_URL)
+            // Cinedor API (set in Admin) first, then the Cloudflare worker, then the old worker if it has a key.
+            val bases = (adminBases + BASE_URL + if (hasLegacyKey) listOf(LEGACY_URL) else emptyList()).distinct()
             var last: Exception? = null
             for (base in bases) {
                 try {
@@ -155,7 +166,9 @@ class CinePulseApiClient(
         queryParams.forEach { (k, v) ->
             if (v.isNotBlank()) urlBuilder.addQueryParameter(k, v)
         }
-        val request = Request.Builder().url(urlBuilder.build()).get().build()
+        val request = Request.Builder().url(urlBuilder.build()).get()
+            .apply { if (adminKey.isNotBlank() && base in adminBases) header("x-api-key", adminKey) }
+            .build()
         val start = System.currentTimeMillis()
         httpClient.newCall(request).execute().use { response ->
             val latency = System.currentTimeMillis() - start

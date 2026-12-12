@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cinedor API</title>
+<style>
+  :root {
+    --bg: #0b1620; --bg2: #13283a; --card: rgba(255,255,255,0.07); --rim: rgba(255,255,255,0.14);
+    --text: #eef4f8; --muted: #93a7b6; --ok: #2fd39a; --bad: #ff5d6c; --wait: #f2c14e; --accent: #27b9d9;
+  }
+  * { box-sizing: border-box; }
+  html { background: #0b1620; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
+    background: radial-gradient(1200px 600px at 10% -10%, #1d4b63 0%, transparent 60%),
+                radial-gradient(900px 500px at 110% 10%, #2a2f63 0%, transparent 55%),
+                linear-gradient(180deg, var(--bg2), var(--bg));
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 22px 16px 60px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .logo { width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(135deg, #e5394b, #8e1a2c); box-shadow: 0 6px 18px rgba(229,57,75,.35); display: grid; place-items: center; }
+  .logo svg { width: 18px; height: 18px; fill: #fff; margin-left: 2px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: .2px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .grow { flex: 1; }
+  .glass {
+    background: var(--card); border: 1px solid var(--rim); border-radius: 20px;
+    backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.25);
+  }
+  button {
+    font: inherit; font-weight: 700; color: #fff; border: 0; cursor: pointer;
+    padding: 10px 18px; border-radius: 999px;
+    background: linear-gradient(180deg, #3fd0ee, #1592b4); box-shadow: 0 6px 18px rgba(39,185,217,.35);
+  }
+  button:disabled { opacity: .6; cursor: default; }
+  .summary { margin: 18px 0; padding: 16px 18px; display: flex; align-items: center; gap: 14px; }
+  .big-dot { width: 16px; height: 16px; border-radius: 50%; flex: none; }
+  .summary b { font-size: 17px; }
+  .group { margin-top: 16px; padding: 14px; }
+  .group h2 { margin: 0 0 2px; font-size: 16px; }
+  .group .where { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; word-break: break-all; }
+  .row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.04); margin-top: 8px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; margin-top: 6px; flex: none; }
+  .ok { background: var(--ok); box-shadow: 0 0 10px rgba(47,211,154,.6); }
+  .bad { background: var(--bad); box-shadow: 0 0 10px rgba(255,93,108,.6); }
+  .wait { background: var(--wait); animation: pulse 1s infinite alternate; }
+  @keyframes pulse { to { opacity: .35; } }
+  .name { font-weight: 700; }
+  .info { color: var(--muted); font-size: 13px; }
+  .problem { color: #ffb3ba; font-size: 13.5px; margin-top: 3px; }
+  .err { color: var(--muted); font-size: 11.5px; margin-top: 3px; word-break: break-word; font-family: ui-monospace, Menlo, monospace; }
+  .ms { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .addr { margin-top: 16px; padding: 14px 16px; font-size: 13px; color: var(--muted); }
+  .addr code { color: var(--text); background: rgba(255,255,255,.08); padding: 2px 7px; border-radius: 7px; word-break: break-all; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 26px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></div>
+    <div class="grow">
+      <h1>Cinedor Servers</h1>
+      <div class="sub">Server 1 আর Server 2 ঠিক আছে কিনা এখানে দেখা যায়</div>
+    </div>
+    <button id="run">Check now</button>
+  </header>
+
+  <div class="summary glass" id="summary">
+    <span class="big-dot wait" id="sumDot"></span>
+    <div><b id="sumText">Checking…</b><div class="sub" id="sumTime"></div></div>
+  </div>
+
+  <div id="groups"></div>
+
+  <div class="addr glass">
+    অ্যাপে বসানোর ঠিকানা (এই সাইট online হলে):<br>
+    Server 1: <code id="a1"></code><br>
+    Server 2: <code id="a2"></code>
+  </div>
+
+  <footer>প্রতি ২ মিনিটে নিজে থেকে আবার check করে।</footer>
+</div>
+
+<script>
+const GROUPS = [
+  { title: "Server 1 · Cinedor API (এই সাইট)", where: location.origin + "/api/v1", checks: [
+    ["s1-home", "Home"], ["s1-search", "Search"], ["s1-stream", "Video links"] ] },
+  { title: "Server 1 · Cloudflare (অ্যাপ এখন যেটা ব্যবহার করে)", where: "serverofficial.cinedor.workers.dev", checks: [
+    ["cf1-search", "Search"] ] },
+  { title: "Server 2 · Cinedor API (এই সাইট)", where: location.origin + "/s2", checks: [
+    ["s2-search", "Search"], ["s2-detail", "Video links"] ] },
+  { title: "Server 2 · Cloudflare", where: "cinedor-server2.khanbhai19u.workers.dev · serverofficial2.cinedor.workers.dev", checks: [
+    ["cf2a-search", "khanbhai19u worker"], ["cf2b-search", "serverofficial2 worker"] ] },
+];
+
+document.getElementById("a1").textContent = location.origin;
+document.getElementById("a2").textContent = location.origin + "/s2";
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+function draw() {
+  const box = document.getElementById("groups");
+  box.innerHTML = "";
+  for (const g of GROUPS) {
+    const sec = el("section", "group glass");
+    sec.append(el("h2", null, g.title), el("div", "where", g.where));
+    for (const [id, name] of g.checks) {
+      const row = el("div", "row"); row.id = "row-" + id;
+      const dot = el("span", "dot wait");
+      const body = el("div");
+      body.append(el("div", "name", name), el("div", "info", "Checking…"));
+      row.append(dot, body, el("span", "ms", ""));
+      sec.append(row);
+    }
+    box.append(sec);
+  }
+}
+
+async function runAll() {
+  const btn = document.getElementById("run");
+  btn.disabled = true;
+  draw();
+  setSummary("wait", "Checking…", "");
+  const all = GROUPS.flatMap(g => g.checks);
+  const results = await Promise.all(all.map(async ([id, name]) => {
+    let r;
+    try {
+      const res = await fetch("/api/status?check=" + id, { cache: "no-store" });
+      r = await res.json();
+    } catch (e) {
+      r = { ok: false, problem: "Status পেজ নিজেই উত্তর পায়নি (সাইটের function চালু নেই?)", error: String(e) };
+    }
+    const row = document.getElementById("row-" + id);
+    const [dot, body, ms] = row.children;
+    dot.className = "dot " + (r.ok ? "ok" : "bad");
+    body.innerHTML = "";
+    body.append(el("div", "name", name));
+    if (r.ok) body.append(el("div", "info", "ঠিক আছে · " + r.info));
+    else {
+      body.append(el("div", "problem", "সমস্যা: " + (r.problem || "অজানা")));
+      if (r.error) body.append(el("div", "err", r.error));
+    }
+    ms.textContent = r.ms != null ? (r.ms / 1000).toFixed(1) + " s" : "";
+    return r;
+  }));
+  const bad = results.filter(r => !r.ok).length;
+  const time = "শেষ check: " + new Date().toLocaleTimeString();
+  if (!bad) setSummary("ok", "সব ঠিক আছে", time);
+  else setSummary("bad", bad + " টা জায়গায় সমস্যা আছে, নিচে কারণ দেখুন", time);
+  btn.disabled = false;
+}
+
+function setSummary(state, text, time) {
+  document.getElementById("sumDot").className = "big-dot " + state;
+  document.getElementById("sumText").textContent = text;
+  document.getElementById("sumTime").textContent = time;
+}
+
+document.getElementById("run").addEventListener("click", runAll);
+runAll();
+setInterval(runAll, 120000);
+</script>
+</body>
+</html>
