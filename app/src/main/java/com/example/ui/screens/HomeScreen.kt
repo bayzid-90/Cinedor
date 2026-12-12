@@ -1017,13 +1017,10 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Logo + wordmark. A long press opens the hidden Server 1 test (for the owner).
-                var diagOpen by remember { mutableStateOf(false) }
-                if (diagOpen) com.example.ui.components.Server1DiagDialog(preferences.source.label) { diagOpen = false }
+                // Logo + wordmark.
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .pointerInput(Unit) { detectTapGestures(onLongPress = { diagOpen = true }) }
                         .testTag("home_logo"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
