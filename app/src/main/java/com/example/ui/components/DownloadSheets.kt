@@ -3,6 +3,7 @@ package com.example.ui.components
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -247,32 +248,38 @@ internal object DownloadJobs {
 // Small glass pieces
 // ---------------------------------------------------------------------------
 
+// Plain dark sheet: solid black-grey surfaces, white for what is chosen.
+private val DlBg = Color(0xFF121212)
+private val DlCard = Color(0xFF1D1D1F)
+private val DlLine = Color(0xFF2E2E31)
+private val DlBadge = Color(0xFF2C2C2F)
+private val DlMuted = Color(0xFF9C9CA3)
+private val DlPale = Color(0xFFC4CCEA)
+
 @Composable
 private fun SheetChip(text: String, selected: Boolean, modifier: Modifier = Modifier, sub: String = "", onClick: () -> Unit) {
     Row(
         modifier = modifier
-            .height(34.dp)
-            .then(if (selected) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape))
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(if (selected) Color.White else Color.Transparent)
+            .border(1.2.dp, if (selected) Color.White else Color(0xFF5A5A60), CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp),
+            .padding(horizontal = 17.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (selected) {
-            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
-            Spacer(Modifier.width(5.dp))
-        }
         Text(
             text,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 12.5.sp),
-            color = if (selected) Color.White else TextPrimary,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp),
+            color = if (selected) Color(0xFF111111) else Color.White,
             maxLines = 1
         )
         if (sub.isNotBlank()) {
             Spacer(Modifier.width(6.dp))
             Text(
                 sub,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                color = if (selected) Color.White.copy(alpha = 0.82f) else TextSecondary,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                color = if (selected) Color(0xFF444444) else DlMuted,
                 maxLines = 1
             )
         }
@@ -281,14 +288,16 @@ private fun SheetChip(text: String, selected: Boolean, modifier: Modifier = Modi
 
 @Composable
 private fun GlassCheck(checked: Boolean) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(6.dp)
     Box(
         Modifier
             .size(20.dp)
-            .then(if (checked) Modifier.glassAccent(shape) else Modifier.glassBubble(shape)),
+            .clip(shape)
+            .background(if (checked) Color.White else Color.Transparent)
+            .border(1.4.dp, if (checked) Color.White else Color(0xFF6A6A70), shape),
         contentAlignment = Alignment.Center
     ) {
-        if (checked) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+        if (checked) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color(0xFF111111), modifier = Modifier.size(15.dp))
     }
 }
 
@@ -296,70 +305,59 @@ private fun GlassCheck(checked: Boolean) {
 private fun SheetLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.5.sp),
-        color = TextPrimary,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
+        color = Color.White,
         modifier = modifier
     )
 }
 
 @Composable
 private fun SheetHeader(title: String, subtitle: String, onClose: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 19.sp),
-                color = TextPrimary
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
-                color = TextSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .size(34.dp)
-                .glassBubble(CircleShape)
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TextPrimary, modifier = Modifier.size(18.dp))
-        }
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 27.sp),
+            color = Color.White
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+            color = DlPale,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
-/** Subtitles: a glass box that opens into a tick list. */
+/** Subtitles: a dark box that opens into a tick list. */
 @Composable
 private fun SubtitlePicker(names: List<String>, chosen: Set<String>, onToggle: (String) -> Unit) {
     if (names.isEmpty()) return
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .glassBubble(shape)
+            .clip(shape)
+            .background(DlBg)
+            .border(1.dp, DlLine, shape)
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(shape)
                 .clickable { open = !open }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 17.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Subtitles", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.5.sp), color = TextPrimary)
-                Spacer(Modifier.height(2.dp))
+                Text("Subtitles", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp), color = Color.White)
+                Spacer(Modifier.height(3.dp))
                 Text(
                     "${names.size} language${if (names.size == 1) "" else "s"} · " +
                         if (chosen.isEmpty()) "none selected" else chosen.joinToString(", "),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                    color = AccentBright,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                    color = DlPale,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -367,24 +365,24 @@ private fun SubtitlePicker(names: List<String>, chosen: Set<String>, onToggle: (
             Icon(
                 if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                 contentDescription = null,
-                tint = TextSecondary,
-                modifier = Modifier.size(21.dp)
+                tint = DlPale,
+                modifier = Modifier.size(26.dp)
             )
         }
         AnimatedVisibility(open) {
-            Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
                 names.forEach { n ->
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { onToggle(n) }
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         GlassCheck(n in chosen)
                         Spacer(Modifier.width(14.dp))
-                        Text(n, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp), color = TextPrimary)
+                        Text(n, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp), color = Color.White)
                     }
                 }
             }
@@ -394,23 +392,19 @@ private fun SubtitlePicker(names: List<String>, chosen: Set<String>, onToggle: (
 
 @Composable
 private fun LocationRow() {
-    val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .glassBubble(shape)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Rounded.Folder, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(10.dp))
+        Icon(Icons.Rounded.Folder, contentDescription = null, tint = DlMuted, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
-            "Internal storage (app)",
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
-            color = TextPrimary,
-            modifier = Modifier.weight(1f)
+            "Saved in Me › Downloads",
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+            color = DlMuted
         )
-        Text("Me › Downloads", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp), color = AccentBright)
     }
 }
 
@@ -419,20 +413,19 @@ private fun BigDownloadButton(text: String, enabled: Boolean, modifier: Modifier
     val shape = CircleShape
     Row(
         modifier = modifier
-            .height(46.dp)
-            .then(if (enabled) Modifier.shadow(18.dp, shape, ambientColor = AccentBright, spotColor = AccentBright).glassAccent(shape) else Modifier.glassBubble(shape))
+            .height(56.dp)
+            .clip(shape)
+            .background(if (enabled) Color.White else DlBadge)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 18.dp)
             .testTag("download_start_button"),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Rounded.Download, contentDescription = null, tint = if (enabled) Color.White else TextMuted, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
         Text(
             text,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp),
-            color = if (enabled) Color.White else TextMuted,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
+            color = if (enabled) Color(0xFF111111) else DlMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -457,7 +450,7 @@ private fun AskNotificationPermission() {
 
 private val SheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 
-private fun Modifier.sheetGlass(shape: Shape): Modifier = this.glassFill(shape, 0.40f).glassRim(shape)
+private fun Modifier.sheetGlass(shape: Shape): Modifier = this.clip(shape).background(DlBg)
 
 // ---------------------------------------------------------------------------
 // Movie: Download sheet
@@ -526,27 +519,6 @@ fun SingleEpisodeDownloadSheet(
     }
 }
 
-/** "Cinedor Download Server 1 · 4 files" heading of one server's list. */
-@Composable
-private fun ServerHeader(text: String, count: Int, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 4.dp, height = 18.dp).clip(RoundedCornerShape(2.dp)).glassAccent(RoundedCornerShape(2.dp)))
-        Spacer(Modifier.width(9.dp))
-        Text(
-            text,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp),
-            color = TextPrimary,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            if (count == 1) "1 file" else "$count files",
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-            color = TextSecondary,
-            modifier = Modifier.glassFill(CircleShape, 0.2f).padding(horizontal = 10.dp, vertical = 4.dp)
-        )
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MovieDownloadBody(
@@ -568,7 +540,15 @@ internal fun MovieDownloadBody(
     var lang by remember(languages) { mutableStateOf(languages.firstOrNull().orEmpty()) }
     val rows1 = remember(s1Files, lang) { QualityLadder.choices(s1Files.filter { downloadLangOf(it) == lang }.ifEmpty { s1Files }).distinctBy { it.title } }
     val rows2 = remember(s2Files) { QualityLadder.choices(s2Files).distinctBy { it.title } }
-    val rows = remember(rows1, rows2) { rows1 + rows2 }
+    // One Quality list like a simple menu: best first, Server 1 before Server 2 at the same quality.
+    val rows = remember(rows1, rows2) {
+        (rows1 + rows2).sortedWith(
+            compareByDescending<QualityLadder.Choice> { it.step?.value ?: if ("best" in it.title.lowercase()) 1500 else 0 }
+                .thenBy { if (QualityLadder.serverOf(it.stream) == 2) 2 else 1 }
+        )
+    }
+    var showAll by remember(rows) { mutableStateOf(rows.size <= 4) }
+    val shownRows = if (showAll) rows else rows.take(3)
     var picked by remember(rows1, rows2) { mutableStateOf(rows.firstOrNull()?.stream) }
     val subNames = remember(captions) { captions.map { it.label.ifBlank { it.language } }.filter { it.isNotBlank() }.distinct() }
     var subs by remember { mutableStateOf(setOf<String>()) }
@@ -584,53 +564,50 @@ internal fun MovieDownloadBody(
     @Composable
     fun DownloadRow(ch: QualityLadder.Choice) {
         val sel = picked?.url == ch.stream.url
-        val shape = RoundedCornerShape(16.dp)
+        val shape = RoundedCornerShape(20.dp)
         val size = sizeOf(ch.stream)
+        val server = if (QualityLadder.serverOf(ch.stream) == 2) 2 else 1
         Row(
             Modifier
                 .fillMaxWidth()
-                .glassBubble(shape)
-                .then(if (sel) Modifier.border(1.6.dp, AccentBright.copy(alpha = 0.9f), shape) else Modifier)
+                .clip(shape)
+                .background(DlCard)
+                .border(if (sel) 1.6.dp else 1.dp, if (sel) Color.White else DlLine, shape)
                 .clickable { picked = ch.stream }
-                .padding(horizontal = 10.dp, vertical = 9.dp),
+                .padding(horizontal = 17.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 ch.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 13.sp),
-                color = if (sel) Color.White else TextPrimary,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                color = if (sel) Color(0xFF111111) else Color.White,
                 modifier = Modifier
-                    .then(if (sel) Modifier.glassAccent(RoundedCornerShape(12.dp)) else Modifier.glassFill(RoundedCornerShape(12.dp), 0.2f))
-                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (sel) Color.White else DlBadge)
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (ch.step == null && "best" in ch.title.lowercase()) "Cinedor Best Quality" else "Cinedor ${ch.title}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                    color = TextPrimary
+                    "Server $server",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp),
+                    color = Color.White
                 )
                 Text(
                     listOf(
                         ch.stream.format.ifBlank { "mp4" }.uppercase(),
-                        if (QualityLadder.serverOf(ch.stream) == 2) ch.stream.audioLanguage else "",
+                        if (server == 2) ch.stream.audioLanguage else "",
                         if (PremiumAccess.isLocked(ch.stream)) "Premium" else ""
                     ).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                    color = TextSecondary
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                    color = DlMuted
                 )
             }
             if (size.isNotBlank()) Text(
                 size,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
-                color = TextPrimary
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontSize = 15.5.sp),
+                color = Color(0xFFE6E6EA)
             )
-            if (sel) {
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.size(20.dp).glassAccent(CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
-                }
-            }
         }
     }
 
@@ -647,24 +624,24 @@ internal fun MovieDownloadBody(
                 .padding(top = 10.dp, bottom = 12.dp)
                 .size(44.dp, 5.dp)
                 .clip(CircleShape)
-                .glassBubble(CircleShape)
+                .background(Color(0xFFB4BEE6))
         )
         LazyColumn(
             Modifier
                 .weight(1f, fill = false)
                 .fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { SheetHeader("Download", title, onDismiss) }
             if (loading) item {
                 Row(
-                    Modifier.fillMaxWidth().glassFill(RoundedCornerShape(14.dp), 0.18f).padding(horizontal = 14.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DlCard).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = AccentBright, strokeWidth = 2.dp)
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
-                    Text("Finding files on both servers…", style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp), color = TextSecondary)
+                    Text("Finding files on both servers…", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp), color = DlMuted)
                 }
             }
             if (files.isEmpty() && loading) {
@@ -675,32 +652,39 @@ internal fun MovieDownloadBody(
                         if (streams.isEmpty()) "No video files yet. Wait for the video to load, then try again."
                         else "This video can only be streamed, it has no file to save.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                        color = DlMuted,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .glassBubble(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(DlCard)
                             .padding(18.dp)
                     )
                 }
             } else {
+                if (rows1.isNotEmpty() && (languages.size > 1 || languages.firstOrNull() != "Original")) item {
+                    Column {
+                        SheetLabel("Language", Modifier.padding(bottom = 12.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            languages.forEach { l -> SheetChip(l, l == lang) { lang = l } }
+                        }
+                    }
+                }
                 if (subNames.isNotEmpty()) item {
                     SubtitlePicker(subNames, subs) { n -> subs = if (n in subs) subs - n else subs + n }
                 }
-                if (rows1.isNotEmpty()) {
-                    item { ServerHeader("Cinedor Download Server 1", rows1.size) }
-                    if (rows1.isNotEmpty() && (languages.size > 1 || languages.firstOrNull() != "Original")) item {
-                        Column {
-                            SheetLabel("Language", Modifier.padding(bottom = 10.dp))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                languages.forEach { l -> SheetChip(l, l == lang) { lang = l } }
-                            }
-                        }
-                    }
-                    items(rows1, key = { "s1_${it.step?.value}_${it.variant}_${it.stream.url}" }) { ch -> DownloadRow(ch) }
-                }
-                if (rows2.isNotEmpty()) {
-                    item { ServerHeader("Cinedor Download Server 2", rows2.size, Modifier.padding(top = 6.dp)) }
-                    items(rows2, key = { "s2_${it.step?.value}_${it.variant}_${it.stream.url}" }) { ch -> DownloadRow(ch) }
+                item { SheetLabel("Quality", Modifier.padding(top = 4.dp)) }
+                items(shownRows, key = { "q_${it.step?.value}_${it.variant}_${it.stream.url}" }) { ch -> DownloadRow(ch) }
+                if (rows.size > shownRows.size || (showAll && rows.size > 4)) item {
+                    Text(
+                        if (showAll) "Fewer options" else "More options (${rows.size - shownRows.size})",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontSize = 17.sp),
+                        color = DlPale,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showAll = !showAll }
+                            .padding(vertical = 6.dp, horizontal = 2.dp)
+                            .testTag("download_more_options")
+                    )
                 }
                 item { LocationRow() }
             }
@@ -708,7 +692,7 @@ internal fun MovieDownloadBody(
         val p = picked
         BigDownloadButton(
             text = if (p == null) "Download" else buildString {
-                append("Download Cinedor ")
+                append("Download · ")
                 append(QualityLadder.stepFor(QualityLadder.valueOf(p))?.label ?: p.quality.ifBlank { "Video" })
                 sizeOf(p).takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
             },
@@ -806,7 +790,7 @@ internal fun EpisodeDownloadBody(
                 .padding(top = 10.dp, bottom = 12.dp)
                 .size(44.dp, 5.dp)
                 .clip(CircleShape)
-                .glassBubble(CircleShape)
+                .background(Color(0xFFB4BEE6))
         )
         LazyColumn(
             Modifier
@@ -878,8 +862,9 @@ internal fun EpisodeDownloadBody(
                     Modifier
                         .padding(horizontal = 18.dp)
                         .fillMaxWidth()
-                        .glassFill(shape, 0.18f)
-                        .glassRim(shape, 0.7f)
+                        .clip(shape)
+                        .background(DlCard)
+                        .border(1.dp, DlLine, shape)
                         .padding(6.dp)
                 ) {
                     season.episodes.sortedBy { it.episode }.forEach { ep ->
@@ -890,7 +875,7 @@ internal fun EpisodeDownloadBody(
                                 .fillMaxWidth()
                                 .padding(vertical = 2.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .then(if (on) Modifier.glassBubble(RoundedCornerShape(16.dp)) else Modifier)
+                                .then(if (on) Modifier.background(DlBadge) else Modifier)
                                 .clickable { chosen = if (on) chosen - key else chosen + key }
                                 .heightIn(min = 38.dp)
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -904,8 +889,8 @@ internal fun EpisodeDownloadBody(
                                     append("E").append(ep.episode)
                                     if (ep.title.isNotBlank() && !ep.title.equals("Episode ${ep.episode}", true)) append(" · ").append(ep.title)
                                 },
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                                color = TextPrimary,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                                color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -913,7 +898,7 @@ internal fun EpisodeDownloadBody(
                             if (ep.season == currentSeason && ep.episode == currentEpisode) Text(
                                 "Now",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = AccentBright
+                                color = DlPale
                             )
                         }
                     }
@@ -929,8 +914,8 @@ internal fun EpisodeDownloadBody(
         ) {
             Text(
                 "Cancel",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
-                color = TextSecondary,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                color = DlMuted,
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable(onClick = onDismiss)
