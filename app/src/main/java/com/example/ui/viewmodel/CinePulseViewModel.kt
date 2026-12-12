@@ -1521,11 +1521,14 @@ class CinePulseViewModel(
      */
     suspend fun versionsOf(item: MediaItem): List<MediaItem> {
         val tv = com.example.data.remote.TitleVersions
-        val base = item.title.replace(Regex("\\s*\\[[^\\]]*\\]"), "").replace(Regex("\\s*\\(\\d{4}\\)"), "").trim()
-        if (base.length >= 2) {
-            val prefs = preferences.value
-            val found = runCatching { apiClient.searchAllCopies(base, 1, ContentSource.ALL, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList())
-            tv.remember(found.filter { tv.key(it.title) == tv.key(item.title) })
+        // Search by the plain name ("Moana" for "Moana - Bangla Dubbed"), and by the name before a
+        // subtitle too ("Baahubali 2" for "Baahubali 2: The Conclusion"), where copies are often named so.
+        val names = listOf(tv.searchName(item.title), tv.mainName(item.title)).filter { it.length >= 2 }.distinct()
+        val prefs = preferences.value
+        kotlinx.coroutines.coroutineScope {
+            names.map { n ->
+                async { runCatching { apiClient.searchAllCopies(n, 1, ContentSource.ALL, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList()) }
+            }.forEach { tv.remember(it.await()) }
         }
         return tv.of(item)
     }

@@ -140,7 +140,8 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
 
     LaunchedEffect(reload) { if (adultPool.isEmpty()) loadMore() }
 
-    val all = adultPool.toList()
+    // One poster per title here too (dubbed copies are inside it, under Dub).
+    val all = remember(adultPool.size) { com.example.data.remote.TitleVersions.collapse(adultPool.toList()) }
     val shown = remember(tab, all.size) {
         when (tab) {
             "Hottest" -> all

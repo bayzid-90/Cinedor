@@ -1,73 +1,205 @@
 package com.example.data.remote
 
+import com.example.data.model.MediaCategoryType
 import com.example.data.model.MediaItem
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * One title, many copies: "Scene [Hindi]" on Server 1, "Scene (2026) [Full HD Hindi ORG]" on
- * Server 2 and the original "Scene" are the same movie. Lists show it once; the title page lists
- * every copy (each dub, each server) so one can be picked there.
+ * One title, many copies. The servers list every dub and every upload as its own title:
+ *   "Moana" · "Moana [Hindi]" · "Moana - Bangla Dubbed" · "Moana (2016) Full HD Hindi ORG"
+ *   "Baahubali 2: The Conclusion" · "Baahubali 2 Bangla" · "Squid Game S1-S3 [Latin Spanish]"
+ * They are the same movie or series. Every list in the app shows it once (one poster); the title
+ * page lists each copy (each language, season and server) under Dub, so none is ever lost.
+ *
+ * This works on the names alone, the same way for every movie, series, anime and drama on both
+ * servers, including ones added later. Nothing here names a particular title.
+ *
+ * Rules that keep different titles apart:
+ *  - the name must match after removing language, quality and season marks ("Moana 2" ≠ "Moana");
+ *  - years must be within one of each other, except that a dubbed copy may be uploaded years after
+ *    the original (never before it);
+ *  - a movie never joins a series, and short clips (songs, trailers) never join either.
  */
 object TitleVersions {
-    private val known = ConcurrentHashMap<String, MutableList<MediaItem>>()
 
-    private val seasonTail = Regex("\\b(s\\d{1,2}(\\s*[-–]\\s*s?\\d{1,2})?|season\\s*\\d+(\\s*[-–]\\s*\\d+)?|complete( series)?|all episodes)\\b")
+    /** What a title's name says about itself. */
+    data class Parsed(
+        /** The name without year, language, quality or season marks: "Moana 2". */
+        val name: String,
+        /** [name] reduced for comparing: "moana2". */
+        val key: String,
+        /** The part before a subtitle ("Baahubali 2" for "Baahubali 2: The Conclusion"), reduced. */
+        val mainKey: String,
+        /** "Hindi", "Hindi + Tamil", "Dual Audio" … or "Original" when the name names no language. */
+        val language: String,
+        /** "1", "2", "1-3" when the name names its seasons, else "". */
+        val season: String,
+        /** The name itself says the year ("Kranti (2023) …"): that is the film's year, not an upload date. */
+        val namedYear: Boolean = false
+    )
 
-    // Patterns are built once: these run for every poster on every list, so building them
-    // again each time made scrolling and loading lag.
+    // ---------------------------------------------------------------- name reading
+
     private val bracketTag = Regex("\\[[^\\]]*\\]")
     private val bracketInner = Regex("\\[([^\\]]*)\\]")
-    private val yearParen = Regex("\\(\\s*\\d{4}\\s*\\)")
-    private val nonWord = Regex("[^\\p{L}\\p{N}]+")
-    private val latinWord = Regex("\\blatin\\b")
-    private val brazilWord = Regex("\\bbrazilian\\b")
-    private val keyCache = ConcurrentHashMap<String, String>()
-    private val langCache = ConcurrentHashMap<String, String>()
+    private val parenInner = Regex("\\(([^)]*)\\)")
+    private val yearSplit = Regex("^(.*?)\\(\\s*(?:19|20)\\d\\d\\s*\\)(.*)$")
+    private val seasonRange = Regex("(?i)\\b(?:s|season\\s*)0*(\\d{1,2})(?:\\s*[-–~]\\s*(?:s|season\\s*)?0*(\\d{1,2}))?\\b")
+    private val seasonWords = Regex("(?i)\\b(complete(d)?( series)?|all episodes|full season|ep\\s*\\d+(\\s*[-–]\\s*\\d+)?( added| completed)?)\\b")
+    private val spaces = Regex("\\s+")
+    // "with Bangla Subtitle", "English Subs": subtitles, not the language of the sound.
+    private val subtitleNote = Regex("(?i)\\b(with\\s+)?[\\p{L}]+\\s+(subtitles?|subs?)\\b")
+    private val wordSplit = Regex("[\\s,/|+]+")
+    private val subtitleSplit = Regex("\\s*[:–—]\\s*|\\s+-\\s+")
+    private val marks = Regex("\\p{M}+")
+    private val notWord = Regex("[^\\p{L}\\p{N}]+")
+    // Doubled letters are spelt both ways ("Baahubali"/"Bahubali"); "i" is left alone so II ≠ III.
+    private val repeats = Regex("([^i])\\1+")
 
-    private fun <T> capped(map: ConcurrentHashMap<String, T>, k: String, make: () -> T): T {
-        map[k]?.let { return it }
-        if (map.size > 4000) map.clear()
-        return make().also { map[k] = it }
+    /** Languages a copy can be in, as written in names, and how they are shown. */
+    private val LANGS = linkedMapOf(
+        "hindi" to "Hindi", "bangla" to "Bangla", "bengali" to "Bangla", "bangali" to "Bangla", "tamil" to "Tamil", "telugu" to "Telugu",
+        "malayalam" to "Malayalam", "kannada" to "Kannada", "urdu" to "Urdu", "english" to "English",
+        "marathi" to "Marathi", "punjabi" to "Punjabi", "gujarati" to "Gujarati", "bhojpuri" to "Bhojpuri",
+        "odia" to "Odia", "nepali" to "Nepali",
+        "french" to "French", "spanish" to "Spanish", "russian" to "Russian", "arabic" to "Arabic",
+        "portuguese" to "Portuguese", "german" to "German", "italian" to "Italian", "turkish" to "Turkish",
+        "indonesian" to "Indonesian", "malay" to "Malay", "thai" to "Thai", "vietnamese" to "Vietnamese",
+        "filipino" to "Filipino", "tagalog" to "Filipino", "korean" to "Korean", "japanese" to "Japanese",
+        "chinese" to "Chinese", "mandarin" to "Chinese", "cantonese" to "Cantonese", "persian" to "Persian"
+    )
+
+    /**
+     * Languages that copies here are named after on their own ("Baahubali 2 Bangla"). English is not
+     * one: "Johnny English" and "The English" are titles.
+     */
+    private val COMMON_DUBS = setOf(
+        "hindi", "bangla", "bengali", "tamil", "telugu", "malayalam", "kannada", "urdu", "bhojpuri"
+    )
+
+    /** Words that describe an upload, never a title. */
+    private val NOISE = setOf(
+        "dubbed", "dub", "org", "orginal", "full", "hd", "fhd", "hq", "uhd", "4k", "8k",
+        "2160p", "1080p", "720p", "480p", "360p", "webrip", "web-dl", "webdl", "hdrip", "bluray",
+        "brrip", "bdrip", "dvdrip", "hdcam", "camrip", "hdts", "dual", "multi", "audio", "audios",
+        "uncut", "esub", "esubs", "subbed", "hevc", "x264", "x265", "10bit", "added", "completed"
+    )
+
+    private val SEPARATORS = setOf("-", "–", "—", "|", ":", "/", "+", "&")
+
+    private val parseCache = ConcurrentHashMap<String, Parsed>()
+
+    fun parse(title: String): Parsed {
+        parseCache[title]?.let { return it }
+        if (parseCache.size > 20_000) parseCache.clear()
+        return read(title).also { parseCache[title] = it }
     }
 
-    /** Name without [tags], (year) or season marks: "scene", "one piece". */
-    fun key(title: String): String = capped(keyCache, title) {
-        title.lowercase()
-            .replace(bracketTag, " ")
-            .replace(yearParen, " ")
-            .replace(seasonTail, " ")
-            .replace(nonWord, "")
-    }
+    private fun clean(t: String) = t.lowercase().trim('.', ',', '(', ')', '[', ']', '{', '}', '"', '\'')
 
-    /** "Hindi", "Hindi + Tamil", "Dual Audio" … or "Original" when the name has no language tag. */
-    fun languageOf(title: String): String = capped(langCache, title) { findLanguage(title) }
+    private fun read(title: String): Parsed {
+        val raw = title.trim().replace(subtitleNote, " ").replace(spaces, " ").trim().ifBlank { title.trim() }
+        val found = ArrayList<String>()
+        var dualMulti = ""
+        fun scanTags(text: String, any: Boolean) {
+            text.split(wordSplit).map(::clean).forEach { w ->
+                LANGS[w]?.let { if (any) found.add(it) }
+                if (w == "dual") dualMulti = "Dual Audio"
+                if (w == "multi" && dualMulti.isEmpty()) dualMulti = "Multi Audio"
+            }
+            if (any && Regex("(?i)\\blatin").containsMatchIn(text)) found.add("Latin")
+            if (any && Regex("(?i)\\bbrazil").containsMatchIn(text)) found.add("Brazilian")
+            if (any && Regex("(?i)\\b(es-?419|esla|latino)\\b").containsMatchIn(text)) found.add("Latin Spanish")
+            if (any && Regex("(?i)\\bpt-?br\\b").containsMatchIn(text)) found.add("Brazilian Portuguese")
+        }
 
-    private val langWords: List<Pair<Regex, String>> by lazy {
-        listOf(
-            "hindi" to "Hindi", "bangla" to "Bangla", "bengali" to "Bangla", "tamil" to "Tamil", "telugu" to "Telugu",
-            "malayalam" to "Malayalam", "kannada" to "Kannada", "urdu" to "Urdu", "english" to "English",
-            "marathi" to "Marathi", "punjabi" to "Punjabi", "gujarati" to "Gujarati",
-            "french" to "French", "spanish" to "Spanish", "russian" to "Russian", "arabic" to "Arabic",
-            "portuguese" to "Portuguese", "german" to "German", "italian" to "Italian", "turkish" to "Turkish",
-            "indonesian" to "Indonesian", "malay" to "Malay", "thai" to "Thai", "vietnamese" to "Vietnamese",
-            "filipino" to "Filipino", "tagalog" to "Filipino", "korean" to "Korean", "japanese" to "Japanese",
-            "chinese" to "Chinese", "mandarin" to "Chinese", "cantonese" to "Cantonese"
-        ).map { (k, v) -> Regex("\\b$k\\b") to v }
-    }
+        // [tags] anywhere: language and upload notes.
+        bracketInner.findAll(raw).forEach { scanTags(it.groupValues[1], any = true) }
+        var name = raw.replace(bracketTag, " ")
 
-    private fun findLanguage(title: String): String {
-        if ('[' !in title) return "Original"
-        val t = bracketInner.findAll(title).joinToString(" ") { it.groupValues[1] }.lowercase()
-        var found = langWords.filter { (r, _) -> r.containsMatchIn(t) }.map { it.second }.distinct()
-        // Regional dubs stay their own language, not plain Spanish / Portuguese.
-        if (latinWord.containsMatchIn(t)) found = found.map { if (it == "Spanish") "Latin Spanish" else it }
-        if (brazilWord.containsMatchIn(t)) found = found.map { if (it == "Portuguese") "Brazilian Portuguese" else it }
-        return when {
-            found.isNotEmpty() -> found.joinToString(" + ")
-            "dual" in t -> "Dual Audio"
-            "multi" in t -> "Multi Audio"
+        // "Name (2024) whatever": everything after the year describes the upload.
+        var rest = ""
+        var namedYear = false
+        yearSplit.find(name)?.let { m -> name = m.groupValues[1]; rest = m.groupValues[2]; namedYear = true }
+        scanTags(rest, any = true)
+        // (Hindi), (Dual Audio) … inside the name are upload notes too.
+        name = parenInner.replace(name) { m ->
+            val words = m.groupValues[1].split(wordSplit).map(::clean).filter { it.isNotBlank() }
+            if (words.isNotEmpty() && words.all { it in NOISE || it in LANGS }) { scanTags(m.groupValues[1], true); " " } else m.value
+        }
+
+        // Seasons: "S02", "S1-S4", "Season 3".
+        var season = ""
+        (seasonRange.find(name) ?: seasonRange.find(rest))?.let { m ->
+            val a = m.groupValues[1].toInt()
+            val b = m.groupValues[2].toIntOrNull()
+            season = if (b != null && b != a) "$a-$b" else "$a"
+        }
+        name = name.replace(seasonRange, " ").replace(seasonWords, " ")
+
+        // Trailing upload words: "Moana - Bangla Dubbed", "Moana 2 Full HD Hindi ORG", "Baahubali 2 Bangla".
+        val words = name.trim().split(spaces).toMutableList()
+        val tail = ArrayList<String>()
+        val tailRaw = ArrayList<String>()
+        while (words.size > 1) {
+            val w = clean(words.last())
+            if (w.isEmpty() || w in SEPARATORS || w in NOISE || w in LANGS) { tail.add(0, w); tailRaw.add(0, words.last()); words.removeAt(words.size - 1) } else break
+        }
+        // A rare language at the end only counts as a dub mark next to another upload word
+        // ("Thai Dubbed"), so a name that really ends in a language word keeps it.
+        val tailHasNoise = tail.any { it in NOISE }
+        val keepBack = ArrayList<String>()
+        for (i in tail.indices) {
+            val w = tail[i]
+            if (w in LANGS && w !in COMMON_DUBS && !tailHasNoise) {
+                keepBack.addAll(tailRaw.subList(i, tailRaw.size)); break
+            }
+            LANGS[w]?.let { found.add(it) }
+            if (w == "dual") dualMulti = "Dual Audio"
+            if (w == "multi" && dualMulti.isEmpty()) dualMulti = "Multi Audio"
+        }
+        words.addAll(keepBack)
+        while (words.isNotEmpty() && clean(words.last()) in SEPARATORS) words.removeAt(words.size - 1)
+        var shown = words.joinToString(" ").replace(spaces, " ").trim().trim('-', '–', ':', '|', ',', '.').trim()
+        if (shown.length < 1) shown = raw.replace(bracketTag, " ").replace(spaces, " ").trim().ifBlank { raw }
+
+        // Regional names: "Latin" + "Spanish" → "Latin Spanish".
+        var langs = found.distinct()
+        if ("Latin" in langs) langs = langs.filter { it != "Latin" }.map { if (it == "Spanish") "Latin Spanish" else it }.ifEmpty { listOf("Latin Spanish") }
+        if ("Brazilian" in langs) langs = langs.filter { it != "Brazilian" }.map { if (it == "Portuguese") "Brazilian Portuguese" else it }.ifEmpty { listOf("Brazilian Portuguese") }
+        langs = langs.distinct()
+        if ("Latin Spanish" in langs) langs = langs.filter { it != "Spanish" }
+        if ("Brazilian Portuguese" in langs) langs = langs.filter { it != "Portuguese" }
+        val language = when {
+            langs.isNotEmpty() -> langs.joinToString(" + ")
+            dualMulti.isNotEmpty() -> dualMulti
             else -> "Original"
         }
+
+        val key = norm(shown)
+        val main = shown.split(subtitleSplit).firstOrNull()?.let(::norm).orEmpty()
+        return Parsed(shown, key, if (main.length >= 2) main else key, language, season, namedYear)
+    }
+
+    private fun norm(s: String): String {
+        val plain = java.text.Normalizer.normalize(s.lowercase().replace("&", " and "), java.text.Normalizer.Form.NFD)
+            .replace(marks, "")
+        return plain.replace(notWord, "").replace(repeats, "$1")
+    }
+
+    /** Name without year, language, quality or season marks, reduced for comparing. */
+    fun key(title: String): String = parse(title).key
+
+    /** "Hindi", "Hindi + Tamil", "Dual Audio" … or "Original" when the name has no language mark. */
+    fun languageOf(title: String): String = parse(title).language
+
+    /** The name to search for to find a title's other copies ("Moana" for "Moana - Bangla Dubbed"). */
+    fun searchName(title: String): String = parse(title).name
+
+    /** The part of a name before its subtitle, for finding copies named only that ("Baahubali 2"). */
+    fun mainName(title: String): String {
+        val n = parse(title).name
+        return n.split(subtitleSplit).firstOrNull()?.trim()?.takeIf { it.length >= 2 } ?: n
     }
 
     /** "Hindi dub" → "Hindi", "Original Audio" → "Original". */
@@ -82,11 +214,203 @@ object TitleVersions {
         }
     }
 
+    // ---------------------------------------------------------------- matching
+
+    private enum class Shape { MOVIE, SERIES, CLIP }
+
+    private fun shapeOf(m: MediaItem): Shape = when (m.mediaType) {
+        MediaCategoryType.MOVIE -> Shape.MOVIE
+        MediaCategoryType.SHORT -> Shape.CLIP
+        else -> Shape.SERIES
+    }
+
+    private fun yearOf(m: MediaItem): Int? = m.year.take(4).toIntOrNull()
+
+    private fun yearsMatch(a: MediaItem, b: MediaItem): Boolean {
+        val ya = yearOf(a) ?: return true
+        val yb = yearOf(b) ?: return true
+        return kotlin.math.abs(ya - yb) <= 1
+    }
+
+    private fun isOriginal(m: MediaItem) = languageOf(m.title) == "Original"
+
+    /**
+     * Seasons of one series carry their own years on Server 2 ("S01 (2017)", "S04 (2026)"), and a whole
+     * series on Server 1 has its first year. So for series, different seasons, a range of seasons
+     * or a later season explain a gap in years.
+     */
+    private fun seasonsExplainGap(a: MediaItem, b: MediaItem): Boolean {
+        // Only seasons explain it, and only as many years as there are seasons between them: a later
+        // season is newer, by at most about three years a season. Two whole series (no season, S01,
+        // or S1-S5) with the same name and far-apart years are different shows.
+        val sa = parse(a.title).season
+        val sb = parse(b.title).season
+        val ya = yearOf(a) ?: return true
+        val yb = yearOf(b) ?: return true
+        fun first(s: String) = s.substringBefore('-').toIntOrNull() ?: 1
+        fun last(s: String) = s.substringAfter('-').toIntOrNull() ?: first(s)
+        val fa = first(sa); val fb = first(sb)
+        if (fa != fb && (fa >= 2 || fb >= 2)) {
+            // The later season must be the newer one.
+            val (lateY, earlyY) = if (fa > fb) ya to yb else yb to ya
+            val gap = lateY - earlyY
+            return gap >= -1 && gap <= kotlin.math.abs(fa - fb) * 3 + 2
+        }
+        // A many-season copy from the other server ("The Sopranos (2007) S01-S06") carries the year of
+        // its last season: newer than the series by at most two years a season, never older.
+        if (serverOf(a) != serverOf(b)) {
+            if (sa.contains('-') && sb.isEmpty()) return ya - yb in 0..(last(sa) - first(sa) + 1) * 2
+            if (sb.contains('-') && sa.isEmpty()) return yb - ya in 0..(last(sb) - first(sb) + 1) * 2
+        }
+        return false
+    }
+
+    private fun sameTime(a: MediaItem, b: MediaItem, shape: Shape): Boolean =
+        yearsMatch(a, b) || (shape == Shape.SERIES && seasonsExplainGap(a, b))
+
+    fun serverOf(item: MediaItem): Int = if (item.source.equals("movielinkbd", true)) 2 else 1
+
+    private fun idOf(m: MediaItem) = "${m.source.lowercase()}:${m.id.ifBlank { m.title.lowercase() }}"
+
+    private class Group(val key: String, val shape: Shape) {
+        val members = ArrayList<MediaItem>()
+        var mergedInto: Group? = null
+        val hasOriginal get() = members.any { isOriginal(it) }
+        fun years() = members.mapNotNull { yearOf(it) }
+    }
+
+    /**
+     * The grouping engine used for every list. Returns the groups in the order their first copy came.
+     *
+     * Pass 1: same name, same kind, years within one → one group.
+     * Pass 2: a group made only of dubbed copies joins the one original title it belongs to, even when
+     *         its year is the upload year: same name (or the name before the original's subtitle,
+     *         "Baahubali 2" → "Baahubali 2: The Conclusion"), same kind, original not newer than the
+     *         copy, and only when exactly one original fits.
+     */
+    private fun group(items: List<MediaItem>): List<List<MediaItem>> {
+        val groups = ArrayList<Group>()
+        val byKey = HashMap<String, MutableList<Group>>()
+        items.forEach { m ->
+            val k = key(m.title)
+            val shape = shapeOf(m)
+            // A movie must fit every copy in its group (remakes stay apart); a series only needs to
+            // fit one of them, since its seasons each carry their own year.
+            val fitting = if (k.length < 2) emptyList() else byKey[k].orEmpty().filter { gr ->
+                gr.shape == shape && (if (shape == Shape.SERIES) gr.members.any { sameTime(it, m, shape) } else gr.members.all { sameTime(it, m, shape) })
+            }
+            val g = fitting.firstOrNull()
+            // A season that fits two groups of one series links them (seasons can come in any order).
+            if (g != null && shape == Shape.SERIES) fitting.drop(1).forEach { other ->
+                g.members.addAll(other.members)
+                groups.remove(other)
+                byKey[k]?.remove(other)
+            }
+            if (g != null) g.members.add(m) else {
+                val ng = Group(k, shape).also { it.members.add(m) }
+                groups.add(ng)
+                if (k.length >= 2) byKey.getOrPut(k) { ArrayList() }.add(ng)
+            }
+        }
+        // Pass 2.
+        val originals = groups.filter { it.hasOriginal && it.key.length >= 2 }
+        val byMain = HashMap<String, MutableList<Group>>()
+        originals.forEach { g ->
+            val mk = parse(g.members.first { isOriginal(it) }.title).mainKey
+            if (mk != g.key) byMain.getOrPut(mk) { ArrayList() }.add(g)
+        }
+        groups.filter { !it.hasOriginal && it.key.length >= 2 }.forEach { dub ->
+            val dubYear = dub.years().minOrNull()
+            // A year written in the name ("Kranti (2023) Hindi Dubbed") is the film's own year, so it must
+            // match; only a year that came from the upload may be later than the original.
+            val yearIsFilms = dub.members.any { parse(it.title).namedYear }
+            fun fits(o: Group): Boolean {
+                if (o === dub || o.shape != dub.shape) return false
+                if (dubYear == null) return true
+                val oy = o.years().minOrNull() ?: return true
+                if (yearIsFilms && o.members.none { m -> yearOf(m)?.let { kotlin.math.abs(it - dubYear) <= 1 } ?: true } &&
+                    !(o.shape == Shape.SERIES && dub.members.any { m -> o.members.any { seasonsExplainGap(it, m) } })) return false
+                return oy <= dubYear + 1
+            }
+            val same = byKey[dub.key].orEmpty().filter { it.hasOriginal && fits(it) }
+            val target = when {
+                same.size == 1 -> same[0]
+                // Several originals of this name (remakes): the newest one not after the copy, if only one is.
+                same.size > 1 -> if (dubYear == null) null else {
+                    val newest = same.maxOf { it.years().minOrNull() ?: 0 }
+                    same.filter { (it.years().minOrNull() ?: 0) == newest }.singleOrNull()
+                }
+                byKey[dub.key].orEmpty().any { it.hasOriginal && it.shape == dub.shape } -> null
+                else -> byMain[dub.key].orEmpty().filter(::fits).singleOrNull()
+            }
+            if (target != null) {
+                target.members.addAll(dub.members)
+                dub.mergedInto = target
+            }
+        }
+        return groups.filter { it.mergedInto == null }.map { it.members }
+    }
+
+    /** The copy that stands for a group on a poster: the original language with a poster, newest season first. */
+    private fun face(g: List<MediaItem>): MediaItem =
+        g.firstOrNull { isOriginal(it) && it.posterUrl.isNotBlank() }
+            ?: g.firstOrNull { it.posterUrl.isNotBlank() } ?: g.first()
+
+    /** One entry per title, in the order the first copy came. */
+    fun collapse(items: List<MediaItem>): List<MediaItem> {
+        if (items.size < 2) { remember(items); return items }
+        remember(items)
+        return group(items).map(::face)
+    }
+
+    /** How many posters this list shows and how many copies are folded into them (for checks). */
+    fun groupsOf(items: List<MediaItem>): List<List<MediaItem>> = group(items)
+
+    // ---------------------------------------------------------------- copies seen so far
+
+    private val known = ConcurrentHashMap<String, MutableList<MediaItem>>()
+    private val knownByMain = ConcurrentHashMap<String, MutableList<MediaItem>>()
+
+    private fun keep(map: ConcurrentHashMap<String, MutableList<MediaItem>>, k: String, m: MediaItem) {
+        if (map.size > 30_000) map.clear()
+        val list = map.getOrPut(k) { java.util.concurrent.CopyOnWriteArrayList() }
+        if (list.none { idOf(it) == idOf(m) }) list.add(m)
+    }
+
+    /** Keeps these titles so a title page can list every copy later. */
+    fun remember(items: List<MediaItem>) {
+        items.forEach { m ->
+            val p = parse(m.title)
+            if (p.key.length < 2) return@forEach
+            keep(known, p.key, m)
+            if (p.language == "Original" && p.mainKey != p.key) keep(knownByMain, p.mainKey, m)
+        }
+    }
+
+    /** Every copy of this title seen so far (itself included), by the same rules as the lists. */
+    fun of(item: MediaItem): List<MediaItem> {
+        val p = parse(item.title)
+        val pool = LinkedHashMap<String, MediaItem>()
+        pool[idOf(item)] = item
+        known[p.key].orEmpty().forEach { pool.putIfAbsent(idOf(it), it) }
+        if (p.mainKey != p.key) {
+            // Copies named only by the main name ("Baahubali 2 Bangla"), and the other originals
+            // sharing that main name, so a copy only joins when this is the one title it fits.
+            known[p.mainKey].orEmpty().forEach { pool.putIfAbsent(idOf(it), it) }
+            knownByMain[p.mainKey].orEmpty().forEach { pool.putIfAbsent(idOf(it), it) }
+        }
+        val mine = group(pool.values.toList()).firstOrNull { g -> g.any { idOf(it) == idOf(item) } } ?: listOf(item)
+        return sort(mine)
+    }
+
+    // ---------------------------------------------------------------- the Dub list
+
     private fun baseTitle(title: String) = title.replace(Regex("\\s*\\[[^\\]]*\\]"), "").trim().ifBlank { title }
 
     /**
      * Every copy of a title in one list: the dubs MovieBox keeps for it (each its own video) and
-     * the copies found on both servers. One entry per language; the open one wins its slot.
+     * the copies found on both servers. One entry per language (and season, when the copies are
+     * split by season); the open one wins its slot, then Server 1, then Server 2.
      */
     fun merge(current: MediaItem, dubs: List<com.example.data.model.DubInfo>, found: List<MediaItem>): List<MediaItem> {
         val base = baseTitle(current.title)
@@ -98,40 +422,19 @@ object TitleVersions {
                 title = if (d.original) base else "$base [${d.language}]"
             )
         }
-        // One line per language: the open copy first, then Server 1, then Server 2. When a language is on
-        // both servers only one is listed; the player still gets the other server's qualities for it.
         val all = listOf(current) + (found + fromDubs).sortedBy { serverOf(it) }
         return sort(
             all.distinctBy { it.source.lowercase() + ":" + it.id }
-                .distinctBy { languageOf(it.title) }
+                .distinctBy { languageOf(it.title) + "|" + parse(it.title).season }
         )
     }
 
-    fun serverOf(item: MediaItem): Int = if (item.source.equals("movielinkbd", true)) 2 else 1
-
-    private fun yearsMatch(a: MediaItem, b: MediaItem): Boolean {
-        val ya = a.year.take(4).toIntOrNull() ?: return true
-        val yb = b.year.take(4).toIntOrNull() ?: return true
-        return kotlin.math.abs(ya - yb) <= 1
-    }
-
-    private fun idOf(m: MediaItem) = "${m.source.lowercase()}:${m.id.ifBlank { m.title.lowercase() }}"
-
-    /** Keeps these titles so a title page can list every copy later. */
-    fun remember(items: List<MediaItem>) {
-        items.forEach { m ->
-            val k = key(m.title)
-            if (k.length < 2) return@forEach
-            val list = known.getOrPut(k) { java.util.concurrent.CopyOnWriteArrayList() }
-            if (list.none { idOf(it) == idOf(m) }) list.add(m)
-        }
-    }
-
-    /** Every copy of this title seen so far (itself included), originals first. */
-    fun of(item: MediaItem): List<MediaItem> {
-        val k = key(item.title)
-        val all = (known[k].orEmpty() + item).filter { yearsMatch(it, item) }.distinctBy { idOf(it) }
-        return sort(all)
+    /** "Hindi", or "Hindi · S2" when this title's copies are split by season. */
+    fun versionLabel(item: MediaItem, all: List<MediaItem>): String {
+        val lang = languageOf(item.title)
+        val seasons = all.map { parse(it.title).season }.distinct()
+        val s = parse(item.title).season
+        return if (seasons.size > 1 && s.isNotEmpty()) "$lang · S$s" else lang
     }
 
     /** Original first, then the languages most people here pick, then the rest A to Z. */
@@ -144,30 +447,8 @@ object TitleVersions {
         compareBy<MediaItem>(
             { LANG_ORDER.indexOf(languageOf(it.title)).let { i -> if (i < 0) LANG_ORDER.size else i } },
             { languageOf(it.title) },
+            { parse(it.title).season.substringBefore('-').toIntOrNull() ?: 0 },
             { serverOf(it) }
         )
     )
-
-    /**
-     * One entry per title, in the order the first copy came. The entry shown is the original
-     * (no language tag) when there is one, else the first copy found.
-     */
-    fun collapse(items: List<MediaItem>): List<MediaItem> {
-        remember(items)
-        val groups = ArrayList<MutableList<MediaItem>>()
-        val byKey = HashMap<String, MutableList<MutableList<MediaItem>>>()
-        items.forEach { m ->
-            val k = key(m.title)
-            val g = if (k.length < 2) null else byKey[k]?.firstOrNull { gr -> gr.all { yearsMatch(it, m) } }
-            if (g != null) g.add(m) else {
-                val ng = mutableListOf(m)
-                groups.add(ng)
-                if (k.length >= 2) byKey.getOrPut(k) { ArrayList() }.add(ng)
-            }
-        }
-        return groups.map { g ->
-            g.firstOrNull { languageOf(it.title) == "Original" && it.posterUrl.isNotBlank() }
-                ?: g.firstOrNull { it.posterUrl.isNotBlank() } ?: g.first()
-        }
-    }
 }

@@ -1029,7 +1029,7 @@ internal fun DubVersionBody(
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                tv.languageOf(v.title),
+                                tv.versionLabel(v, versions),
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp),
                                 color = TextPrimary,
                                 maxLines = 1,
@@ -1073,8 +1073,8 @@ internal fun DubVersionBody(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    if (isCurrent) "Playing · ${tv.languageOf(picked.title)}"
-                    else "Watch · ${tv.languageOf(picked.title)} · Server ${tv.serverOf(picked)}",
+                    if (isCurrent) "Playing · ${tv.versionLabel(picked, versions)}"
+                    else "Watch · ${tv.versionLabel(picked, versions)} · Server ${tv.serverOf(picked)}",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
                     color = if (isCurrent) DlMuted else Color.White,
                     maxLines = 1,
