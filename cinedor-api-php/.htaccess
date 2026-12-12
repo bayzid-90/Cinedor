@@ -1,0 +1,13 @@
+# Cinedor API: every address goes to index.php (Apache / LiteSpeed, the usual cPanel servers).
+Options -Indexes
+DirectoryIndex index.php
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Pass the API key header on to PHP on servers that hide it.
+  RewriteRule .* - [E=HTTP_X_API_KEY:%{HTTP:X-Api-Key}]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>
+<FilesMatch "^(config\.php|.*\.json|.*\.md)$">
+  Require all denied
+</FilesMatch>
