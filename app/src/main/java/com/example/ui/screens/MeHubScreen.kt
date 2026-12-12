@@ -387,66 +387,51 @@ fun MeHubScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                Spacer(modifier = Modifier.height(14.dp))
                 val downloadedCount = remember(page) {
                     DownloadStore.entries(context).count { it.state == com.example.ui.components.DownloadState.DONE }
                 }
-                MenuSectionTitle("Your stuff")
                 MenuCard {
                     MenuRow(Icons.Rounded.Bookmarks, "Library", "My List (${watchlist.size})") { page = MePage.LIBRARY }
                     MenuDivider()
                     MenuRow(Icons.Rounded.History, "Watch history", "${history.size} watched") { page = MePage.HISTORY }
+                    MenuDivider()
                     if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.DOWNLOADS)) {
-                        MenuDivider()
                         MenuRow(Icons.Rounded.Download, "Downloads", "$downloadedCount downloaded") { page = MePage.DOWNLOADS }
+                        MenuDivider()
                     }
-                }
-                val aiOn = com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.AI)
-                val feedbackOn = com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.FEEDBACK)
-                if (aiOn || feedbackOn) {
-                    MenuSectionTitle("Help & Cinedor Ai")
-                    MenuCard {
-                        if (aiOn) {
-                            // Tap the row to chat; the switch shows or hides the floating Cinedor Ai bubble.
-                            val bubbleOn = !com.example.ui.components.AiBubbleState.hidden
-                            MenuRow(
-                                Icons.Rounded.AutoAwesome,
-                                "Cinedor Ai",
-                                if (bubbleOn) "Ask the AI · bubble on" else "Ask the AI · bubble off",
-                                trailing = {
-                                    Switch(
-                                        checked = bubbleOn,
-                                        onCheckedChange = { on ->
-                                            com.example.ui.components.AiBubbleState.set(context, !on)
-                                            android.widget.Toast.makeText(
-                                                context,
-                                                if (on) "Cinedor Ai bubble on" else "Cinedor Ai bubble off",
-                                                android.widget.Toast.LENGTH_SHORT
-                                            ).show()
-                                        },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = OnAccent,
-                                            checkedTrackColor = CinetorRed,
-                                            uncheckedBorderColor = ObsidianBorder
-                                        ),
-                                        modifier = Modifier.testTag("ai_bubble_switch")
-                                    )
-                                }
-                            ) { page = MePage.AI }
-                        }
-                        if (aiOn && feedbackOn) MenuDivider()
-                        if (feedbackOn) {
-                            MenuRow(Icons.Rounded.Feedback, "Feedback & help", "Report a problem or request a title") { page = MePage.FEEDBACK }
-                        }
-                    }
-                }
-                MenuSectionTitle("More")
-                MenuCard {
                     if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.ADULT)) {
                         AdultMenuRow(
                             unlocked = AdultLock.sessionUnlocked && AdultLock.hasPin,
                             hasPin = AdultLock.hasPin,
                             onClick = openAdult
                         )
+                        MenuDivider()
+                    }
+                    if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.FEEDBACK)) {
+                        MenuRow(Icons.Rounded.Feedback, "Feedback & help", "Report a problem or request a title") { page = MePage.FEEDBACK }
+                        MenuDivider()
+                    }
+                    if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.AI)) {
+                        // Tap the row to chat; the switch shows or hides the floating Cinedor Ai bubble.
+                        val bubbleOn = !com.example.ui.components.AiBubbleState.hidden
+                        MenuRow(
+                            Icons.Rounded.AutoAwesome,
+                            "Cinedor Ai",
+                            if (bubbleOn) "Bubble on" else "Bubble off",
+                            trailing = {
+                                Switch(
+                                    checked = bubbleOn,
+                                    onCheckedChange = { on -> com.example.ui.components.AiBubbleState.set(context, !on) },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = OnAccent,
+                                        checkedTrackColor = CinetorRed,
+                                        uncheckedBorderColor = ObsidianBorder
+                                    ),
+                                    modifier = Modifier.testTag("ai_bubble_switch")
+                                )
+                            }
+                        ) { page = MePage.AI }
                         MenuDivider()
                     }
                     MenuRow(Icons.Rounded.Settings, "Settings", "Player, downloads & privacy") { page = MePage.SETTINGS }
@@ -463,7 +448,6 @@ fun MeHubScreen(
                         }
                     }
                 }
-                // Music sits at the bottom now.
                 if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.MUSIC)) {
                     Spacer(modifier = Modifier.height(16.dp))
                     MusicHubBanner(onClick = { page = MePage.MUSIC })
@@ -626,16 +610,6 @@ private fun MenuIcon(icon: ImageVector) {
     ) {
         Icon(icon, contentDescription = null, tint = lerp(CinetorRed, Color.White, 0.25f), modifier = Modifier.size(20.dp))
     }
-}
-
-@Composable
-private fun MenuSectionTitle(text: String) {
-    Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.2.sp),
-        color = TextMuted,
-        modifier = Modifier.padding(start = 30.dp, top = 18.dp, bottom = 8.dp)
-    )
 }
 
 /** Go Premium as a golden card at the top of Me. */
