@@ -95,6 +95,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -177,6 +178,8 @@ fun DetailPlayerScreen(
     onProgressUpdate: (positionMs: Long, durationMs: Long) -> Unit,
     onStreamExhausted: (StreamOption, Int?) -> Boolean,
     onFetchEpisodeStreams: suspend (MediaItem, Int, Int) -> Pair<List<StreamOption>, List<CaptionTrack>> = { _, _, _ -> emptyList<StreamOption>() to emptyList() },
+    /** Every copy of the title (each dub, both servers), for the Dub button. */
+    onFindVersions: suspend (MediaItem) -> List<MediaItem> = { listOf(it) },
     miniMode: Boolean = false,
     onExpandMini: () -> Unit = {},
     onCloseMini: () -> Unit = {}
@@ -190,6 +193,7 @@ fun DetailPlayerScreen(
     var seasonDropdownExpanded by remember { mutableStateOf(false) }
     var selectedBottomTab by remember { mutableIntStateOf(0) }
     var downloadSheetOpen by remember { mutableStateOf(false) }
+    var dubSheetOpen by remember { mutableStateOf(false) }
     // The episode whose own download sheet is open (download button on an episode card).
     var episodeDownload by remember { mutableStateOf<com.example.data.model.EpisodeInfo?>(null) }
     // Audio & Dubs list and the Quality sheet open from their own buttons under the title.
@@ -261,11 +265,16 @@ fun DetailPlayerScreen(
                 onDismiss = { downloadSheetOpen = false }
             )
         } else {
-            com.example.ui.components.MovieDownloadSheet(
+            // Shows what is already loaded at once and asks both servers again, so the qualities
+            // are listed even when the video itself didn't start.
+            com.example.ui.components.SingleEpisodeDownloadSheet(
                 title = dlItem.title,
-                streams = state.streams,
-                captions = state.captions,
                 posterUrl = dlPoster,
+                season = 0,
+                episode = 0,
+                episodeName = "",
+                known = if (state.streams.isNotEmpty()) state.streams to state.captions else null,
+                fetch = { _, _ -> onFetchEpisodeStreams(dlItem, 0, 0) },
                 onDismiss = { downloadSheetOpen = false }
             )
         }
@@ -555,8 +564,13 @@ fun DetailPlayerScreen(
                         cur?.episodes?.filter { it.episode > state.selectedEpisode }?.minByOrNull { it.episode }
                             ?: seasonsSorted.firstOrNull { it.seasonNumber > state.selectedSeason }?.episodes?.minByOrNull { it.episode }
                     }
-                    val playing = com.example.ui.components.PipState.videoPlaying
                     val ctxShare = LocalContext.current
+                    // Play lives in the video player; this button picks the dub / copy instead.
+                    val versions by produceState(
+                        initialValue = com.example.data.remote.TitleVersions.of(displayItem),
+                        displayItem.id, displayItem.title
+                    ) { value = runCatching { onFindVersions(displayItem) }.getOrDefault(value) }
+                    val currentLang = com.example.data.remote.TitleVersions.languageOf(displayItem.title)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val pillShape = RoundedCornerShape(26.dp)
                         Row(
@@ -565,34 +579,45 @@ fun DetailPlayerScreen(
                                 .height(50.dp)
                                 .shadow(16.dp, pillShape, ambientColor = AccentBright, spotColor = AccentBright)
                                 .glassAccent(pillShape)
-                                .clickable {
-                                    if (nextEp != null) onSelectEpisode(nextEp.season, nextEp.episode)
-                                    else com.example.ui.components.PipState.togglePlay?.invoke()
-                                }
-                                .testTag("detail_play_button"),
+                                .clickable { dubSheetOpen = true }
+                                .padding(horizontal = 16.dp)
+                                .testTag("detail_dub_button"),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = when {
-                                    nextEp != null -> Icons.Rounded.SkipNext
-                                    playing -> Icons.Rounded.Pause
-                                    else -> Icons.Rounded.PlayArrow
-                                },
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(23.dp)
-                            )
+                            Icon(Icons.Rounded.Translate, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = when {
-                                    nextEp != null -> "Next S${nextEp.season}:E${nextEp.episode}"
-                                    playing -> "Playing"
-                                    else -> "Play"
-                                },
+                                text = currentLang,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
                                 color = Color.White,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (versions.size > 1) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    "${versions.size}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.22f))
+                                        .padding(horizontal = 7.dp, vertical = 1.dp)
+                                )
+                            }
+                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                        if (dubSheetOpen) {
+                            DubSheet(
+                                versions = versions,
+                                current = displayItem,
+                                onPick = { v ->
+                                    dubSheetOpen = false
+                                    if (v.id != displayItem.id || v.source != displayItem.source) onOpenRelated(v)
+                                },
+                                onDismiss = { dubSheetOpen = false }
                             )
                         }
                         if (displayItem.source != "tmdb") {
@@ -1445,6 +1470,83 @@ private fun DetailSectionTitle(text: String) {
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp),
             color = TextPrimary
         )
+    }
+}
+
+/** Every copy of the title: each dub on each server, one line each; the open one is ticked. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DubSheet(versions: List<MediaItem>, current: MediaItem, onPick: (MediaItem) -> Unit, onDismiss: () -> Unit) {
+    val tv = com.example.data.remote.TitleVersions
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color.Transparent,
+        dragHandle = null
+    ) {
+        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(com.example.ui.theme.ThemeState.current.surface.copy(alpha = 0.95f))
+                .glassRim(shape)
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 10.dp)
+        ) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .size(44.dp, 5.dp)
+                    .clip(CircleShape)
+                    .background(AccentBright.copy(alpha = 0.7f))
+            )
+            Spacer(Modifier.height(14.dp))
+            Text("Dub & version", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 21.sp), color = TextPrimary)
+            Text(
+                if (versions.size > 1) "${versions.size} copies of this title" else "Only this copy for now",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                color = TextSecondary
+            )
+            Spacer(Modifier.height(12.dp))
+            versions.forEach { v ->
+                val sel = v.id == current.id && v.source == current.source
+                val rowShape = RoundedCornerShape(18.dp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(rowShape)
+                        .background(if (sel) AccentBright.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
+                        .border(1.dp, if (sel) AccentBright else Color.White.copy(alpha = 0.10f), rowShape)
+                        .clickable { onPick(v) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AsyncImage(
+                        model = v.posterUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(width = 38.dp, height = 56.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            tv.languageOf(v.title),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                            color = if (sel) AccentBright else TextPrimary
+                        )
+                        Text(
+                            listOf("Server ${tv.serverOf(v)}", v.year).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                            color = TextSecondary
+                        )
+                    }
+                    if (sel) Icon(Icons.Rounded.Check, contentDescription = "Open now", tint = AccentBright, modifier = Modifier.size(22.dp))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
     }
 }
 

@@ -462,7 +462,12 @@ class CinePulseApiClient(
         }
     }
 
+    /** Search results with each title once (its dubs and the other server's copy folded in). */
     suspend fun search(query: String, page: Int, source: ContentSource, safeMode: Boolean, lang: String = "en"): List<MediaItem> =
+        TitleVersions.collapse(searchAllCopies(query, page, source, safeMode, lang))
+
+    /** Every copy the servers return (each dub, each server), not folded. */
+    suspend fun searchAllCopies(query: String, page: Int, source: ContentSource, safeMode: Boolean, lang: String = "en"): List<MediaItem> =
         supervisorScope {
             val cleanQuery = query.trim()
             // MovieLink (Server 2) is searched on every server setting, so its titles always show up.
@@ -1030,7 +1035,10 @@ class CinePulseApiClient(
                 collectedCaptions.addAll(directRes.second)
             }
             val workerRes = if (collectedStreams.isNotEmpty()) {
-                withTimeoutOrNull(1300L) { workerDeferred.await() }
+                // Start-up pass: Server 1 already answered, so play right away; the full pass
+                // that follows adds the worker's extra links.
+                if (fast) { workerDeferred.cancel(); null }
+                else withTimeoutOrNull(1300L) { workerDeferred.await() }
             } else {
                 // Don't hang on a slow worker: Server 2 and the title search are waiting behind it.
                 withTimeoutOrNull(7_000L) { workerDeferred.await() }

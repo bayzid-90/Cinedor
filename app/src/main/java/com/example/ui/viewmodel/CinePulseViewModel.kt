@@ -673,7 +673,7 @@ class CinePulseViewModel(
         val shorter = synchronized(liveCache) {
             liveCache.entries.filter { key.startsWith(it.key) }.maxByOrNull { it.key.length }?.value
         }.orEmpty()
-        val instant = liveCache[key] ?: rankLive(shorter + localTitles(), q, category)
+        val instant = liveCache[key] ?: com.example.data.remote.TitleVersions.collapse(rankLive(shorter + localTitles(), q, category))
         _exploreState.update { it.copy(liveResults = instant) }
         suggestJob = viewModelScope.launch {
             delay(120)
@@ -685,7 +685,7 @@ class CinePulseViewModel(
                 runCatching { apiClient.suggest(q, prefs.source, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList())
             }
             val remote = found.await()
-            var live = rankLive(remote + shorter + localTitles(), q, category).ifEmpty { remote.take(15) }
+            var live = com.example.data.remote.TitleVersions.collapse(rankLive(remote + shorter + localTitles(), q, category)).ifEmpty { remote.take(15) }
             if (_exploreState.value.query.trim() == q && live.isNotEmpty()) _exploreState.update { it.copy(liveResults = live) }
             val sug = words.await()
             if (_exploreState.value.query.trim() == q) _exploreState.update { it.copy(suggestions = sug) }
@@ -694,7 +694,9 @@ class CinePulseViewModel(
                 val more = sug.take(2).map { s ->
                     async { runCatching { apiClient.search(s, 1, prefs.source, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList()) }
                 }.flatMap { it.await() }
-                live = (live + rankLive(more, sug.first(), category) + more).distinctBy { normTitle(it.title) + ":" + it.year }.take(15)
+                live = com.example.data.remote.TitleVersions.collapse(
+                    (live + rankLive(more, sug.first(), category) + more).distinctBy { normTitle(it.title) + ":" + it.year }
+                ).take(15)
             }
             if (live.isNotEmpty()) liveCache[key] = live
             if (_exploreState.value.query.trim() == q) _exploreState.update { it.copy(liveResults = live) }
@@ -1467,12 +1469,29 @@ class CinePulseViewModel(
     }
 
     /** Links of one episode, for downloading several episodes at once (doesn't touch the player). */
+    /**
+     * Every copy of a title (each dub, both servers): the ones already seen, plus a search by its
+     * plain name so copies from the other server are found too.
+     */
+    suspend fun versionsOf(item: MediaItem): List<MediaItem> {
+        val tv = com.example.data.remote.TitleVersions
+        val base = item.title.replace(Regex("\\s*\\[[^\\]]*\\]"), "").replace(Regex("\\s*\\(\\d{4}\\)"), "").trim()
+        if (base.length >= 2) {
+            val prefs = preferences.value
+            val found = runCatching { apiClient.searchAllCopies(base, 1, ContentSource.ALL, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList())
+            tv.remember(found.filter { tv.key(it.title) == tv.key(item.title) })
+        }
+        return tv.of(item)
+    }
+
     suspend fun streamsForEpisode(item: MediaItem, season: Int, episode: Int): Pair<List<StreamOption>, List<CaptionTrack>> {
         val lang = preferences.value.language.code
-        val first = runCatching { apiClient.getStreams(item = item, isMovie = false, season = season, episode = episode, lang = lang) }.getOrNull()
+        // Season 0 / episode 0 = a movie (the download sheet asks for a movie's files this way).
+        val movie = season <= 0 && episode <= 0
+        val first = runCatching { apiClient.getStreams(item = item, isMovie = movie, season = season, episode = episode, lang = lang) }.getOrNull()
         if (first != null && first.first.isNotEmpty()) return first
         return runCatching {
-            apiClient.getStreams(item = item, isMovie = false, season = season, episode = episode, lang = lang, forceRefresh = true)
+            apiClient.getStreams(item = item, isMovie = movie, season = season, episode = episode, lang = lang, forceRefresh = true)
         }.getOrDefault(emptyList<StreamOption>() to emptyList())
     }
 

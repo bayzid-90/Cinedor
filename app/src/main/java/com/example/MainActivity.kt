@@ -950,7 +950,8 @@ fun CinedorMainShell() {
                     onCloseStaff = { viewModel.closeStaff() },
                     onProgressUpdate = { pos, dur -> viewModel.onPlaybackProgress(pos, dur) },
                     onStreamExhausted = { failed, httpCode -> viewModel.fallbackToNextStream(failed, httpCode) },
-                    onFetchEpisodeStreams = { it, se, ep -> viewModel.streamsForEpisode(it, se, ep) }
+                    onFetchEpisodeStreams = { it, se, ep -> viewModel.streamsForEpisode(it, se, ep) },
+                    onFindVersions = { viewModel.versionsOf(it) }
                 )
                 if (mini) {
                     // Floating mini player: tap to open full screen, X to close.

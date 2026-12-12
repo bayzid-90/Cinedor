@@ -423,10 +423,13 @@ fun MeHubScreen(
                                 Switch(
                                     checked = bubbleOn,
                                     onCheckedChange = { on -> com.example.ui.components.AiBubbleState.set(context, !on) },
+                                    // Off must stay visible: a light thumb on a see-through track with a clear rim.
                                     colors = SwitchDefaults.colors(
                                         checkedThumbColor = OnAccent,
                                         checkedTrackColor = CinetorRed,
-                                        uncheckedBorderColor = ObsidianBorder
+                                        uncheckedThumbColor = Color.White.copy(alpha = 0.92f),
+                                        uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
+                                        uncheckedBorderColor = Color.White.copy(alpha = 0.55f)
                                     ),
                                     modifier = Modifier.testTag("ai_bubble_switch")
                                 )

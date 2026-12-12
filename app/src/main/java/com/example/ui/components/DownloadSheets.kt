@@ -251,8 +251,8 @@ internal object DownloadJobs {
 
 // Solid sheet in the app's own theme colours: the chosen things take the theme's accent.
 private val Pal get() = com.example.ui.theme.ThemeState.current
-private val DlBg: Color get() = Pal.surface
-private val DlCard: Color get() = Pal.card
+private val DlBg: Color get() = Pal.surface.copy(alpha = 0.90f)
+private val DlCard: Color get() = Color.White.copy(alpha = 0.06f)
 private val DlLine: Color get() = Pal.border
 private val DlEdge: Color get() = lerp(Pal.border, Pal.textMuted, 0.45f)
 private val DlBadge: Color get() = Pal.surfaceVariant
@@ -453,7 +453,7 @@ private fun AskNotificationPermission() {
 
 private val SheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 
-private fun Modifier.sheetGlass(shape: Shape): Modifier = this.clip(shape).background(DlBg)
+private fun Modifier.sheetGlass(shape: Shape): Modifier = this.clip(shape).background(DlBg).glassRim(shape)
 
 // ---------------------------------------------------------------------------
 // Movie: Download sheet
@@ -505,7 +505,7 @@ fun SingleEpisodeDownloadSheet(
         if (fresh != null) got = (got.first + fresh.first).distinctBy { it.url } to (got.second + fresh.second).distinctBy { it.url }
         loading = false
     }
-    val name = buildString {
+    val name = if (episode <= 0) title else buildString {
         append(title)
         append(" · ")
         append(if (season > 0) "S$season E$episode" else "E$episode")
@@ -550,8 +550,7 @@ internal fun MovieDownloadBody(
                 .thenBy { if (QualityLadder.serverOf(it.stream) == 2) 2 else 1 }
         )
     }
-    var showAll by remember(rows) { mutableStateOf(rows.size <= 4) }
-    val shownRows = if (showAll) rows else rows.take(3)
+
     var picked by remember(rows1, rows2) { mutableStateOf(rows.firstOrNull()?.stream) }
     val subNames = remember(captions) { captions.map { it.label.ifBlank { it.language } }.filter { it.isNotBlank() }.distinct() }
     var subs by remember { mutableStateOf(setOf<String>()) }
@@ -676,19 +675,7 @@ internal fun MovieDownloadBody(
                     SubtitlePicker(subNames, subs) { n -> subs = if (n in subs) subs - n else subs + n }
                 }
                 item { SheetLabel("Quality", Modifier.padding(top = 4.dp)) }
-                items(shownRows, key = { "q_${it.step?.value}_${it.variant}_${it.stream.url}" }) { ch -> DownloadRow(ch) }
-                if (rows.size > shownRows.size || (showAll && rows.size > 4)) item {
-                    Text(
-                        if (showAll) "Fewer options" else "More options (${rows.size - shownRows.size})",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontSize = 17.sp),
-                        color = DlPale,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { showAll = !showAll }
-                            .padding(vertical = 6.dp, horizontal = 2.dp)
-                            .testTag("download_more_options")
-                    )
-                }
+                items(rows, key = { "q_${it.step?.value}_${it.variant}_${it.stream.url}" }) { ch -> DownloadRow(ch) }
                 item { LocationRow() }
             }
         }
