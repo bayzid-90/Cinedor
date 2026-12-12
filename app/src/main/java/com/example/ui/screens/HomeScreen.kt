@@ -77,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -262,6 +263,8 @@ fun HomeScreen(
         }.take(12)
     }
 
+    // Colour of the poster in the top slider (the background takes it).
+    var heroTint by remember { mutableStateOf<Color?>(null) }
     // The sticky header blurs the posters scrolling under it (Liquid Glass).
     val homeHaze = remember { dev.chrisbanes.haze.HazeState() }
     Box(
@@ -299,6 +302,34 @@ fun HomeScreen(
             },
             modifier = Modifier.fillMaxSize().hazeSource(homeHaze)
         ) {
+        // The top of the screen takes the colour of the poster in the slider, fading away as you scroll.
+        val bgTint by androidx.compose.animation.animateColorAsState(
+            heroTint ?: Color.Transparent,
+            animationSpec = androidx.compose.animation.core.tween(900),
+            label = "home_bg_tint"
+        )
+        val tintFade by remember {
+            derivedStateOf {
+                if (listState.firstVisibleItemIndex > 0) 0f
+                else (1f - listState.firstVisibleItemScrollOffset / 1100f).coerceIn(0f, 1f)
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(760.dp)
+                .graphicsLayer { alpha = tintFade }
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to bgTint.copy(alpha = bgTint.alpha * 0.85f),
+                            0.40f to bgTint.copy(alpha = bgTint.alpha * 0.45f),
+                            0.75f to bgTint.copy(alpha = bgTint.alpha * 0.12f),
+                            1.0f to Color.Transparent
+                        )
+                    )
+                )
+        )
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -523,7 +554,8 @@ fun HomeScreen(
                                         banners = heroItems,
                                         watchlistIds = watchlistIds,
                                         onPlayClick = onOpenMedia,
-                                        onToggleWatchlist = onToggleWatchlist
+                                        onToggleWatchlist = onToggleWatchlist,
+                                        onTint = { heroTint = it }
                                     )
                                     Spacer(modifier = Modifier.height(14.dp))
                                 }

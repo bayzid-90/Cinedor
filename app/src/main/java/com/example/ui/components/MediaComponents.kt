@@ -70,6 +70,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -203,10 +206,62 @@ private fun GlassMetaChip(text: String, modifier: Modifier = Modifier, solid: Bo
     }
 }
 
+/** Colours taken from posters, kept so each poster is read only once. */
+internal object PosterColors {
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    fun cached(url: String): Color? = known[url]?.let { Color(it) }
+
+    /** The poster's main colour (the strongest common hue), or null when the picture can't be read. */
+    suspend fun of(context: android.content.Context, url: String): Color? {
+        if (url.isBlank()) return null
+        known[url]?.let { return Color(it) }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val thumb = posterThumbUrl(url, 360)
+                val req = coil.request.ImageRequest.Builder(context)
+                    .data(thumb)
+                    .diskCacheKey(posterCacheKey(thumb, 360))
+                    .allowHardware(false)
+                    .size(48, 72)
+                    .build()
+                val result = coil.Coil.imageLoader(context).execute(req) as? coil.request.SuccessResult ?: return@runCatching null
+                val bmp = (result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@runCatching null
+                val small = android.graphics.Bitmap.createScaledBitmap(bmp, 24, 36, true)
+                // 12 hue buckets, each pixel weighted by how colourful it is; dark and grey pixels count little.
+                val weight = FloatArray(12); val r = FloatArray(12); val g = FloatArray(12); val b = FloatArray(12)
+                val hsv = FloatArray(3)
+                for (y in 0 until small.height) for (x in 0 until small.width) {
+                    val p = small.getPixel(x, y)
+                    android.graphics.Color.colorToHSV(p, hsv)
+                    val w = hsv[1] * hsv[1] * (0.25f + hsv[2]) + 0.02f
+                    val i = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
+                    weight[i] += w
+                    r[i] += android.graphics.Color.red(p) * w
+                    g[i] += android.graphics.Color.green(p) * w
+                    b[i] += android.graphics.Color.blue(p) * w
+                }
+                val best = weight.indices.maxByOrNull { weight[it] } ?: return@runCatching null
+                val w = weight[best].coerceAtLeast(0.0001f)
+                val c = android.graphics.Color.rgb((r[best] / w).toInt(), (g[best] / w).toInt(), (b[best] / w).toInt())
+                android.graphics.Color.colorToHSV(c, hsv)
+                hsv[1] = hsv[1].coerceIn(0.45f, 0.85f)
+                hsv[2] = hsv[2].coerceIn(0.55f, 0.85f)
+                android.graphics.Color.HSVToColor(hsv)
+            }.getOrNull()?.also { known[url] = it }?.let { Color(it) }
+        }
+    }
+}
+
+private fun MediaItem.heroImage(): String = posterUrl.ifBlank { backdropUrl }
+
 /**
- * Hero carousel: large rounded centre poster card with peeking neighbours,
- * rating/year/genre chips, a red "Play" pill and a white "My List" pill,
- * plus a page indicator (active page = long red pill).
+ * Hero carousel:
+ * - a 3D slider: the middle poster is big and lit with a glow in its own colour, the posters at the
+ *   sides turn away and fade a little
+ * - under it the title, a short info line and the Play / My List buttons; Play takes the poster's colour
+ * - a progress bar fills while the slide waits, then the next one comes (stops while you swipe)
+ * - [onTint] gets the current poster's colour so the screen behind can take it too
  */
 @Composable
 fun HeroBannerCarousel(
@@ -214,187 +269,250 @@ fun HeroBannerCarousel(
     watchlistIds: Set<String>,
     onPlayClick: (MediaItem) -> Unit,
     onToggleWatchlist: (MediaItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onTint: (Color?) -> Unit = {}
 ) {
     if (banners.isEmpty()) return
+    val context = androidx.compose.ui.platform.LocalContext.current
     val pagerState = rememberPagerState(pageCount = { banners.size })
+    val current = banners[pagerState.currentPage.coerceIn(0, banners.lastIndex)]
 
-    LaunchedEffect(banners.size) {
-        if (banners.size > 1) {
-            while (true) {
-                delay(5500)
-                val next = (pagerState.currentPage + 1) % banners.size
-                pagerState.animateScrollToPage(next)
-            }
+    // Colours of the current poster and its neighbours.
+    val tints = remember { androidx.compose.runtime.mutableStateMapOf<String, Color>() }
+    LaunchedEffect(pagerState.currentPage, banners) {
+        val p = pagerState.currentPage
+        listOf(p, p + 1, p - 1).mapNotNull { banners.getOrNull(it) }.forEach { m ->
+            val url = m.heroImage()
+            if (url.isNotBlank() && url !in tints) PosterColors.of(context, url)?.let { tints[url] = it }
         }
+    }
+    val rawTint = tints[current.heroImage()] ?: PosterColors.cached(current.heroImage())
+    val tint by animateColorAsState(rawTint ?: CinetorBlush, animationSpec = tween(700), label = "hero_tint")
+    LaunchedEffect(rawTint) { onTint(rawTint) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onTint(null) } }
+
+    // Auto slide with a visible timer; swiping stops it until the finger is lifted.
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val dragging by pagerState.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(pagerState.currentPage, dragging, banners.size) {
+        progress.snapTo(0f)
+        if (dragging || banners.size < 2) return@LaunchedEffect
+        progress.animateTo(1f, tween(5500, easing = androidx.compose.animation.core.LinearEasing))
+        pagerState.animateScrollToPage((pagerState.currentPage + 1) % banners.size, animationSpec = tween(650))
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(listOf(CinetorBlush.copy(alpha = 0.55f), Color.Transparent))
-            )
-            .padding(top = 10.dp, bottom = 6.dp),
+            .padding(top = 8.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         HorizontalPager(
             state = pagerState,
-            contentPadding = PaddingValues(horizontal = 60.dp),
-            pageSpacing = 6.dp,
+            contentPadding = PaddingValues(horizontal = 70.dp),
+            pageSpacing = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(330.dp)
+                .height(390.dp)
         ) { page ->
             val item = banners[page]
-            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
-            val fraction = 1f - pageOffset.coerceIn(0f, 1f)
-            val inWatchlist = watchlistIds.contains(item.id)
-
+            val signed = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+            val off = signed.absoluteValue.coerceIn(0f, 1f)
+            val focus = 1f - off
+            val pageTint = tints[item.heroImage()] ?: tint
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(vertical = 10.dp)
                     .graphicsLayer {
-                        val s = 0.86f + 0.14f * fraction
+                        val s = 0.80f + 0.20f * focus
                         scaleX = s
                         scaleY = s
-                        alpha = 0.55f + 0.45f * fraction
+                        rotationY = signed.coerceIn(-1f, 1f) * 22f
+                        cameraDistance = 14f * density
+                        alpha = 0.50f + 0.50f * focus
                     }
-                    .shadow(12.dp, RoundedCornerShape(22.dp), spotColor = Color.Black.copy(alpha = 0.35f))
-                    .clip(RoundedCornerShape(22.dp))
+                    .shadow(
+                        elevation = (6 + 22 * focus).dp,
+                        shape = RoundedCornerShape(24.dp),
+                        ambientColor = pageTint,
+                        spotColor = pageTint
+                    )
+                    .clip(RoundedCornerShape(24.dp))
                     .background(MediaCardDark)
+                    .border(
+                        1.dp,
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f * focus + 0.1f), pageTint.copy(alpha = 0.35f))),
+                        RoundedCornerShape(24.dp)
+                    )
                     .clickable { onPlayClick(item) }
             ) {
                 FastPosterImage(
-                    url = item.posterUrl.ifBlank { item.backdropUrl },
+                    url = item.heroImage(),
                     contentDescription = item.title,
                     thumbWidth = 720,
                     modifier = Modifier.fillMaxSize()
                 )
-                GlassSheen(cornerRadius = 22.dp)
+                GlassSheen(cornerRadius = 24.dp)
+                // Soft colour at the bottom so the poster melts into its own colour.
                 Box(
-                    modifier = Modifier
+                    Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
                                     0.0f to Color.Transparent,
-                                    0.52f to Color.Transparent,
-                                    0.80f to Color.Black.copy(alpha = 0.55f),
-                                    1.0f to lerp(CinetorRedDark, Color.Black, 0.65f).copy(alpha = 0.92f)
+                                    0.70f to Color.Transparent,
+                                    1.0f to lerp(pageTint, Color.Black, 0.55f).copy(alpha = 0.85f)
                                 )
                             )
                         )
                 )
-
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val shownRating = rememberRating(item)
-                        if (shownRating.isNotBlank()) RatingBadge(rating = shownRating)
-                        if (item.year.isNotBlank()) GlassMetaChip(text = item.year)
-                        val lang = item.languageBadge
-                        if (lang.isNotBlank()) GlassMetaChip(text = lang.take(10), solid = true)
-                    }
-                    val genres = item.genres.filter { it.isNotBlank() }.take(3)
-                    if (genres.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            genres.forEach { GlassMetaChip(text = it) }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                                .shadow(5.dp, CircleShape, spotColor = CinetorRed)
-                                .clip(CircleShape)
-                                .background(RedButtonBrush)
-                                .clickable { onPlayClick(item) }
-                                .testTag("hero_play_button"),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(R.string.play_now),
-                                tint = OnAccent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = "Play",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                                color = OnAccent
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.14f)))
-                                )
-                                .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape)
-                                .clickable { onToggleWatchlist(item) },
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (inWatchlist) Icons.Rounded.Check else Icons.Rounded.Add,
-                                contentDescription = if (inWatchlist) "Remove from My List" else "Add to My List",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = if (inWatchlist) "Added" else "My List",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
-                    }
+                val shownRating = rememberRating(item)
+                if (shownRating.isNotBlank()) {
+                    RatingBadge(
+                        rating = shownRating,
+                        modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                    )
+                }
+                val lang = item.languageBadge
+                if (lang.isNotBlank()) {
+                    GlassMetaChip(
+                        text = lang.take(10),
+                        solid = true,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
+                    )
                 }
             }
         }
 
-        if (banners.size > 1) {
-            Spacer(modifier = Modifier.height(10.dp))
+        // Title and info of the poster in the middle.
+        androidx.compose.animation.AnimatedContent(
+            targetState = current,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(tween(350)) + androidx.compose.animation.slideInVertically(tween(350)) { it / 4 }) togetherWith
+                    androidx.compose.animation.fadeOut(tween(200))
+            },
+            label = "hero_info",
+            modifier = Modifier.fillMaxWidth()
+        ) { item ->
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = item.title.replace(Regex("\\s*\\[[^\\]]*]"), "").trim(),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 20.sp),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                val info = buildList {
+                    if (item.year.isNotBlank()) add(item.year)
+                    addAll(item.genres.filter { it.isNotBlank() }.take(3))
+                }.joinToString("  •  ")
+                if (info.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = info,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        val inWatchlist = watchlistIds.contains(current.id)
+        Row(
+            modifier = Modifier.padding(horizontal = 40.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val playBrush = Brush.horizontalGradient(listOf(lerp(tint, Color.White, 0.18f), lerp(tint, Color.Black, 0.12f)))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .weight(1.15f)
+                    .height(46.dp)
+                    .shadow(14.dp, CircleShape, ambientColor = tint, spotColor = tint)
+                    .clip(CircleShape)
+                    .background(playBrush)
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    .clickable { onPlayClick(current) }
+                    .testTag("hero_play_button"),
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Up to 7 dots, sliding along with the current page so every page has a dot
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(R.string.play_now),
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Play",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp),
+                    color = Color.White
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+                    .glassBubble(CircleShape)
+                    .clickable { onToggleWatchlist(current) },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (inWatchlist) Icons.Rounded.Check else Icons.Rounded.Add,
+                    contentDescription = if (inWatchlist) "Remove from My List" else "Add to My List",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = if (inWatchlist) "Added" else "My List",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
+                    color = Color.White,
+                    maxLines = 1
+                )
+            }
+        }
+
+        if (banners.size > 1) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Up to 7 marks sliding along; the current one is a bar that fills until the next slide.
                 val windowSize = minOf(7, banners.size)
-                val firstDot = (pagerState.currentPage - windowSize / 2)
-                    .coerceIn(0, banners.size - windowSize)
+                val firstDot = (pagerState.currentPage - windowSize / 2).coerceIn(0, banners.size - windowSize)
                 repeat(windowSize) { i ->
                     val index = firstDot + i
                     val active = pagerState.currentPage == index
-                    val w by animateDpAsState(if (active) 20.dp else 6.dp, label = "dot_w")
-                    val c by animateColorAsState(if (active) CinetorRed else ChipBorder, label = "dot_c")
+                    val w by animateDpAsState(if (active) 28.dp else 6.dp, label = "dot_w")
                     Box(
                         modifier = Modifier
                             .width(w)
                             .height(6.dp)
                             .clip(CircleShape)
-                            .background(c)
-                    )
+                            .background(Color.White.copy(alpha = if (active) 0.22f else 0.30f))
+                    ) {
+                        if (active) {
+                            Box(
+                                Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(progress.value.coerceIn(0.05f, 1f))
+                                    .clip(CircleShape)
+                                    .background(lerp(tint, Color.White, 0.25f))
+                            )
+                        }
+                    }
                 }
             }
         }
