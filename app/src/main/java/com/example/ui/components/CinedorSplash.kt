@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Premium entry screen: rich aurora light in the theme colour slowly turns behind a large
- * glowing logo, a bold CINEDOR wordmark with a light sweep, and a glowing progress bar at the bottom.
+ * glowing logo, a bold CINEDOR wordmark with a light sweep, and a glowing progress bar right under the name.
  */
 @Composable
 fun CinedorSplash(onFinished: () -> Unit) {
@@ -155,12 +155,8 @@ fun CinedorSplash(onFinished: () -> Unit) {
                     .padding(start = 6.dp)
                     .graphicsLayer { alpha = wordAlpha.value; translationY = wordLift.value.dp.toPx() }
             )
-        }
-
-        Column(
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 46.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+            // Loading bar and the line under it sit right below the name.
+            Spacer(Modifier.height(30.dp))
             Box(Modifier.width(160.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f))) {
                 Box(
                     Modifier.fillMaxWidth(progress.value).height(4.dp).clip(CircleShape)
@@ -175,5 +171,6 @@ fun CinedorSplash(onFinished: () -> Unit) {
                 modifier = Modifier.alpha(badgeAlpha.value)
             )
         }
+
     }
 }
