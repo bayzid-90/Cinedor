@@ -484,6 +484,27 @@ fun MovieDownloadSheet(
     }
 }
 
+/** "Cinedor Download Server 1 · 4 files" heading of one server's list. */
+@Composable
+private fun ServerHeader(text: String, count: Int, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 4.dp, height = 18.dp).clip(RoundedCornerShape(2.dp)).glassAccent(RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(9.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp),
+            color = TextPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            if (count == 1) "1 file" else "$count files",
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            color = TextSecondary,
+            modifier = Modifier.glassFill(CircleShape, 0.2f).padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MovieDownloadBody(
@@ -495,10 +516,17 @@ internal fun MovieDownloadBody(
 ) {
     val context = LocalContext.current
     val files = remember(streams) { streams.filter { it.isDownloadable() } }
-    val languages = remember(files) { AudioLangs.sorted(files.map { downloadLangOf(it) }.distinct()) { it } }
+    // Two sections: Server 1 (MovieBox, one copy per language) and Server 2 (MovieLinkBD: 480p,
+    // 720p, 1080p, 4K, Best Quality). The language chips only choose among Server 1's copies;
+    // Server 2's files are always all listed, so none of its qualities get hidden.
+    val s1Files = remember(files) { files.filter { QualityLadder.serverOf(it) != 2 } }
+    val s2Files = remember(files) { files.filter { QualityLadder.serverOf(it) == 2 } }
+    val languages = remember(s1Files) { AudioLangs.sorted(s1Files.map { downloadLangOf(it) }.distinct()) { it } }
     var lang by remember(languages) { mutableStateOf(languages.firstOrNull().orEmpty()) }
-    val rows = remember(files, lang) { QualityLadder.choices(files.filter { downloadLangOf(it) == lang }.ifEmpty { files }).distinctBy { it.title } }
-    var picked by remember(rows) { mutableStateOf(rows.firstOrNull()?.stream) }
+    val rows1 = remember(s1Files, lang) { QualityLadder.choices(s1Files.filter { downloadLangOf(it) == lang }.ifEmpty { s1Files }).distinctBy { it.title } }
+    val rows2 = remember(s2Files) { QualityLadder.choices(s2Files).distinctBy { it.title } }
+    val rows = remember(rows1, rows2) { rows1 + rows2 }
+    var picked by remember(rows1, rows2) { mutableStateOf(rows.firstOrNull()?.stream) }
     val subNames = remember(captions) { captions.map { it.label.ifBlank { it.language } }.filter { it.isNotBlank() }.distinct() }
     var subs by remember { mutableStateOf(setOf<String>()) }
     // Sizes the links don't carry are asked from the server (only the first byte is fetched).
@@ -509,6 +537,59 @@ internal fun MovieDownloadBody(
         }
     }
     fun sizeOf(o: StreamOption): String = prettySize(o.sizeText).ifBlank { probed[o.url].orEmpty() }
+
+    @Composable
+    fun DownloadRow(ch: QualityLadder.Choice) {
+        val sel = picked?.url == ch.stream.url
+        val shape = RoundedCornerShape(16.dp)
+        val size = sizeOf(ch.stream)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .glassBubble(shape)
+                .then(if (sel) Modifier.border(1.6.dp, AccentBright.copy(alpha = 0.9f), shape) else Modifier)
+                .clickable { picked = ch.stream }
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                ch.title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 13.sp),
+                color = if (sel) Color.White else TextPrimary,
+                modifier = Modifier
+                    .then(if (sel) Modifier.glassAccent(RoundedCornerShape(12.dp)) else Modifier.glassFill(RoundedCornerShape(12.dp), 0.2f))
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (ch.step == null && "best" in ch.title.lowercase()) "Cinedor Best Quality" else "Cinedor ${ch.title}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                    color = TextPrimary
+                )
+                Text(
+                    listOf(
+                        ch.stream.format.ifBlank { "mp4" }.uppercase(),
+                        if (QualityLadder.serverOf(ch.stream) == 2) ch.stream.audioLanguage else "",
+                        if (PremiumAccess.isLocked(ch.stream)) "Premium" else ""
+                    ).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                    color = TextSecondary
+                )
+            }
+            if (size.isNotBlank()) Text(
+                size,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+                color = TextPrimary
+            )
+            if (sel) {
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.size(20.dp).glassAccent(CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                }
+            }
+        }
+    }
 
     Column(
         Modifier
@@ -547,67 +628,24 @@ internal fun MovieDownloadBody(
                     )
                 }
             } else {
-                if (languages.size > 1 || languages.firstOrNull() != "Original") item {
-                    Column {
-                        SheetLabel("Language", Modifier.padding(bottom = 10.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            languages.forEach { l -> SheetChip(l, l == lang) { lang = l } }
-                        }
-                    }
-                }
                 if (subNames.isNotEmpty()) item {
                     SubtitlePicker(subNames, subs) { n -> subs = if (n in subs) subs - n else subs + n }
                 }
-                item { SheetLabel("Quality") }
-                items(rows, key = { "${it.step?.value}_${it.server}_${it.variant}_${it.stream.url}" }) { ch ->
-                    val sel = picked?.url == ch.stream.url
-                    val shape = RoundedCornerShape(16.dp)
-                    val size = sizeOf(ch.stream)
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .glassBubble(shape)
-                            .then(if (sel) Modifier.border(1.6.dp, AccentBright.copy(alpha = 0.9f), shape) else Modifier)
-                            .clickable { picked = ch.stream }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            ch.title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 13.sp),
-                            color = if (sel) Color.White else TextPrimary,
-                            modifier = Modifier
-                                .then(if (sel) Modifier.glassAccent(RoundedCornerShape(12.dp)) else Modifier.glassFill(RoundedCornerShape(12.dp), 0.2f))
-                                .padding(horizontal = 9.dp, vertical = 5.dp)
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Cinedor ${ch.title}",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                                color = TextPrimary
-                            )
-                            Text(
-                                listOf(
-                                    ch.stream.format.ifBlank { "mp4" }.uppercase(),
-                                    if (PremiumAccess.isLocked(ch.stream)) "Premium" else ""
-                                ).filter { it.isNotBlank() }.joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                                color = TextSecondary
-                            )
-                        }
-                        if (size.isNotBlank()) Text(
-                            size,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
-                            color = TextPrimary
-                        )
-                        if (sel) {
-                            Spacer(Modifier.width(10.dp))
-                            Box(Modifier.size(20.dp).glassAccent(CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                if (rows1.isNotEmpty()) {
+                    item { ServerHeader("Cinedor Download Server 1", rows1.size) }
+                    if (rows1.isNotEmpty() && (languages.size > 1 || languages.firstOrNull() != "Original")) item {
+                        Column {
+                            SheetLabel("Language", Modifier.padding(bottom = 10.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                languages.forEach { l -> SheetChip(l, l == lang) { lang = l } }
                             }
                         }
                     }
+                    items(rows1, key = { "s1_${it.step?.value}_${it.variant}_${it.stream.url}" }) { ch -> DownloadRow(ch) }
+                }
+                if (rows2.isNotEmpty()) {
+                    item { ServerHeader("Cinedor Download Server 2", rows2.size, Modifier.padding(top = 6.dp)) }
+                    items(rows2, key = { "s2_${it.step?.value}_${it.variant}_${it.stream.url}" }) { ch -> DownloadRow(ch) }
                 }
                 item { LocationRow() }
             }
