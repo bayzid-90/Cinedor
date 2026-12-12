@@ -550,6 +550,8 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
     var speed by remember { mutableFloatStateOf(1f) }
     var resize by remember { mutableStateOf(VideoResizeOption.FIT) }
     var pinchAcc by remember { mutableFloatStateOf(1f) }
+    // Subtitles in their own view over the screen, so Zoom/Crop never push them off the bottom.
+    var subView by remember { mutableStateOf<androidx.media3.ui.SubtitleView?>(null) }
     // Leaving full screen: back to the whole picture (a zoom made for landscape would crop the
     // video badly on the tall portrait screen).
     androidx.compose.runtime.LaunchedEffect(isFullscreen) {
@@ -589,6 +591,11 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
                 PipState.videoPlaying = playing
+            }
+
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                val sv = subView ?: return
+                sv.post { sv.setCues(cueGroup.cues) }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -677,10 +684,34 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                     val sc = pinchScale * (if (resize == VideoResizeOption.CROP) 1.3f else 1f)
                     view.scaleX = sc
                     view.scaleY = sc
+                    view.subtitleView?.visibility = android.view.View.GONE
                 },
                 onRelease = { view -> view.player = null },
                 // Portrait: the video sits in the middle at its own 16:9 shape instead of being
                 // blown up to fill the tall screen.
+                modifier = if (isFullscreen) Modifier.fillMaxSize()
+                else Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.Center)
+            )
+            val subSizeFactor = listOf(0.8f, 1f, 1.3f, 1.6f)[AppSettings.subtitleSize.coerceIn(0, 3)]
+            val subBg = AppSettings.subtitleBackground
+            AndroidView(
+                factory = { ctx -> androidx.media3.ui.SubtitleView(ctx).also { subView = it } },
+                update = { sv ->
+                    sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subSizeFactor)
+                    sv.setBottomPaddingFraction(if (isFullscreen) 0.09f else 0.06f)
+                    sv.setApplyEmbeddedStyles(!subBg)
+                    sv.setStyle(
+                        androidx.media3.ui.CaptionStyleCompat(
+                            android.graphics.Color.WHITE,
+                            if (subBg) 0x99000000.toInt() else android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT,
+                            if (subBg) androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE else androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                            android.graphics.Color.BLACK,
+                            null
+                        )
+                    )
+                },
+                onRelease = { sv -> if (subView === sv) subView = null },
                 modifier = if (isFullscreen) Modifier.fillMaxSize()
                 else Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.Center)
             )
@@ -739,6 +770,9 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                     pinchScale = 1f
                 },
                 onToggleFullscreen = { isFullscreen = !isFullscreen },
+                zoomLevel = pinchScale,
+                onSetZoom = { pinchScale = it.coerceIn(1f, 3f) },
+                onSetResize = { resize = it; pinchScale = 1f },
                 onSelectStream = {},
                 onSelectCaption = {},
                 modifier = if (isFullscreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding(),
