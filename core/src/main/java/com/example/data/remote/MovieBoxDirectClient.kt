@@ -320,9 +320,8 @@ class MovieBoxDirectClient {
             return reqBuilder.build()
         }
 
-        val isVideoList = path.contains("/subject/play") || path.contains("/subject/download")
         val passes = when {
-            sports || useRealIp || isVideoList -> listOf(false)
+            sports || useRealIp -> listOf(false)
             addressHelps -> listOf(true, false)
             else -> listOf(false, true)
         }

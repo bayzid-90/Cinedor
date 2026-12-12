@@ -21,6 +21,9 @@ const API = "/wefeed-h5api-bff";
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const REFERER = "https://movie-box.co/";
+// MovieBox counts and limits requests by this address. Without it every request from Cloudflare
+// looks like one visitor and is blocked (HTTP 429), so it is always sent except on one retry below.
+const BD_IP = "103.106.238.10";
 const VERSION = "2.0.0";
 
 const PLATFORMS = {
@@ -111,7 +114,7 @@ function captureToken(res) {
   if (m && m[1]) bearer = m[1];
 }
 
-function baseHeaders(lang, referer, withBearer) {
+function baseHeaders(lang, referer, withBearer, withAddress = true) {
   const h = {
     "User-Agent": UA,
     Accept: "application/json",
@@ -122,6 +125,10 @@ function baseHeaders(lang, referer, withBearer) {
     "X-No-High-Risk-Restrict": "1",
     "X-Request-Lang": lang || "en",
   };
+  if (withAddress) {
+    h["X-Forwarded-For"] = BD_IP;
+    h["X-Real-IP"] = BD_IP;
+  }
   if (withBearer && bearer) h.Authorization = `Bearer ${bearer}`;
   else h["X-Client-Token"] = clientToken();
   return h;
@@ -142,7 +149,7 @@ async function bootstrapBearer(lang) {
 }
 
 /** Calls MovieBox, trying every host until one answers with a valid payload. Returns parsed JSON. */
-async function mb(path, { query = {}, body = null, lang = "en", referer = REFERER, sports = false, needBearer = false } = {}) {
+async function mb(path, { query = {}, body = null, lang = "en", referer = REFERER, sports = false, needBearer = false, address = true } = {}) {
   if (needBearer && !bearer) await bootstrapBearer(lang);
   const hosts = sports ? [SPORTS_HOST] : HOSTS.map((_, i) => HOSTS[(preferredHost + i) % HOSTS.length]);
   const errs = [];
@@ -151,7 +158,7 @@ async function mb(path, { query = {}, body = null, lang = "en", referer = REFERE
     for (let attempt = 0; attempt < 2; attempt++) {
       const url = new URL(host + API + path);
       for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
-      const headers = baseHeaders(lang, referer, !sports);
+      const headers = baseHeaders(lang, referer, !sports, address);
       const init = { headers, signal: AbortSignal.timeout(8000) };
       if (body) {
         init.method = "POST";
@@ -395,7 +402,13 @@ async function handle(path, p) {
       if (!s) return { code: 0, data: { streams: [] } };
       const query = { subjectId: s.id, se: p.get("se") || "0", ep: p.get("ep") || "0", detailPath: s.path, streamSignType: 1 };
       const opts = { query, lang, referer: detailReferer(s.id, s.path) };
-      const [play, dl] = await Promise.all([safe(mb("/subject/play", opts)), safe(mb("/subject/download", opts))]);
+      let [play, dl] = await Promise.all([safe(mb("/subject/play", opts)), safe(mb("/subject/download", opts))]);
+      const none = (r, k) => !((r && r.data && r.data[k]) || []).length;
+      if (none(play, "streams") && none(dl, "downloads")) {
+        // No video links: ask once more without the address header.
+        const plain = { ...opts, address: false };
+        [play, dl] = await Promise.all([safe(mb("/subject/play", plain)), safe(mb("/subject/download", plain))]);
+      }
       const pd = (play && play.data) || {};
       const dd = (dl && dl.data) || {};
       const streams = [...(pd.streams || []), ...(dd.downloads || []).map((d) => ({ ...d, format: d.format || "MP4" }))];
