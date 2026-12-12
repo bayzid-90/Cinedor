@@ -26,6 +26,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.Forward5
@@ -1160,14 +1163,35 @@ internal fun CinedorPlayerControlsOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f))
+                    .background(Color.Black.copy(alpha = 0.55f))
                     .pointerInput(Unit) { detectTapGestures { openPanel = null; interactionTick++ } },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.BottomCenter
             ) {
+                // A list that rises from the bottom: title and close on top, one option per line.
+                val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .then(if (isFullscreen) Modifier.widthIn(max = 560.dp) else Modifier)
+                        .fillMaxWidth()
+                        .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * (if (isFullscreen) 0.86f else 0.6f)).dp)
+                        .clip(sheetShape)
+                        .background(Color(0xF2141418))
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), sheetShape)
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .testTag("player_option_sheet"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Box(
+                        Modifier
+                            .padding(top = 8.dp)
+                            .size(width = 38.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.35f))
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     Text(
                         text = when (panel) {
                             PlayerPanel.QUALITY -> "Video quality"
@@ -1178,13 +1202,18 @@ internal fun CinedorPlayerControlsOverlay(
                             PlayerPanel.TRANSLATE -> "AI translate subtitles to…"
                             null -> ""
                         },
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
-                        color = Color.White
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
+                        color = Color.White,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.height(if (isFullscreen) 18.dp else 10.dp))
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(horizontal = 20.dp)
+                    IconButton(onClick = { openPanel = null; interactionTick++ }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.85f))
+                    }
+                    }
+                    LazyColumn(
+                        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp)
                     ) {
                         when (panel) {
                             PlayerPanel.QUALITY -> {
@@ -1225,7 +1254,7 @@ internal fun CinedorPlayerControlsOverlay(
                                     PanelOptionCard(
                                         title = step.label,
                                         badge = step.badge,
-                                        subtitle = if (locked) "🔒 Premium" else if (available) "Available" else "→ ${fallbackLabel ?: "auto"}",
+                                        subtitle = if (locked) "Premium" else if (available) "Available" else "→ ${fallbackLabel ?: "auto"}",
                                         selected = currentStep == step.value,
                                         compact = !isFullscreen,
                                         dimmed = !available,
@@ -1259,7 +1288,7 @@ internal fun CinedorPlayerControlsOverlay(
                                         PanelOptionCard(
                                             title = choice.title,
                                             badge = choice.badge,
-                                            subtitle = if (PremiumAccess.isLocked(choice.stream)) "🔒 Premium" else listOf(choice.serverText, choice.stream.format.uppercase())
+                                            subtitle = if (PremiumAccess.isLocked(choice.stream)) "Premium" else listOf(choice.serverText, choice.stream.format.uppercase())
                                                 .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Available" },
                                             selected = !useTracks && choice.stream.url == selectedStream.url,
                                             compact = !isFullscreen,
@@ -1516,12 +1545,11 @@ internal fun CinedorPlayerControlsOverlay(
                             null -> {}
                         }
                     }
-                }
                 if (panel == PlayerPanel.CAPTIONS) {
                     Row(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = if (isFullscreen) 28.dp else 8.dp),
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1551,13 +1579,6 @@ internal fun CinedorPlayerControlsOverlay(
                         }
                     }
                 }
-                IconButton(
-                    onClick = { openPanel = null; interactionTick++ },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
                 }
             }
         }
@@ -1801,60 +1822,55 @@ private fun PanelOptionCard(
     onClick: () -> Unit,
     dimmed: Boolean = false
 ) {
-    Column(
+    val shape = RoundedCornerShape(14.dp)
+    Row(
         modifier = Modifier
+            .fillMaxWidth()
             .alpha(if (dimmed && !selected) 0.55f else 1f)
-            .width(if (compact) 96.dp else 124.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                if (selected) {
-                    Brush.verticalGradient(listOf(AccentBright, CinetorRedDark))
-                } else {
-                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.08f)))
-                }
-            )
-            .border(1.dp, if (selected) Color.Transparent else Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+            .clip(shape)
+            .background(if (selected) AccentBright.copy(alpha = 0.16f) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = if (compact) 8.dp else 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (selected) {
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(3.dp))
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = if (compact) 14.sp else 16.sp),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (badge != null) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(if (selected) Color.White else CinedorMagenta)
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
-            ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = badge,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 9.sp),
-                    color = if (selected) CinedorMagenta else Color.White
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 15.5.sp),
+                    color = if (selected) AccentBright else Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (badge != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 9.5.sp),
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+            }
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = Color.White.copy(alpha = 0.6f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        if (subtitle.isNotBlank() && !compact) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = Color.White.copy(alpha = 0.78f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        if (selected) {
+            Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = AccentBright, modifier = Modifier.size(22.dp))
         }
     }
 }
