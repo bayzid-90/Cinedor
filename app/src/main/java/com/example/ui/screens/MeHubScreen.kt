@@ -355,16 +355,16 @@ fun MeHubScreen(
                     PremiumBanner(active = com.example.ui.components.PremiumState.isActive) { page = MePage.PREMIUM }
                     Spacer(modifier = Modifier.height(14.dp))
                 }
-                // Quick doors: Explore / Shorts / My List (moved here from the bottom bar).
+                // Quick doors: Explore / Shorts / My List / Music, four small tiles in one row.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.EXPLORE)) CollectionTile(
                         title = "Explore",
-                        subtitle = "Find anything",
+                        subtitle = "Find titles",
                         icon = Icons.Rounded.Explore,
                         colors = listOf(Color(0xFF8B5CF6), Color(0xFF4C1D95)),
                         onClick = { onOpenTab("explore") },
@@ -384,6 +384,14 @@ fun MeHubScreen(
                         icon = Icons.Rounded.Bookmarks,
                         colors = listOf(Color(0xFFFF9A3D), Color(0xFFC2410C)),
                         onClick = { onOpenTab("mylist") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.MUSIC)) CollectionTile(
+                        title = "Music",
+                        subtitle = "Free songs",
+                        icon = Icons.Rounded.MusicNote,
+                        colors = listOf(Color(0xFF38BDF8), Color(0xFF1D4ED8)),
+                        onClick = { page = MePage.MUSIC },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -444,10 +452,6 @@ fun MeHubScreen(
                             page = MePage.ADMIN
                         }
                     }
-                }
-                if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.MUSIC)) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    MusicHubBanner(onClick = { page = MePage.MUSIC })
                 }
             }
 
@@ -1562,34 +1566,36 @@ private fun CollectionTile(
 ) {
     Column(
         modifier = modifier
-            .height(96.dp)
-            .shadow(6.dp, RoundedCornerShape(20.dp), spotColor = colors.first())
-            .clip(RoundedCornerShape(20.dp))
+            .height(84.dp)
+            .shadow(5.dp, RoundedCornerShape(18.dp), spotColor = colors.first())
+            .clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(colors))
             .clickable(onClick = onClick)
-            .padding(12.dp)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(30.dp)
+                .size(26.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.22f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
         }
         Spacer(modifier = Modifier.weight(1f))
         Text(
             title,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp),
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp),
             color = Color.White,
-            maxLines = 1
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
         Text(
             subtitle,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
             color = Color.White.copy(alpha = 0.85f),
-            maxLines = 1
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
     }
 }
