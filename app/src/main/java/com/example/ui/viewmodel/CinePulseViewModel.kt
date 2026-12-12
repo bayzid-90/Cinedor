@@ -72,6 +72,29 @@ data class HomeUiState(
     val aniTrending: List<MediaItem> = emptyList()
 )
 
+private fun foldTitles(items: List<MediaItem>): List<MediaItem> =
+    if (items.size < 2) items else com.example.data.remote.TitleVersions.collapse(items)
+
+/** The same lists with each title once (dubbed copies of one title folded into one poster). */
+internal fun HomeUiState.folded(): HomeUiState {
+    val feed = (feedState as? UiState.Success)?.data
+    return copy(
+        feedState = if (feed == null) feedState else UiState.Success(
+            feed.copy(
+                banners = foldTitles(feed.banners),
+                sections = feed.sections.map { it.copy(items = foldTitles(it.items)) },
+                trendingItems = foldTitles(feed.trendingItems),
+                upcomingItems = foldTitles(feed.upcomingItems)
+            )
+        ),
+        filteredItems = foldTitles(filteredItems),
+        updates24h = foldTitles(updates24h),
+        ranking = foldTitles(ranking),
+        newUploads = foldTitles(newUploads),
+        trendingAll = foldTitles(trendingAll)
+    )
+}
+
 data class ExploreUiState(
     val query: String = "",
     val suggestions: List<String> = emptyList(),
@@ -158,10 +181,15 @@ class CinePulseViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
 
     private val _homeState = MutableStateFlow(HomeUiState())
-    val homeState: StateFlow<HomeUiState> = _homeState.asStateFlow()
+    // Every poster row shows one poster per title (its dubs are inside, under Dub).
+    val homeState: StateFlow<HomeUiState> = _homeState.map { it.folded() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, _homeState.value.folded())
 
     private val _exploreState = MutableStateFlow(ExploreUiState())
-    val exploreState: StateFlow<ExploreUiState> = _exploreState.asStateFlow()
+    val exploreState: StateFlow<ExploreUiState> = _exploreState.map { st ->
+        val items = st.itemsState
+        if (items is UiState.Success) st.copy(itemsState = UiState.Success(foldTitles(items.data))) else st
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, _exploreState.value)
 
     private val _reelsState = MutableStateFlow(ReelsUiState())
     val reelsState: StateFlow<ReelsUiState> = _reelsState.asStateFlow()

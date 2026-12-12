@@ -62,7 +62,7 @@ object TitleVersions {
 
     /**
      * Every copy of a title in one list: the dubs MovieBox keeps for it (each its own video) and
-     * the copies found on both servers. One entry per language and server; the open one wins its slot.
+     * the copies found on both servers. One entry per language; the open one wins its slot.
      */
     fun merge(current: MediaItem, dubs: List<com.example.data.model.DubInfo>, found: List<MediaItem>): List<MediaItem> {
         val base = baseTitle(current.title)
@@ -74,10 +74,12 @@ object TitleVersions {
                 title = if (d.original) base else "$base [${d.language}]"
             )
         }
-        val all = listOf(current) + found + fromDubs
+        // One line per language: the open copy first, then Server 1, then Server 2. When a language is on
+        // both servers only one is listed; the player still gets the other server's qualities for it.
+        val all = listOf(current) + (found + fromDubs).sortedBy { serverOf(it) }
         return sort(
             all.distinctBy { it.source.lowercase() + ":" + it.id }
-                .distinctBy { languageOf(it.title) + "#" + serverOf(it) }
+                .distinctBy { languageOf(it.title) }
         )
     }
 
