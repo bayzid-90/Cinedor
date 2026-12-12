@@ -937,3 +937,150 @@ internal fun EpisodeDownloadBody(
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Dub & version sheet: built like the Download sheet. Pick a copy, then the big button opens it.
+// ---------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DubVersionSheet(
+    title: String,
+    versions: List<com.example.data.model.MediaItem>,
+    current: com.example.data.model.MediaItem,
+    onOpen: (com.example.data.model.MediaItem) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color.Transparent,
+        shape = SheetShape,
+        dragHandle = null
+    ) {
+        DubVersionBody(title, versions, current, onOpen, onDismiss)
+    }
+}
+
+@Composable
+internal fun DubVersionBody(
+    title: String,
+    versions: List<com.example.data.model.MediaItem>,
+    current: com.example.data.model.MediaItem,
+    onOpen: (com.example.data.model.MediaItem) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val tv = com.example.data.remote.TitleVersions
+    fun same(a: com.example.data.model.MediaItem, b: com.example.data.model.MediaItem) = a.id == b.id && a.source == b.source
+    var picked by remember(versions, current) { mutableStateOf(versions.firstOrNull { same(it, current) } ?: current) }
+    run {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.9f).dp)
+                .sheetGlass(SheetShape)
+                .navigationBarsPadding()
+        ) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 10.dp, bottom = 12.dp)
+                    .size(44.dp, 5.dp)
+                    .clip(CircleShape)
+                    .background(AccentBright.copy(alpha = 0.7f))
+            )
+            LazyColumn(
+                Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item { SheetHeader("Dub", title, onDismiss) }
+                item {
+                    SheetLabel(
+                        if (versions.size > 1) "Language · ${versions.size}" else "Language",
+                        Modifier.padding(top = 4.dp)
+                    )
+                }
+                items(versions, key = { "dub_${it.source}_${it.id}" }) { v ->
+                    val sel = same(v, picked)
+                    val shape = RoundedCornerShape(20.dp)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(DlCard)
+                            .border(if (sel) 1.6.dp else 1.dp, if (sel) AccentBright else DlLine, shape)
+                            .clickable { picked = v }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .testTag("dub_row_${v.source}_${v.id}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        coil.compose.AsyncImage(
+                            model = v.posterUrl,
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier
+                                .size(width = 40.dp, height = 58.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DlBadge)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                tv.languageOf(v.title),
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                listOf("Server ${tv.serverOf(v)}", v.year, if (same(v, current)) "Playing now" else "")
+                                    .filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                                color = DlMuted
+                            )
+                        }
+                        GlassCheck(sel)
+                    }
+                }
+                if (versions.size <= 1) item {
+                    Text(
+                        "Only this copy for now. Other dubs show here when a server has them.",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                        color = DlMuted,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
+                }
+            }
+            val isCurrent = same(picked, current)
+            val shape = CircleShape
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .height(56.dp)
+                    .clip(shape)
+                    .then(
+                        if (!isCurrent) Modifier.shadow(16.dp, shape, ambientColor = AccentBright, spotColor = AccentBright).glassAccent(shape)
+                        else Modifier.background(DlBadge)
+                    )
+                    .clickable { if (isCurrent) onDismiss() else onOpen(picked) }
+                    .padding(horizontal = 18.dp)
+                    .testTag("dub_open_button"),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (isCurrent) "Playing · ${tv.languageOf(picked.title)}"
+                    else "Watch · ${tv.languageOf(picked.title)} · Server ${tv.serverOf(picked)}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
+                    color = if (isCurrent) DlMuted else Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}

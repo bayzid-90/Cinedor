@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -571,67 +572,28 @@ fun DetailPlayerScreen(
                         displayItem.id, displayItem.title
                     ) { value = runCatching { onFindVersions(displayItem) }.getOrDefault(value) }
                     val currentLang = com.example.data.remote.TitleVersions.languageOf(displayItem.title)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val pillShape = RoundedCornerShape(26.dp)
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .shadow(16.dp, pillShape, ambientColor = AccentBright, spotColor = AccentBright)
-                                .glassAccent(pillShape)
-                                .clickable { dubSheetOpen = true }
-                                .padding(horizontal = 16.dp)
-                                .testTag("detail_dub_button"),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Translate, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = currentLang,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (versions.size > 1) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    "${versions.size}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
-                                    color = Color.White,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.22f))
-                                        .padding(horizontal = 7.dp, vertical = 1.dp)
-                                )
-                            }
-                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                        }
-                        if (dubSheetOpen) {
-                            DubSheet(
-                                versions = versions,
-                                current = displayItem,
-                                onPick = { v ->
-                                    dubSheetOpen = false
-                                    if (v.id != displayItem.id || v.source != displayItem.source) onOpenRelated(v)
-                                },
-                                onDismiss = { dubSheetOpen = false }
-                            )
-                        }
+                    // One row of round buttons: Dub works like Download (tap, pick in a sheet, press the big button).
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        RoundGlassButton(
+                            Icons.Rounded.Translate,
+                            if (currentLang == "Original") "Dub" else currentLang,
+                            false,
+                            "detail_dub_button",
+                            badge = if (versions.size > 1) "${versions.size}" else ""
+                        ) { dubSheetOpen = true }
                         if (displayItem.source != "tmdb") {
-                            Spacer(modifier = Modifier.width(10.dp))
                             RoundGlassButton(Icons.Rounded.Download, "Download", false, "detail_download_button") { downloadSheetOpen = true }
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
                         RoundGlassButton(
                             if (isInWatchlist) Icons.Rounded.Check else Icons.Rounded.Add,
-                            if (isInWatchlist) "In my list" else "Add to my list",
+                            if (isInWatchlist) "In my list" else "My list",
                             isInWatchlist,
                             "detail_watchlist_button"
                         ) { onToggleWatchlist(displayItem) }
-                        Spacer(modifier = Modifier.width(10.dp))
                         RoundGlassButton(Icons.Rounded.Share, "Share", false, "detail_share_button") {
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
@@ -639,6 +601,18 @@ fun DetailPlayerScreen(
                             }
                             ctxShare.startActivity(Intent.createChooser(sendIntent, "Share via"))
                         }
+                    }
+                    if (dubSheetOpen) {
+                        com.example.ui.components.DubVersionSheet(
+                            title = displayItem.title,
+                            versions = versions,
+                            current = displayItem,
+                            onOpen = { v ->
+                                dubSheetOpen = false
+                                onOpenRelated(v)
+                            },
+                            onDismiss = { dubSheetOpen = false }
+                        )
                     }
 
                     // Story: three lines, "Show more" opens it all.
@@ -1439,18 +1413,56 @@ private fun InfoChips(rating: String, parts: List<String>) {
     }
 }
 
-/** Round glass button (Download, My List, Share) beside the big Play button. */
+/** Round glass button with its name underneath (Dub, Download, My List, Share). */
 @Composable
-private fun RoundGlassButton(icon: ImageVector, label: String, active: Boolean, tag: String, onClick: () -> Unit) {
-    Box(
+private fun RoundGlassButton(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    tag: String,
+    badge: String = "",
+    onClick: () -> Unit
+) {
+    Column(
         modifier = Modifier
-            .size(50.dp)
-            .then(if (active) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape))
+            .width(72.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
             .testTag(tag),
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, contentDescription = label, tint = if (active) Color.White else TextPrimary, modifier = Modifier.size(23.dp))
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .then(if (active) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = label, tint = if (active) Color.White else TextPrimary, modifier = Modifier.size(23.dp))
+            }
+            if (badge.isNotBlank()) {
+                Text(
+                    badge,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.5.sp),
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 4.dp, y = (-2).dp)
+                        .clip(CircleShape)
+                        .glassAccent(CircleShape)
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, fontSize = 12.5.sp),
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1470,83 +1482,6 @@ private fun DetailSectionTitle(text: String) {
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp),
             color = TextPrimary
         )
-    }
-}
-
-/** Every copy of the title: each dub on each server, one line each; the open one is ticked. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DubSheet(versions: List<MediaItem>, current: MediaItem, onPick: (MediaItem) -> Unit, onDismiss: () -> Unit) {
-    val tv = com.example.data.remote.TitleVersions
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.Transparent,
-        dragHandle = null
-    ) {
-        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(com.example.ui.theme.ThemeState.current.surface.copy(alpha = 0.95f))
-                .glassRim(shape)
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 10.dp)
-        ) {
-            Box(
-                Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(44.dp, 5.dp)
-                    .clip(CircleShape)
-                    .background(AccentBright.copy(alpha = 0.7f))
-            )
-            Spacer(Modifier.height(14.dp))
-            Text("Dub & version", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 21.sp), color = TextPrimary)
-            Text(
-                if (versions.size > 1) "${versions.size} copies of this title" else "Only this copy for now",
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                color = TextSecondary
-            )
-            Spacer(Modifier.height(12.dp))
-            versions.forEach { v ->
-                val sel = v.id == current.id && v.source == current.source
-                val rowShape = RoundedCornerShape(18.dp)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(rowShape)
-                        .background(if (sel) AccentBright.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
-                        .border(1.dp, if (sel) AccentBright else Color.White.copy(alpha = 0.10f), rowShape)
-                        .clickable { onPick(v) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AsyncImage(
-                        model = v.posterUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(width = 38.dp, height = 56.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            tv.languageOf(v.title),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                            color = if (sel) AccentBright else TextPrimary
-                        )
-                        Text(
-                            listOf("Server ${tv.serverOf(v)}", v.year).filter { it.isNotBlank() }.joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                            color = TextSecondary
-                        )
-                    }
-                    if (sel) Icon(Icons.Rounded.Check, contentDescription = "Open now", tint = AccentBright, modifier = Modifier.size(22.dp))
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-        }
     }
 }
 

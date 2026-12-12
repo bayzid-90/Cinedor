@@ -573,6 +573,14 @@ fun HomeScreen(
                                 }
                             }
 
+                            // Continue Watching sits right under the poster slider, above Top 10.
+                            if (history.isNotEmpty() && com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.CONTINUE)) {
+                                item(key = "continue_watching") {
+                                    ContinueWatchingSection(history = history, onResumeHistory = onResumeHistory, onRemoveHistory = onRemoveHistory)
+                                    Spacer(modifier = Modifier.height(18.dp))
+                                }
+                            }
+
                             // Top 10: the servers' ranking, or what's trending on both servers when it's empty.
                             val top10 = (homeState.ranking.ifEmpty { homeState.trendingAll.ifEmpty { feed.trendingItems } })
                                 .filter { it.posterUrl.isNotBlank() }
@@ -603,14 +611,6 @@ fun HomeScreen(
                             if (pins.isNotEmpty() && com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.PICKS)) {
                                 item(key = "pinned_picks") {
                                     com.example.ui.components.PinnedPicksRow(pins = pins, onOpen = onOpenMedia)
-                                    Spacer(modifier = Modifier.height(18.dp))
-                                }
-                            }
-
-                            // 2. Continue Watching (appears automatically once user plays anything)
-                            if (history.isNotEmpty() && com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.CONTINUE)) {
-                                item(key = "continue_watching") {
-                                    ContinueWatchingSection(history = history, onResumeHistory = onResumeHistory, onRemoveHistory = onRemoveHistory)
                                     Spacer(modifier = Modifier.height(18.dp))
                                 }
                             }
