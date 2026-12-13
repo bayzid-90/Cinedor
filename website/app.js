@@ -70,6 +70,51 @@
     dn_note: "১. নম্বর কপি করুন  ·  ২. বিকাশ বা নগদ খুলুন  ·  ৩. “Send Money” দিন। ব্যস!",
     dn_thx: "ধন্যবাদ! ডোনেট করতে না পারলে বন্ধুকে Cinedor শেয়ার করলেও অনেক সাহায্য হয়।",
     legal: "Cinedor কোনো ফাইল হোস্ট করে না। নাম আর পোস্টার তাদের মালিকদের।",
+    nav_guide: "গাইড",
+    g_k: "ধাপে ধাপে",
+    g_h: "Cinedor কিভাবে চালাবেন",
+    g_p: "একটা বিষয় বেছে নিন, তারপর একটা একটা করে ধাপ মেনে চলুন।",
+    g_dl1: "Android এর জন্য ডাউনলোড",
+    g_dl2: "Android TV এর জন্য ডাউনলোড",
+    gt1: "ফোনে ইনস্টল",
+    gt2: "টিভিতে ইনস্টল",
+    gt3: "দেখা",
+    gt4: "ডাউনলোড ও My List",
+    gt5: "টিভির রিমোট ও মাউস",
+    gt6: "Premium",
+    gt7: "সাহায্য",
+    g1_1: "এই পেজে <b>Download for Android</b> চাপুন। <b>Cinedor.apk</b> ফাইলটা ফোনে নেমে যাবে।",
+    g1_2: "নোটিফিকেশন থেকে বা <b>Downloads</b> ফোল্ডার থেকে ফাইলটা খুলুন।",
+    g1_3: "যদি লেখে ইনস্টল বন্ধ আছে, <b>Settings</b> চাপুন, <b>Allow from this source</b> চালু করুন, তারপর ফিরে আসুন।",
+    g1_4: "<b>Install</b> চাপুন, তারপর <b>Open</b>। হয়ে গেল!",
+    g1_5: "পরে নতুন ভার্সন অ্যাপের ভিতরেই আসবে: <b>Update now</b> চাপুন। ডাউনলোড আর My List থেকে যাবে।",
+    g2_1: "টিভিতে <b>Play Store</b> খুলে ফ্রি অ্যাপ <b>Downloader</b> ইনস্টল করুন।",
+    g2_2: "Downloader খুলে <b>cinedor.vercel.app</b> লিখে <b>Go</b> চাপুন।",
+    g2_3: "এই ওয়েবসাইট খুলবে। <b>Download for Android TV</b> চাপুন।",
+    g2_4: "<b>Install</b> চাপুন। টিভি অনুমতি চাইলে Downloader-কে অ্যাপ ইনস্টলের অনুমতি দিন, তারপর আবার <b>Install</b> চাপুন।",
+    g2_5: "Downloader নেই? কম্পিউটার থেকে <b>CinedorTV.apk</b> USB স্টিকে নিন, টিভিতে লাগান, ফাইল ম্যানেজার দিয়ে খুলে ইনস্টল করুন।",
+    g3_1: "<b>Home</b> ঘুরে দেখুন, অথবা <b>Search</b> চেপে নাম লিখুন। নামের অর্ধেক লিখলেও হবে।",
+    g3_2: "টাইটেল খুলে <b>Play</b> চাপুন। সিরিজ হলে সিজন আর এপিসোড বেছে নিন।",
+    g3_3: "প্রতিটা মুভি একবারই দেখায়। বাংলা, হিন্দি, ইংলিশ বা অন্য ভাষায় দেখতে টাইটেল পেজের গোল <b>Dub</b> বাটন চেপে ভাষা বেছে নিন।",
+    g3_4: "প্লেয়ারে আছে <b>Subtitles</b>, <b>Audio</b> আর <b>Quality</b>, সাথে <b>Next Episode</b>। বামে বা ডানে দুইবার ট্যাপ করলে ১০ সেকেন্ড পিছে বা আগে যাবে, আর ছোট উইন্ডোর জন্য <b>PiP</b>।",
+    g3_5: "ভিডিও চালু হচ্ছে না? কয়েক সেকেন্ড অপেক্ষা করুন। Cinedor নিজে থেকেই অন্য সার্ভারে চেষ্টা করে।",
+    g4_1: "টাইটেল পেজে <b>Download</b> চাপুন, তারপর কোয়ালিটি আর ভাষা বেছে নিন।",
+    g4_2: "সিরিজ হলে <b>Download Episodes</b> দিয়ে একসাথে অনেক এপিসোড নামাতে পারবেন।",
+    g4_3: "নেট ছাড়া দেখুন <b>Me → Downloads</b> এ।",
+    g4_4: "পরে দেখার জন্য টাইটেলে <b>My list</b> (+) চাপুন। আগের দেখা আবার চালু করুন <b>Me → Watch history</b> থেকে।",
+    g4_5: "মোবাইল ডেটা বাঁচাতে <b>Me → Settings</b> এ <b>Download on Wi-Fi only</b> চালু করুন।",
+    g5_1: "তীর চিহ্ন দিয়ে সরান, <b>OK</b> চেপে খুলুন। বাম পাশের মেনুতে Home, Search, Movies, Series, Anime, Live TV, My List আর Settings আছে।",
+    g5_2: "টাইটেল পেজে <b>Audio</b> সারিতে সব ভাষা থাকে। একটা বেছে নিয়ে <b>Play</b> চাপুন।",
+    g5_3: "<b>Back</b> চাপলে আগে যে পোস্টারে ছিলেন ঠিক সেখানেই ফিরে যাবেন।",
+    g5_4: "মাউস দিয়ে: ক্লিক করে খুলুন, সারির উপর মাউস নিলে দুই পাশে তীর আসবে, আর স্ক্রিনের <b>Back</b> বাটনে ক্লিক করুন। কিবোর্ডের <b>Esc</b> দিয়েও ফিরে যাওয়া যায়।",
+    g5_5: "ভিডিও চলার সময় <b>OK</b> চাপলে বা মাউস নাড়ালে কন্ট্রোল দেখা যাবে।",
+    g6_1: "<b>Me</b> খুলে সোনালি <b>Go Premium</b> কার্ড চাপুন। একটা প্ল্যান বাছুন। একবারই টাকা দিবেন, নিজে থেকে আবার কাটবে না।",
+    g6_2: "বিকাশ বা নগদে <b>Send Money</b> করে টাকা পাঠান।",
+    g6_3: "<b>Send proof · get my code</b> চেপে স্ক্রিনশট বা ট্রানজেকশন আইডি পাঠান।",
+    g6_4: "আপনি একটা কোড পাবেন। কোডের ঘরে লিখে <b>Activate</b> চাপুন। Premium ওই ফোনেই থাকবে।",
+    g7_1: "কোনো সমস্যা, বা কোনো মুভি চান? <b>Me → Feedback &amp; help</b> এ লিখুন। আমরা সেখানেই উত্তর দিই।",
+    g7_2: "কী দেখবেন বুঝতে পারছেন না? Me থেকে <b>Cinedor Ai</b> কে জিজ্ঞেস করুন।",
+    g7_3: "সাবটাইটেলের সাইজ, ডাবল-ট্যাপ স্কিপ আর আরও অনেক কিছু বদলান <b>Me → Settings</b> এ।",
   };
 
   const EN = {};
@@ -98,6 +143,25 @@
     const done = () => { b.classList.add("done"); const t = b.innerHTML; b.textContent = "✓"; setTimeout(() => { b.classList.remove("done"); b.innerHTML = t; }, 1400); };
     if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(done, () => {}); else done();
   }));
+
+  /* ---------------- Guide tabs ---------------- */
+  const gTabs = $$("[data-g]");
+  function openGuide(key, focus) {
+    gTabs.forEach((t) => { const on = t.dataset.g === key; t.classList.toggle("on", on); t.setAttribute("aria-selected", on ? "true" : "false"); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); });
+    $$("[data-gp]").forEach((p) => { p.hidden = p.dataset.gp !== key; });
+  }
+  gTabs.forEach((t, i) => {
+    t.addEventListener("click", () => openGuide(t.dataset.g));
+    // arrow keys move between topics (keyboard, TV remote)
+    t.addEventListener("keydown", (e) => {
+      const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      openGuide(gTabs[(i + d + gTabs.length) % gTabs.length].dataset.g, true);
+    });
+  });
+  // "How to install" links open the right topic before scrolling to the guide
+  $$("[data-open-guide]").forEach((a) => a.addEventListener("click", () => openGuide(a.dataset.openGuide)));
 
   $$("[data-year]").forEach((el) => (el.textContent = new Date().getFullYear()));
 
@@ -249,7 +313,7 @@
 
   /* ---------------- Glass tilts toward the pointer ---------------- */
   if (window.matchMedia("(hover: hover)").matches && !document.documentElement.classList.contains("lite")) {
-    $$(".feat, .steps li, .dev").forEach((el) => {
+    $$(".feat, .dev").forEach((el) => {
       el.addEventListener("pointermove", (e) => {
         const r = el.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
@@ -261,7 +325,7 @@
 
   /* ---------------- Reveal + tab bar highlight ---------------- */
   if ("IntersectionObserver" in window) {
-    const els = $$(".sec-head, .feat, .steps li, .faq details, .final, .shelf, .stats, .dev, .why-card, .donate, .tv-note");
+    const els = $$(".sec-head, .feat, .faq details, .final, .shelf, .stats, .dev, .why-card, .donate, .guide");
     els.forEach((el) => el.classList.add("reveal"));
     const io = new IntersectionObserver((entries) => {
       entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); } });
@@ -276,7 +340,7 @@
         tabs.forEach((t) => t.classList.toggle("on", t.getAttribute("href") === "#" + id));
       });
     }, { rootMargin: "-45% 0px -50% 0px" });
-    ["get", "trending", "features", "devices", "install", "faq"].forEach((id) => { const el = document.getElementById(id); if (el) spy.observe(el); });
+    ["get", "trending", "features", "devices", "guide", "faq"].forEach((id) => { const el = document.getElementById(id); if (el) spy.observe(el); });
   }
 
   /* ---------------- Telegram / Facebook from the Admin app ---------------- */

@@ -84,7 +84,7 @@
       <a href="#trending" data-i18n="nav_trending">Trending</a>
       <a href="#features" data-i18n="nav_features">Features</a>
       <a href="#devices" data-i18n="nav_devices">Devices</a>
-      <a href="#install" data-i18n="nav_install">Install</a>
+      <a href="#guide" data-i18n="nav_guide">Guide</a>
       <a href="#donate" data-i18n="nav_donate">Donate</a>
       <a href="#faq" data-i18n="nav_faq">FAQ</a>
     </div>
@@ -115,7 +115,7 @@
         <span class="dot-sep"></span>
         <span data-size>Android 7.0+</span>
         <span class="dot-sep"></span>
-        <a class="meta-link" href="#install"><span data-i18n="how_b">How to install</span><svg class="ic"><use href="#i-chev"/></svg></a>
+        <a class="meta-link" href="#guide" data-open-guide="phone"><span data-i18n="how_b">How to install</span><svg class="ic"><use href="#i-chev"/></svg></a>
       </div>
       <div class="qr-hint glass hide-sm"><span class="qr" id="qr"></span><span><b data-i18n="qr_t">On a computer?</b><small data-i18n="qr_s">Scan on your phone</small></span></div>
     </div>
@@ -219,29 +219,108 @@
         <h3 data-i18n="dv1">Phone &amp; tablet</h3>
         <p data-i18n="dv1s">Android 7.0 or newer. Downloads, Picture-in-picture and Cinedor AI.</p>
         <a class="btn-glass red" href="https://github.com/bayzid-90/Cinedor/releases/latest/download/Cinedor.apk" data-download><svg class="ic"><use href="#i-download"/></svg><span data-i18n="dv_dl1">Download for phone</span></a>
+        <a class="meta-link dev-how" href="#guide" data-open-guide="phone"><span data-i18n="how_b">How to install</span><svg class="ic"><use href="#i-chev"/></svg></a>
       </article>
       <article class="dev glass">
         <span class="dev-ic"><svg class="ic"><use href="#i-tv"/></svg></span>
         <h3 data-i18n="dv3">Android TV &amp; TV box</h3>
         <p data-i18n="dv3s">Google TV, Android TV and TV boxes. Easy with the remote, and works with a mouse too.</p>
         <a class="btn-glass" href="https://github.com/bayzid-90/Cinedor/releases/download/tv-latest/CinedorTV.apk" download="CinedorTV.apk"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="dv_dl3">Download for TV</span></a>
+        <a class="meta-link dev-how" href="#guide" data-open-guide="tv"><span data-i18n="how_b">How to install</span><svg class="ic"><use href="#i-chev"/></svg></a>
       </article>
     </div>
   </section>
 
-  <!-- ===== INSTALL ===== -->
-  <section class="section" id="install">
+  <!-- ===== GUIDE: how to do everything, step by step ===== -->
+  <section class="section" id="guide">
+    <span class="anchor" id="install"></span>
     <div class="sec-head">
-      <span class="eyebrow glass-chip" data-i18n="in_k">Takes 1 minute</span>
-      <h2 data-i18n="in_h">How to install</h2>
-      <p data-i18n="in_p">Cinedor is installed from this website, not the Play Store.</p>
+      <span class="eyebrow glass-chip" data-i18n="g_k">Step by step</span>
+      <h2 data-i18n="g_h">How to use Cinedor</h2>
+      <p data-i18n="g_p">Pick a topic and follow the steps one by one.</p>
     </div>
-    <ol class="steps">
-      <li class="glass"><span class="step-n">1</span><div><h3 data-i18n="s1t">Download</h3><p data-i18n="s1p">Tap the Download button. The APK file is small and safe.</p></div></li>
-      <li class="glass"><span class="step-n">2</span><div><h3 data-i18n="s2t">Allow install</h3><p data-i18n="s2p">Open the file. If asked, tap Settings → turn on “Allow from this source”.</p></div></li>
-      <li class="glass"><span class="step-n">3</span><div><h3 data-i18n="s3t">Enjoy</h3><p data-i18n="s3p">Tap Install, then Open. New versions update right inside the app.</p></div></li>
-    </ol>
-    <p class="tv-note glass"><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="in_tv">On a TV: copy the TV file to a USB stick, or open the Download for TV link with the Downloader app, then install it the same way.</span></p>
+    <div class="guide">
+      <div class="g-tabs glass" role="tablist" aria-label="Guide topics">
+        <button type="button" class="on" data-g="phone" role="tab" aria-selected="true"><svg class="ic"><use href="#i-phone"/></svg><span data-i18n="gt1">Install on phone</span></button>
+        <button type="button" data-g="tv" role="tab" aria-selected="false"><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="gt2">Install on TV</span></button>
+        <button type="button" data-g="watch" role="tab" aria-selected="false"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="gt3">Watching</span></button>
+        <button type="button" data-g="dl" role="tab" aria-selected="false"><svg class="ic"><use href="#i-offline"/></svg><span data-i18n="gt4">Downloads &amp; My List</span></button>
+        <button type="button" data-g="remote" role="tab" aria-selected="false"><svg class="ic"><use href="#i-remote"/></svg><span data-i18n="gt5">TV remote &amp; mouse</span></button>
+        <button type="button" data-g="premium" role="tab" aria-selected="false"><svg class="ic"><use href="#i-crown"/></svg><span data-i18n="gt6">Premium</span></button>
+        <button type="button" data-g="help" role="tab" aria-selected="false"><svg class="ic"><use href="#i-help"/></svg><span data-i18n="gt7">Help</span></button>
+      </div>
+      <div class="g-body glass">
+      <div class="g-panel" data-gp="phone" role="tabpanel">
+        <h3><svg class="ic"><use href="#i-phone"/></svg><span data-i18n="gt1">Install on phone</span></h3>
+        <ol class="g-steps">
+          <li><span class="g-n">1</span><p data-i18n="g1_1">Tap <b>Download for Android</b> on this page. The file <b>Cinedor.apk</b> is saved to your phone.</p></li>
+          <li><span class="g-n">2</span><p data-i18n="g1_2">Open the file from the notification bar or the <b>Downloads</b> folder.</p></li>
+          <li><span class="g-n">3</span><p data-i18n="g1_3">If Android says the install is blocked, tap <b>Settings</b>, turn on <b>Allow from this source</b>, then go back.</p></li>
+          <li><span class="g-n">4</span><p data-i18n="g1_4">Tap <b>Install</b>, then <b>Open</b>. Done!</p></li>
+          <li><span class="g-n">5</span><p data-i18n="g1_5">Later, new versions come inside the app: tap <b>Update now</b>. Your downloads and My List stay.</p></li>
+        </ol>
+        <a class="btn-glass red" href="https://github.com/bayzid-90/Cinedor/releases/latest/download/Cinedor.apk" data-download><svg class="ic"><use href="#i-download"/></svg><span data-i18n="g_dl1">Download for Android</span></a>
+      </div>
+      <div class="g-panel" data-gp="tv" role="tabpanel" hidden>
+        <h3><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="gt2">Install on TV</span></h3>
+        <ol class="g-steps">
+          <li><span class="g-n">1</span><p data-i18n="g2_1">On the TV, open the <b>Play Store</b> and install the free app <b>Downloader</b>.</p></li>
+          <li><span class="g-n">2</span><p data-i18n="g2_2">Open Downloader, type <b>cinedor.vercel.app</b> and press <b>Go</b>.</p></li>
+          <li><span class="g-n">3</span><p data-i18n="g2_3">This website opens. Press <b>Download for Android TV</b>.</p></li>
+          <li><span class="g-n">4</span><p data-i18n="g2_4">Press <b>Install</b>. If the TV asks, allow Downloader to install apps, then press <b>Install</b> again.</p></li>
+          <li><span class="g-n">5</span><p data-i18n="g2_5">No Downloader? On a computer, copy <b>CinedorTV.apk</b> to a USB stick, plug it into the TV, open it with a file manager and install.</p></li>
+        </ol>
+        <a class="btn-glass" href="https://github.com/bayzid-90/Cinedor/releases/download/tv-latest/CinedorTV.apk" download="CinedorTV.apk"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="g_dl2">Download for Android TV</span></a>
+      </div>
+      <div class="g-panel" data-gp="watch" role="tabpanel" hidden>
+        <h3><svg class="ic"><use href="#i-play"/></svg><span data-i18n="gt3">Watching</span></h3>
+        <ol class="g-steps">
+          <li><span class="g-n">1</span><p data-i18n="g3_1">Browse <b>Home</b>, or tap <b>Search</b> and type the name. Even half of the name works.</p></li>
+          <li><span class="g-n">2</span><p data-i18n="g3_2">Open a title and tap <b>Play</b>. For a series, choose the season and the episode.</p></li>
+          <li><span class="g-n">3</span><p data-i18n="g3_3">Each movie shows once. To watch it in বাংলা, Hindi, English or another language, tap the round <b>Dub</b> button on the title page and pick one.</p></li>
+          <li><span class="g-n">4</span><p data-i18n="g3_4">In the player you have <b>Subtitles</b>, <b>Audio</b> and <b>Quality</b>, plus <b>Next Episode</b>. Double-tap left or right to skip 10 seconds, and use <b>PiP</b> for a small window.</p></li>
+          <li><span class="g-n">5</span><p data-i18n="g3_5">Video not starting? Wait a few seconds. Cinedor tries another server by itself.</p></li>
+        </ol>
+      </div>
+      <div class="g-panel" data-gp="dl" role="tabpanel" hidden>
+        <h3><svg class="ic"><use href="#i-offline"/></svg><span data-i18n="gt4">Downloads &amp; My List</span></h3>
+        <ol class="g-steps">
+          <li><span class="g-n">1</span><p data-i18n="g4_1">On a title page tap <b>Download</b>, then choose the quality and the language.</p></li>
+          <li><span class="g-n">2</span><p data-i18n="g4_2">For a series, <b>Download Episodes</b> lets you pick many episodes at once.</p></li>
+          <li><span class="g-n">3</span><p data-i18n="g4_3">Watch them without internet in <b>Me → Downloads</b>.</p></li>
+          <li><span class="g-n">4</span><p data-i18n="g4_4">Tap <b>My list</b> (+) on a title to save it for later. Continue what you watched from <b>Me → Watch history</b>.</p></li>
+          <li><span class="g-n">5</span><p data-i18n="g4_5">To save mobile data, turn on <b>Download on Wi-Fi only</b> in <b>Me → Settings</b>.</p></li>
+        </ol>
+      </div>
+      <div class="g-panel" data-gp="remote" role="tabpanel" hidden>
+        <h3><svg class="ic"><use href="#i-remote"/></svg><span data-i18n="gt5">TV remote &amp; mouse</span></h3>
+        <ol class="g-steps">
+          <li><span class="g-n">1</span><p data-i18n="g5_1">Use the arrows to move and <b>OK</b> to open. The menu on the left has Home, Search, Movies, Series, Anime, Live TV, My List and Settings.</p></li>
+          <li><span class="g-n">2</span><p data-i18n="g5_2">On a title page, the <b>Audio</b> row shows every language. Pick one, then press <b>Play</b>.</p></li>
+          <li><span class="g-n">3</span><p data-i18n="g5_3"><b>Back</b> takes you back to the same poster you were on.</p></li>
+          <li><span class="g-n">4</span><p data-i18n="g5_4">With a mouse: click to open, move over a row to see the arrows, and click <b>Back</b> on the screen. <b>Esc</b> on a keyboard also goes back.</p></li>
+          <li><span class="g-n">5</span><p data-i18n="g5_5">While a video plays, press <b>OK</b> or move the mouse to show the controls.</p></li>
+        </ol>
+      </div>
+      <div class="g-panel" data-gp="premium" role="tabpanel" hidden>
+        <h3><svg class="ic"><use href="#i-crown"/></svg><span data-i18n="gt6">Premium</span></h3>
+        <ol class="g-steps">
+          <li><span class="g-n">1</span><p data-i18n="g6_1">Open <b>Me</b> and tap the golden <b>Go Premium</b> card. Choose a plan. You pay once; it never renews by itself.</p></li>
+          <li><span class="g-n">2</span><p data-i18n="g6_2">Send the amount with bKash or Nagad using <b>Send Money</b>.</p></li>
+          <li><span class="g-n">3</span><p data-i18n="g6_3">Tap <b>Send proof · get my code</b> and send the screenshot or the transaction ID.</p></li>
+          <li><span class="g-n">4</span><p data-i18n="g6_4">You get a code. Type it in the code box and tap <b>Activate</b>. Premium stays on that phone.</p></li>
+        </ol>
+      </div>
+      <div class="g-panel" data-gp="help" role="tabpanel" hidden>
+        <h3><svg class="ic"><use href="#i-help"/></svg><span data-i18n="gt7">Help</span></h3>
+        <ol class="g-steps">
+          <li><span class="g-n">1</span><p data-i18n="g7_1">Something wrong, or want a movie added? Write in <b>Me → Feedback &amp; help</b>. We reply there.</p></li>
+          <li><span class="g-n">2</span><p data-i18n="g7_2">Not sure what to watch? Ask <b>Cinedor Ai</b> in Me.</p></li>
+          <li><span class="g-n">3</span><p data-i18n="g7_3">Change subtitle size, double-tap skip and more in <b>Me → Settings</b>.</p></li>
+        </ol>
+      </div>
+      </div>
+    </div>
   </section>
 
   <!-- ===== DONATE ===== -->
@@ -335,8 +414,8 @@
 <!-- Floating liquid-glass tab bar (phones) -->
 <nav class="tabbar liquid-bar" aria-label="Quick links">
   <a href="#top"><svg class="ic"><use href="#i-home"/></svg><span data-i18n="tb_home">Home</span></a>
-  <a href="#trending"><svg class="ic"><use href="#i-spark"/></svg><span data-i18n="nav_trending">Trending</span></a>
   <a href="#devices"><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="nav_devices">Devices</span></a>
+  <a href="#guide"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="nav_guide">Guide</span></a>
   <a href="#faq"><svg class="ic"><use href="#i-help"/></svg><span data-i18n="nav_faq">FAQ</span></a>
   <a class="tab-dl" href="https://github.com/bayzid-90/Cinedor/releases/latest/download/Cinedor.apk" data-download aria-label="Download"><svg class="ic"><use href="#i-download"/></svg></a>
 </nav>
