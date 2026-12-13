@@ -379,10 +379,34 @@ fun CinedorMainShell() {
     LaunchedEffect(currentTab, com.example.ui.components.RemoteConsole.config) {
         if (!currentTab.enabled()) currentTab = CinedorTab.HOME
     }
-    // Explore / Shorts / My List open from the Me page: Back returns there.
-    androidx.activity.compose.BackHandler(
-        enabled = currentTab == CinedorTab.EXPLORE || currentTab == CinedorTab.REELS || currentTab == CinedorTab.MY_LIST
-    ) { currentTab = CinedorTab.ME }
+    // Back walks the bottom bar in the order it was used: Home → K-Drama → TV, Back → K-Drama,
+    // Back → Home. Each place is kept once (the newest visit), so Back never loops.
+    val tabTrail = remember { androidx.compose.runtime.mutableStateListOf<Pair<CinedorTab, String?>>() }
+    var lastPlace by remember { mutableStateOf(currentTab to collectionSel) }
+    var goingBack by remember { mutableStateOf(false) }
+    LaunchedEffect(currentTab, collectionSel) {
+        val now = currentTab to collectionSel
+        if (goingBack) { goingBack = false; lastPlace = now; return@LaunchedEffect }
+        if (now == lastPlace) return@LaunchedEffect
+        tabTrail.remove(lastPlace); tabTrail.remove(now)
+        tabTrail.add(lastPlace)
+        while (tabTrail.size > 12) tabTrail.removeAt(0)
+        lastPlace = now
+    }
+    androidx.activity.compose.BackHandler(enabled = tabTrail.isNotEmpty()) {
+        val (tab, sel) = tabTrail.removeAt(tabTrail.lastIndex)
+        goingBack = true
+        // Coming back to K-Drama / C-Drama / Anime shows that catalog again (it is kept, so it is instant).
+        if (tab == CinedorTab.EXPLORE && sel != null) viewModel.openCollection(
+            when (sel) {
+                "kdrama" -> com.example.data.model.ContentKind.KDRAMA
+                "cdrama" -> com.example.data.model.ContentKind.CDRAMA
+                else -> com.example.data.model.ContentKind.ANIME
+            }
+        )
+        collectionSel = sel
+        currentTab = tab
+    }
     // Tapping a notification opens the movie/series it is about (falls back to search).
     val pushLink = com.example.ui.components.PushLink.pending
     val linkContext = androidx.compose.ui.platform.LocalContext.current
