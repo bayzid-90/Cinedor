@@ -40,6 +40,7 @@ import com.example.data.local.WatchHistoryItem
 import com.example.data.model.EpisodeInfo
 import com.example.data.model.MediaDetail
 import com.example.data.model.MediaItem
+import com.example.data.remote.TitleVersions
 import com.example.tv.DetailUi
 import com.example.tv.Load
 
@@ -51,6 +52,7 @@ fun DetailScreen(
     onPlay: (season: Int, episode: Int, startMs: Long) -> Unit,
     onToggleList: () -> Unit,
     onSeason: (Int) -> Unit,
+    onPickVersion: (MediaItem) -> Unit = {},
     onOpenRelated: (MediaItem) -> Unit
 ) {
     val item = ui.item
@@ -133,6 +135,20 @@ fun DetailScreen(
                         )
                         if (ui.streamLoading || ui.detail is Load.Loading) {
                             CircularProgressIndicator(color = TvColors.Accent, modifier = Modifier.padding(start = 8.dp).width(28.dp).height(28.dp))
+                        }
+                    }
+                    if (ui.versions.size > 1) {
+                        Spacer(Modifier.height(18.dp))
+                        Text("Audio", color = TvColors.TextDim, fontSize = 14.sp)
+                        Spacer(Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(ui.versions, key = { it.source + ":" + it.id }) { v ->
+                                TvButton(
+                                    text = TitleVersions.versionLabel(v, ui.versions),
+                                    primary = v.id == item.id && v.source == item.source,
+                                    onClick = { onPickVersion(v) }
+                                )
+                            }
                         }
                     }
                     ui.streamError?.let {

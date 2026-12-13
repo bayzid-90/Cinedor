@@ -140,6 +140,7 @@ private fun TvRoot(vm: TvViewModel) {
                     onPlay = { s, e, start -> vm.play(d.item, d.isMovie, s, e, start) },
                     onToggleList = { vm.toggleWatchlist(d.item) },
                     onSeason = vm::selectSeason,
+                    onPickVersion = { v -> vm.openDetail(v, d.versions) },
                     onOpenRelated = vm::openDetail
                 )
             }

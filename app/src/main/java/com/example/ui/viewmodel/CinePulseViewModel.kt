@@ -104,7 +104,8 @@ internal fun HomeUiState.folded(): HomeUiState {
         updates24h = foldTitles(updates24h),
         ranking = foldTitles(ranking),
         newUploads = foldTitles(newUploads),
-        trendingAll = foldTitles(trendingAll)
+        trendingAll = foldTitles(trendingAll),
+        aniTrending = foldTitles(aniTrending)
     )
 }
 

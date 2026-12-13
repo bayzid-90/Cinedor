@@ -25,10 +25,12 @@ import com.example.data.remote.CinePulseApiClient
 import com.example.data.remote.ConsoleConfig
 import com.example.data.remote.ConsoleSource
 import com.example.data.remote.Server2Client
+import com.example.data.remote.TitleVersions
 import com.example.data.remote.TvChannel
 import com.example.data.remote.TvChannels
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,7 +66,9 @@ data class DetailUi(
     val isMovie: Boolean = true,
     val season: Int = 1,
     val streamLoading: Boolean = false,
-    val streamError: String? = null
+    val streamError: String? = null,
+    /** Every copy of this title (each dub, both servers); more than one shows the Audio row. */
+    val versions: List<MediaItem> = emptyList()
 )
 
 /**
@@ -130,6 +134,14 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun feedKey(p: UserPreferences) = "tv:${p.source.apiValue}:${p.language.code}:${p.safeMode}"
 
+    /** One poster per title in every row; the other copies are picked on the detail page. */
+    private fun folded(f: HomeFeed) = f.copy(
+        banners = TitleVersions.collapse(f.banners),
+        sections = f.sections.map { it.copy(items = TitleVersions.collapse(it.items)) },
+        trendingItems = TitleVersions.collapse(f.trendingItems),
+        upcomingItems = TitleVersions.collapse(f.upcomingItems)
+    )
+
     fun loadHome(force: Boolean = false) {
         homeJob?.cancel()
         homeJob = viewModelScope.launch {
@@ -137,13 +149,13 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             val key = feedKey(p)
             if (!force) {
                 runCatching { feedCache.read(key) }.getOrNull()?.takeIf { it.sections.isNotEmpty() }?.let {
-                    _home.value = Load.Ready(it)
+                    _home.value = Load.Ready(folded(it))
                 }
             }
             if (_home.value !is Load.Ready) _home.value = Load.Loading
             try {
                 val feed = api.getHome(p.source, p.language, p.safeMode, force)
-                _home.value = Load.Ready(feed)
+                _home.value = Load.Ready(folded(feed))
                 runCatching { feedCache.write(key, feed) }
             } catch (e: CancellationException) {
                 throw e
@@ -177,7 +189,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             }
             _catalog.update {
                 it + (kind to result.fold(
-                    onSuccess = { list -> if (list.isEmpty()) Load.Failed("Nothing here yet.") else Load.Ready(list) },
+                    onSuccess = { list -> if (list.isEmpty()) Load.Failed("Nothing here yet.") else Load.Ready(TitleVersions.collapse(list)) },
                     onFailure = { e -> Load.Failed(e.message ?: "Couldn't load.") }
                 ))
             }
@@ -204,9 +216,24 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openDetail(item: MediaItem) {
+    private var versionsJob: Job? = null
+
+    /** Opens a title. [versions] keeps the language list when switching between copies of one title. */
+    fun openDetail(item: MediaItem, versions: List<MediaItem> = emptyList()) {
         detailJob?.cancel()
-        _detail.value = DetailUi(item = item, isMovie = item.mediaType == MediaCategoryType.MOVIE)
+        _detail.value = DetailUi(item = item, isMovie = item.mediaType == MediaCategoryType.MOVIE, versions = versions)
+        if (versions.isEmpty()) {
+            versionsJob?.cancel()
+            versionsJob = viewModelScope.launch {
+                val p = prefsRepo.preferencesFlow.first()
+                // Same lookup as the phone: search by the plain name and by the name before a subtitle.
+                val names = listOf(TitleVersions.searchName(item.title), TitleVersions.mainName(item.title)).filter { it.length >= 2 }.distinct()
+                names.map { n -> async { runCatching { api.searchAllCopies(n, 1, ContentSource.ALL, p.safeMode, p.language.code) }.getOrDefault(emptyList()) } }
+                    .forEach { TitleVersions.remember(it.await()) }
+                val found = TitleVersions.of(item)
+                _detail.update { if (it != null && it.item.id == item.id) it.copy(versions = found) else it }
+            }
+        }
         detailJob = viewModelScope.launch {
             val p = prefsRepo.preferencesFlow.first()
             try {
