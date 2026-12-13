@@ -53,7 +53,9 @@ object QualityLadder {
      */
     fun pick(streams: List<StreamOption>, target: Int, preferAudio: String? = null): StreamOption? {
         if (streams.isEmpty()) return null
-        val heard = streams.filter { it.url !in SilentStreams.urls }.ifEmpty { streams }
+        // Save-only entries (no player, only a download page) are never picked to play while a player exists.
+        val playable = streams.filter { it.url.isNotBlank() }.ifEmpty { streams }
+        val heard = playable.filter { it.url !in SilentStreams.urls }.ifEmpty { playable }
         val pool = preferAudio?.let { a -> heard.filter { it.audioLanguage == a }.ifEmpty { heard } } ?: heard
         val withValue = pool.map { it to valueOf(it) }
         val exact = withValue.firstOrNull { stepFor(it.second)?.value == target }

@@ -82,6 +82,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -167,6 +169,14 @@ fun HomeScreen(
     val reminderIds = reminders.map { it.contentId }.toSet() + reminders.map { it.id }.toSet()
 
     val listState = rememberLazyListState()
+    val tabRowState = rememberLazyListState()
+    // The bottom bar's Home button: back to the top of "For You" (page and tab row).
+    LaunchedEffect(HomeReset.tick) {
+        if (HomeReset.tick > 0) {
+            runCatching { listState.scrollToItem(0) }
+            runCatching { tabRowState.scrollToItem(0) }
+        }
+    }
     val isScrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 80 }
     }
@@ -1072,6 +1082,7 @@ fun HomeScreen(
 
             // Pill category tabs: selected = solid red, others = light outlined pills
             LazyRow(
+                state = tabRowState,
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1091,7 +1102,8 @@ fun HomeScreen(
                             .then(if (selected) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape))
                             .clickable { onSelectTab(tabKey) }
                             .padding(horizontal = 16.dp)
-                            .testTag("home_tab_${tabKey.lowercase().replace(" ", "_")}"),
+                            .testTag("home_tab_${tabKey.lowercase().replace(" ", "_")}")
+                            .semantics { this.selected = selected },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -1223,4 +1235,9 @@ private fun HomeLiveNow(onPlay: (com.example.data.remote.TvChannel) -> Unit, onV
             }
         }
     }
+}
+
+/** Bumped when the bottom bar's Home button is tapped: Home goes back to the top of "For You". */
+object HomeReset {
+    var tick by androidx.compose.runtime.mutableIntStateOf(0)
 }

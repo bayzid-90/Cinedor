@@ -375,6 +375,8 @@ fun CinedorMainShell() {
     var currentTab by rememberSaveable { mutableStateOf(CinedorTab.HOME) }
     // Which of K-Drama / C-Drama / Anime in the bottom bar is lit while Explore shows that catalog.
     var collectionSel by remember { mutableStateOf<String?>(null) }
+    // Search / Explore opened from the Me page keeps Me lit; opened from the Search button nothing is lit.
+    var exploreFromMe by rememberSaveable { mutableStateOf(false) }
     // A tab the admin turned off: go back to Home.
     LaunchedEffect(currentTab, com.example.ui.components.RemoteConsole.config) {
         if (!currentTab.enabled()) currentTab = CinedorTab.HOME
@@ -421,8 +423,8 @@ fun CinedorMainShell() {
                     "home" -> currentTab = CinedorTab.HOME
                     // Quick-access notification buttons
                     "top10", "top" -> { currentTab = CinedorTab.HOME; viewModel.selectHomeTab("All") }
-                    "search" -> currentTab = CinedorTab.EXPLORE
-                    "explore" -> currentTab = CinedorTab.EXPLORE
+                    "search" -> { exploreFromMe = false; currentTab = CinedorTab.EXPLORE }
+                    "explore" -> { exploreFromMe = false; currentTab = CinedorTab.EXPLORE }
                     "tv", "live", "livetv" -> currentTab = CinedorTab.TV
                     "shorts", "reels" -> currentTab = CinedorTab.REELS
                     "mylist", "library", "list" -> currentTab = CinedorTab.MY_LIST
@@ -446,6 +448,7 @@ fun CinedorMainShell() {
             // Search results: cinedor://search?q=gopal bhar
             if (pushLink.startsWith("cinedor://search")) {
                 val q = param("q")
+                exploreFromMe = false
                 currentTab = CinedorTab.EXPLORE
                 viewModel.onSearchQueryChanged(q)
                 viewModel.executeSearch(q)
@@ -468,6 +471,7 @@ fun CinedorMainShell() {
                 val q = if (pushLink.startsWith("cinedor://"))
                     runCatching { android.net.Uri.parse(pushLink).getQueryParameter("t") }.getOrNull().orEmpty()
                 else pushLink
+                exploreFromMe = false
                 currentTab = CinedorTab.EXPLORE
                 viewModel.onSearchQueryChanged(q)
                 viewModel.executeSearch(q)
@@ -481,6 +485,8 @@ fun CinedorMainShell() {
     com.example.ui.components.ConsolePrompts()
     // "Enjoying the movie?" share popup after the watch time set in the Console.
     com.example.ui.components.SharePromptHost()
+    // Server 3 files: the site's download pages inside the app, saved by Cinedor's downloader.
+    com.example.ui.components.SiteDownloadHost()
     // Language / country category page
     com.example.ui.components.BrowseCatalog.open?.let { target ->
         com.example.ui.components.BrowsePage(
@@ -661,7 +667,13 @@ fun CinedorMainShell() {
                                 val selected = currentTab == tab
                                 NavigationRailItem(
                                     selected = selected,
-                                    onClick = { currentTab = tab },
+                                    onClick = {
+                                        if (tab == CinedorTab.HOME) {
+                                            viewModel.selectHomeTab("All")
+                                            com.example.ui.screens.HomeReset.tick++
+                                        }
+                                        currentTab = tab
+                                    },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -694,7 +706,7 @@ fun CinedorMainShell() {
                                 reminders = reminders,
                                 onSelectTab = { viewModel.selectHomeTab(it) },
                                 onCycleSource = { viewModel.updateSource(it) },
-                                onOpenSearch = { currentTab = CinedorTab.EXPLORE },
+                                onOpenSearch = { exploreFromMe = false; currentTab = CinedorTab.EXPLORE },
                                 onOpenMedia = { viewModel.openMediaDetail(it) },
                                 onResumeHistory = { entry ->
                                     viewModel.openMediaDetail(
@@ -804,6 +816,7 @@ fun CinedorMainShell() {
                                 onSaveApiKey = { viewModel.updateCustomApiKey(it) },
                                 onCheckApiStatus = { viewModel.checkApiStatus() },
                                 onOpenTab = { name ->
+                                    exploreFromMe = name == "explore"
                                     currentTab = when (name) {
                                         "explore" -> CinedorTab.EXPLORE
                                         "shorts" -> CinedorTab.REELS
@@ -837,7 +850,8 @@ fun CinedorMainShell() {
                             "kdrama" -> CinedorNavDestination.K_DRAMA
                             "cdrama" -> CinedorNavDestination.C_DRAMA
                             "anime" -> CinedorNavDestination.ANIME
-                            else -> CinedorNavDestination.ME
+                            // Search: no tab is lit, unless it was opened from the Me page.
+                            else -> if (exploreFromMe) CinedorNavDestination.ME else null
                         }
                         // Shorts / My List open from the Me page, so Me stays lit.
                         CinedorTab.REELS, CinedorTab.MY_LIST, CinedorTab.ME -> CinedorNavDestination.ME
@@ -863,6 +877,12 @@ fun CinedorMainShell() {
                                 return@CinedorPremium3DNavBar
                             }
                             collectionSel = null
+                            exploreFromMe = false
+                            // Home always opens on "For You" at the top, whichever tab (Movies, Series…) was open.
+                            if (dest == CinedorNavDestination.HOME) {
+                                viewModel.selectHomeTab("All")
+                                com.example.ui.screens.HomeReset.tick++
+                            }
                             currentTab = when (dest) {
                                 CinedorNavDestination.HOME -> CinedorTab.HOME
                                 CinedorNavDestination.K_DRAMA, CinedorNavDestination.C_DRAMA, CinedorNavDestination.ANIME -> CinedorTab.EXPLORE
@@ -909,7 +929,8 @@ fun CinedorMainShell() {
     // Detail / player on top (full screen, or an in-app floating mini player)
     val selectedDetail = detailState.selectedItem
     LaunchedEffect(selectedDetail?.id) {
-        if (selectedDetail != null) com.example.ui.components.FullscreenAds.maybeShow()
+        // Not after changing the language from the player's Audio menu: that is the same title.
+        if (selectedDetail != null && !viewModel.consumeDubSwitch()) com.example.ui.components.FullscreenAds.maybeShow()
     }
     androidx.compose.runtime.SideEffect {
         com.example.ui.components.TvRemote.liveChannelId = selectedDetail?.takeIf { it.source == "tv" }?.id
@@ -978,7 +999,8 @@ fun CinedorMainShell() {
                     onProgressUpdate = { pos, dur -> viewModel.onPlaybackProgress(pos, dur) },
                     onStreamExhausted = { failed, httpCode -> viewModel.fallbackToNextStream(failed, httpCode) },
                     onFetchEpisodeStreams = { it, se, ep -> viewModel.streamsForEpisode(it, se, ep) },
-                    onFindVersions = { viewModel.versionsOf(it) }
+                    onFindVersions = { viewModel.versionsOf(it) },
+                    onSwitchDub = { viewModel.switchDub(it) }
                 )
                 if (mini) {
                     // Floating mini player: tap to open full screen, X to close.

@@ -278,6 +278,8 @@ object TitleVersions {
     fun serverOf(item: MediaItem): Int = when {
         item.source.equals("movielinkbd", true) -> 2
         item.source.equals("movienest", true) -> 3
+        item.source.equals("bdhd", true) -> 4
+        item.source.equals("rtally", true) -> 5
         else -> 1
     }
 
@@ -382,7 +384,42 @@ object TitleVersions {
                 dub.mergedInto = target
             }
         }
+        // Pass 3: copies with the very same story are the same title under another name. MovieBox keeps
+        // some dubs so ("OM Chapter 1: Udhiram … [Hindi]" is the Hindi of "O.M: Operation Mole"), and
+        // they would otherwise be a second poster. Kind and year must still fit.
+        val byStory = HashMap<String, Group>()
+        groups.filter { it.mergedInto == null }.forEach { g ->
+            val stories = g.members.mapNotNull { storyKey(it) }.distinct()
+            if (stories.isEmpty()) return@forEach
+            var target = stories.firstNotNullOfOrNull { byStory[it] }
+            while (target?.mergedInto != null) target = target.mergedInto
+            val home = if (target != null && target !== g && storyFits(target, g)) {
+                target.members.addAll(g.members); g.mergedInto = target; target
+            } else g
+            stories.forEach { byStory.putIfAbsent(it, home) }
+        }
         return groups.filter { it.mergedInto == null }.map { it.members }
+    }
+
+    private val storyNoise = Regex("[^\\p{L}\\p{N}]+")
+
+    /** A title's story, reduced for comparing; null when it is too short to tell titles apart. */
+    private fun storyKey(m: MediaItem): String? {
+        val k = m.description.lowercase().replace(storyNoise, "")
+        return if (k.length >= 60) k.take(200) else null
+    }
+
+    private fun storyFits(a: Group, b: Group): Boolean {
+        fun clipless(g: Group) = g.shape != Shape.CLIP
+        if (!clipless(a) || !clipless(b)) return false
+        val movieAndShow = (a.shape == Shape.MOVIE) != (b.shape == Shape.MOVIE)
+        if (movieAndShow) {
+            val show = if (a.shape == Shape.MOVIE) b else a
+            if (show.members.any { parse(it.title).season.isNotEmpty() }) return false
+        }
+        val ya = a.years().minOrNull() ?: return true
+        val yb = b.years().minOrNull() ?: return true
+        return a.shape == Shape.SERIES && b.shape == Shape.SERIES || kotlin.math.abs(ya - yb) <= 1
     }
 
     /** The copy that stands for a group on a poster: the original language with a poster, newest season first. */
@@ -406,6 +443,7 @@ object TitleVersions {
 
     private val known = ConcurrentHashMap<String, MutableList<MediaItem>>()
     private val knownByMain = ConcurrentHashMap<String, MutableList<MediaItem>>()
+    private val knownByStory = ConcurrentHashMap<String, MutableList<MediaItem>>()
 
     private fun keep(map: ConcurrentHashMap<String, MutableList<MediaItem>>, k: String, m: MediaItem) {
         if (map.size > 30_000) map.clear()
@@ -419,6 +457,7 @@ object TitleVersions {
             val p = parse(m.title)
             if (p.key.length < 2) return@forEach
             keep(known, p.key, m)
+            storyKey(m)?.let { keep(knownByStory, it, m) }
             if (p.language == "Original" && p.mainKey != p.key) keep(knownByMain, p.mainKey, m)
         }
     }
@@ -434,6 +473,14 @@ object TitleVersions {
             // sharing that main name, so a copy only joins when this is the one title it fits.
             known[p.mainKey].orEmpty().forEach { pool.putIfAbsent(idOf(it), it) }
             knownByMain[p.mainKey].orEmpty().forEach { pool.putIfAbsent(idOf(it), it) }
+        }
+        // The same title under another name (same story), with the copies of that name.
+        val stories = pool.values.mapNotNull { storyKey(it) }.distinct()
+        stories.forEach { st ->
+            knownByStory[st].orEmpty().forEach { s ->
+                pool.putIfAbsent(idOf(s), s)
+                known[parse(s.title).key].orEmpty().forEach { pool.putIfAbsent(idOf(it), it) }
+            }
         }
         val mine = group(pool.values.toList()).firstOrNull { g -> g.any { idOf(it) == idOf(item) } } ?: listOf(item)
         return sort(mine)

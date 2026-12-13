@@ -292,7 +292,7 @@ fun SettingsScreen(
         item {
             SettingGroup("Server") {
                 // Server 3 plays in a web page, which the TV player doesn't have: not offered on TV.
-                ContentSource.entries.filter { it != ContentSource.MOVIENEST }.forEachIndexed { i, s ->
+                ContentSource.entries.filter { it != ContentSource.MOVIENEST && it != ContentSource.RTALLY }.forEachIndexed { i, s ->
                     TvButton(s.label, onClick = { onSource(s) }, primary = prefs.source == s,
                         focusRequester = if (i == 0) firstFocus else null)
                 }

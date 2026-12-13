@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -114,7 +116,8 @@ private fun CinedorNavDestination.icon(selected: Boolean): ImageVector = when (t
  */
 @Composable
 fun CinedorPremium3DNavBar(
-    currentDestination: CinedorNavDestination,
+    /** The lit tab; null when the open page belongs to none (Search). */
+    currentDestination: CinedorNavDestination?,
     shortsThumbUrl: String?,
     onSelectDestination: (CinedorNavDestination) -> Unit,
     modifier: Modifier = Modifier
@@ -183,7 +186,8 @@ private fun RowScope.NavPillSlot(
                 indication = ripple(bounded = true, color = CinetorRed),
                 onClick = onClick
             )
-            .testTag(destination.tag),
+            .testTag(destination.tag)
+            .semantics { this.selected = selected },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {

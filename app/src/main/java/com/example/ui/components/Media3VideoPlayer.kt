@@ -416,6 +416,11 @@ fun CinePulseVideoPlayer(
     onPickDub: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    // Server 4's 18+ posts give only the site's download page: nothing to play, only to save.
+    if (stream.format.equals(com.example.data.remote.Server4Client.FORMAT_PAGE, ignoreCase = true)) {
+        DownloadOnlyPlayer(title, stream, isFullscreen, onBack, onToggleFullscreen, modifier)
+        return
+    }
     // Server 3 links are the site's player page: they play in a web view (first seconds silent).
     if (stream.format.equals(com.example.data.remote.Server3Client.FORMAT_WEB, ignoreCase = true)) {
         WebPagePlayer(

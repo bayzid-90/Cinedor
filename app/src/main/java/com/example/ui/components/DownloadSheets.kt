@@ -537,17 +537,19 @@ internal fun MovieDownloadBody(
     // Two sections: Server 1 (MovieBox, one copy per language) and Server 2 (MovieLinkBD: 480p,
     // 720p, 1080p, 4K, Best Quality). The language chips only choose among Server 1's copies;
     // Server 2's files are always all listed, so none of its qualities get hidden.
-    val s1Files = remember(files) { files.filter { QualityLadder.serverOf(it) != 2 } }
-    val s2Files = remember(files) { files.filter { QualityLadder.serverOf(it) == 2 } }
+    // Server 1's copies are chosen by language; the other servers' files (Server 2, Server 4) are all listed.
+    val s1Files = remember(files) { files.filter { (QualityLadder.serverOf(it) ?: 1) == 1 } }
+    val s2Files = remember(files) { files.filter { (QualityLadder.serverOf(it) ?: 1) != 1 } }
     val languages = remember(s1Files) { AudioLangs.sorted(s1Files.map { downloadLangOf(it) }.distinct()) { it } }
     var lang by remember(languages) { mutableStateOf(languages.firstOrNull().orEmpty()) }
     val rows1 = remember(s1Files, lang) { QualityLadder.choices(s1Files.filter { downloadLangOf(it) == lang }.ifEmpty { s1Files }).distinctBy { it.title } }
-    val rows2 = remember(s2Files) { QualityLadder.choices(s2Files).distinctBy { it.title } }
+    // One row per quality on EACH server (Server 2's 720p and Server 4's 720p are both listed).
+    val rows2 = remember(s2Files) { QualityLadder.choices(s2Files).distinctBy { "${it.title}|${it.server}" } }
     // One Quality list like a simple menu: best first, Server 1 before Server 2 at the same quality.
     val rows = remember(rows1, rows2) {
         (rows1 + rows2).sortedWith(
             compareByDescending<QualityLadder.Choice> { it.step?.value ?: if ("best" in it.title.lowercase()) 1500 else 0 }
-                .thenBy { if (QualityLadder.serverOf(it.stream) == 2) 2 else 1 }
+                .thenBy { QualityLadder.serverOf(it.stream) ?: 1 }
         )
     }
 
@@ -568,7 +570,7 @@ internal fun MovieDownloadBody(
         val sel = picked?.url == ch.stream.url
         val shape = RoundedCornerShape(20.dp)
         val size = sizeOf(ch.stream)
-        val server = if (QualityLadder.serverOf(ch.stream) == 2) 2 else 1
+        val server = QualityLadder.serverOf(ch.stream) ?: 1
         Row(
             Modifier
                 .fillMaxWidth()
@@ -598,7 +600,7 @@ internal fun MovieDownloadBody(
                 Text(
                     listOf(
                         ch.stream.format.ifBlank { "mp4" }.uppercase(),
-                        if (server == 2) ch.stream.audioLanguage else "",
+                        if (server != 1) ch.stream.audioLanguage else "",
                         if (PremiumAccess.isLocked(ch.stream)) "Premium" else ""
                     ).filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
@@ -649,7 +651,7 @@ internal fun MovieDownloadBody(
             if (files.isEmpty() && loading) {
                 // Wait: the spinner above is enough.
             } else if (files.isEmpty() && streams.any { it.downloadPage.isNotBlank() }) {
-                // Server 3: each quality's download page of the site opens in the browser.
+                // Server 3 / Server 4 (18+): each quality's download page of the site opens inside the app; the file is saved by Cinedor.
                 item { SheetLabel("Quality", Modifier.padding(top = 4.dp)) }
                 items(
                     QualityLadder.choices(streams.filter { it.downloadPage.isNotBlank() }).distinctBy { it.stream.downloadPage },
@@ -660,14 +662,7 @@ internal fun MovieDownloadBody(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
                             .background(DlCard)
-                            .clickable {
-                                runCatching {
-                                    context.startActivity(
-                                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(ch.stream.downloadPage))
-                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
+                            .clickable { SiteDownloads.open = SiteFile(title, ch.title, ch.stream.downloadPage, posterUrl) }
                             .padding(horizontal = 17.dp, vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -679,9 +674,9 @@ internal fun MovieDownloadBody(
                         )
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Server 3", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp), color = TextPrimary)
+                            Text("Server ${QualityLadder.serverOf(ch.stream) ?: 3}", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp), color = TextPrimary)
                             Text(
-                                listOf(prettySize(ch.stream.sizeText), ch.stream.audioLanguage, "opens download page").filter { it.isNotBlank() }.joinToString(" · "),
+                                listOf(prettySize(ch.stream.sizeText), ch.stream.audioLanguage).filter { it.isNotBlank() }.joinToString(" · "),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                                 color = DlMuted
                             )

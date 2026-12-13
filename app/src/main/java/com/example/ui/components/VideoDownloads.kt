@@ -61,7 +61,7 @@ internal fun StreamOption.isDownloadable(): Boolean {
     val f = format.lowercase()
     if (url.isBlank()) return false
     // Server 3: a web page, not a file (its download page opens in the browser instead).
-    if (f == "web") return false
+    if (f == "web" || f == "page") return false
     if (u.endsWith(".m3u8") || u.endsWith(".mpd")) return false
     if ("hls" in f || "m3u8" in f || "dash" in f) return false
     return u.startsWith("http") || url.startsWith("http")
@@ -81,6 +81,8 @@ private fun guessExtension(option: StreamOption): String {
         path.endsWith(".webm") -> "webm"
         path.endsWith(".mov") -> "mov"
         option.format.lowercase().contains("mkv") -> "mkv"
+        option.format.equals("webm", true) -> "webm"
+        option.format.equals("mov", true) -> "mov"
         else -> "mp4"
     }
 }
@@ -275,7 +277,7 @@ internal fun DownloadSheetBody(
                         if (server.isNotBlank()) add(server)
                         if (opt.audioLanguage.isNotBlank()) add(AudioLangs.canonical(opt.audioLanguage))
                         if (opt.format.isNotBlank()) add(opt.format.uppercase())
-                        if (!downloadable) add(if (opt.downloadPage.isNotBlank()) "opens download page" else "streaming only")
+                        if (!downloadable) add(if (opt.downloadPage.isNotBlank()) "save via the site's page" else "streaming only")
                     }.joinToString(" • ")
                     val rowShape = RoundedCornerShape(22.dp)
                     Row(
@@ -284,14 +286,9 @@ internal fun DownloadSheetBody(
                             .glassBubble(rowShape)
                             .then(if (isStarted) Modifier.border(1.5.dp, CinetorRed.copy(alpha = 0.7f), rowShape) else Modifier)
                             .clickable(enabled = (downloadable && !isStarted) || opt.downloadPage.isNotBlank()) {
-                                // Server 3: the site's own download page opens in the browser.
+                                // Server 3: the site's download page opens inside the app; its file is saved here.
                                 if (!downloadable && opt.downloadPage.isNotBlank()) {
-                                    runCatching {
-                                        context.startActivity(
-                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(opt.downloadPage))
-                                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    }
+                                    SiteDownloads.open = SiteFile(title, qualityName, opt.downloadPage, posterUrl)
                                     return@clickable
                                 }
                                 if (PremiumAccess.isLocked(opt)) { PremiumAccess.ask(context); return@clickable }

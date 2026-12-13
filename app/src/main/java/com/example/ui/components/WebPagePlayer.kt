@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
@@ -257,9 +256,6 @@ fun WebPagePlayer(
         positionMs = c
         videoEnded = false
     }
-    fun openPage(url: String) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
     fun failed() {
         // Another quality of the same title first; the error box only when none is left.
         if (error == null && !latestExhausted(stream, 404)) error = "এই ভিডিওটা এখন চলছে না"
@@ -373,7 +369,9 @@ fun WebPagePlayer(
                 )
             }
         } else {
-            SeasonFilesPanel(stream, streams, ::openPage)
+            SeasonFilesPanel(stream, streams) { f ->
+                SiteDownloads.open = SiteFile(title.substringBefore(" • "), f.label.substringBefore(" • "), f.downloadPage)
+            }
         }
 
         val small = PipState.inPip || PipState.inAppMini
@@ -458,7 +456,9 @@ fun WebPagePlayer(
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             GradientButton(Icons.Rounded.Refresh, "Retry") { reload += 1 }
-                            if (stream.downloadPage.isNotBlank()) GradientButton(Icons.Rounded.Download, "Download") { openPage(stream.downloadPage) }
+                            if (stream.downloadPage.isNotBlank()) GradientButton(Icons.Rounded.Download, "Download") {
+                                SiteDownloads.open = SiteFile(title.substringBefore(" • "), stream.quality, stream.downloadPage)
+                            }
                         }
                     }
                 }
@@ -567,7 +567,7 @@ private fun GradientButton(icon: androidx.compose.ui.graphics.vector.ImageVector
  * are download only. Shown in the player's own box style, one row per file.
  */
 @Composable
-private fun SeasonFilesPanel(stream: StreamOption, streams: List<StreamOption>, openPage: (String) -> Unit) {
+private fun SeasonFilesPanel(stream: StreamOption, streams: List<StreamOption>, onSave: (StreamOption) -> Unit) {
     val files = remember(streams, stream) {
         (listOf(stream) + streams).filter { it.url.isBlank() && it.downloadPage.isNotBlank() }.distinctBy { it.downloadPage }
     }
@@ -586,7 +586,7 @@ private fun SeasonFilesPanel(stream: StreamOption, streams: List<StreamOption>, 
                 Spacer(Modifier.height(6.dp))
                 files.forEach { f ->
                     Spacer(Modifier.height(8.dp))
-                    Surface(shape = RoundedCornerShape(10.dp), color = Color.Transparent, onClick = { openPage(f.downloadPage) }, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = Color.Transparent, onClick = { onSave(f) }, modifier = Modifier.fillMaxWidth()) {
                         Row(
                             Modifier.background(Brush.horizontalGradient(CinedorGradientColors)).padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -648,5 +648,45 @@ private fun TopBar(
         IconButton(onClick = onToggleFullscreen) {
             Icon(if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (isFullscreen) "Exit full screen" else "Full screen", tint = Color.White)
         }
+    }
+}
+
+/**
+ * A video that is only given as the site's download page (Server 4's 18+ posts): nothing to play, so
+ * the player says so and offers the download, which opens that page inside the app.
+ */
+@Composable
+fun DownloadOnlyPlayer(
+    title: String,
+    stream: StreamOption,
+    isFullscreen: Boolean,
+    onBack: () -> Unit,
+    onToggleFullscreen: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier.fillMaxSize().background(Color.Black)) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = ObsidianBackground.copy(alpha = 0.95f),
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp)
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("এই ভিডিওটি শুধু ডাউনলোড করা যায়", style = MaterialTheme.typography.titleSmall, color = TextPrimary, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Download চাপলে সাইটের পেজ অ্যাপের ভেতরে খুলবে; সেখান থেকে ফাইল Me › Downloads এ সেভ হবে।",
+                    style = MaterialTheme.typography.labelSmall, color = TextSecondary, textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(10.dp))
+                GradientButton(Icons.Rounded.Download, "Download") {
+                    SiteDownloads.open = SiteFile(title.substringBefore(" • "), stream.quality, stream.downloadPage.ifBlank { stream.url })
+                }
+            }
+        }
+        TopBar(
+            title = title, stream = stream, playable = emptyList(), isFullscreen = isFullscreen,
+            nextEpisodeLabel = null, onNextEpisode = null, onBack = onBack,
+            onSelectStream = {}, onToggleFullscreen = onToggleFullscreen, modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }

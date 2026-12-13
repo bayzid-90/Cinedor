@@ -181,6 +181,8 @@ fun DetailPlayerScreen(
     onFetchEpisodeStreams: suspend (MediaItem, Int, Int) -> Pair<List<StreamOption>, List<CaptionTrack>> = { _, _, _ -> emptyList<StreamOption>() to emptyList() },
     /** Every copy of the title (each dub, both servers), for the Dub button. */
     onFindVersions: suspend (MediaItem) -> List<MediaItem> = { listOf(it) },
+    /** Another language picked in the player: changes over inside the player (no page change). */
+    onSwitchDub: (MediaItem) -> Unit = {},
     miniMode: Boolean = false,
     onExpandMini: () -> Unit = {},
     onCloseMini: () -> Unit = {}
@@ -392,10 +394,7 @@ fun DetailPlayerScreen(
                         currentDub = versions.indexOfFirst { it.id == versionsItem.id && it.source == versionsItem.source }
                             .let { i -> versionLabels.getOrNull(i) ?: versionLabels.firstOrNull() ?: "Original" },
                         onPickDub = { label ->
-                            versions.getOrNull(versionLabels.indexOf(label))?.let { v ->
-                                isFullscreen = false
-                                onOpenRelated(v)
-                            }
+                            versions.getOrNull(versionLabels.indexOf(label))?.let { v -> onSwitchDub(v) }
                         },
                         modifier = Modifier.fillMaxSize()
                     )
@@ -626,7 +625,8 @@ fun DetailPlayerScreen(
                             current = displayItem,
                             onOpen = { v ->
                                 dubSheetOpen = false
-                                onOpenRelated(v)
+                                // Same title in another language: the player changes over in place.
+                                onSwitchDub(v)
                             },
                             onDismiss = { dubSheetOpen = false }
                         )

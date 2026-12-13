@@ -365,11 +365,16 @@ class CinePulseViewModel(
                         if (saved.isNotEmpty()) _homeState.update { it.copy(newUploads = saved.take(30)) }
                     }
                     val s3 = async { if (s3OnAll()) runCatching { com.example.data.remote.Server3Client.home(1) }.getOrDefault(emptyList()) else emptyList() }
+                    val s4 = async { if (s4OnAll()) runCatching { com.example.data.remote.Server4Client.home(1) }.getOrDefault(emptyList()) else emptyList() }
+                    val s5 = async { if (s5OnAll()) runCatching { com.example.data.remote.Server5Client.home(1) }.getOrDefault(emptyList()) else emptyList() }
                     val fresh = runCatching { com.example.data.remote.Server2Client.home() }.getOrDefault(emptyList())
                     if (fresh.isNotEmpty()) _homeState.update { it.copy(newUploads = fresh.take(30)) }
-                    // "All Servers": Server 3's newest titles join the same row, mixed in (one poster per title).
-                    val more = s3.await()
-                    if (more.isNotEmpty()) _homeState.update { it.copy(newUploads = mixLists(fresh.take(30), more.take(30))) }
+                    // "All Servers": Server 3's newest titles join the same row after the ones already shown,
+                    // so nothing moves under the viewer's finger (one poster per title).
+                    val more = s3.await() + s4.await() + s5.await()
+                    if (more.isNotEmpty()) _homeState.update {
+                        it.copy(newUploads = (it.newUploads.ifEmpty { fresh.take(30) } + more.take(30)).distinctBy { m -> "${m.source.lowercase()}:${m.id}" })
+                    }
                 }
                 updatesJob.join()
             } catch (e: CancellationException) {
@@ -437,6 +442,14 @@ class CinePulseViewModel(
     /** "All Servers" brings Server 3's titles in too (folded with the other servers' copies of the same title). */
     private fun s3OnAll(): Boolean =
         preferences.value.source == ContentSource.ALL && com.example.data.remote.Server3Client.enabled
+
+    /** "All Servers" brings Server 4's titles in too. */
+    private fun s4OnAll(): Boolean =
+        preferences.value.source == ContentSource.ALL && com.example.data.remote.Server4Client.enabled
+
+    /** "All Servers" brings Server 5's titles in too. */
+    private fun s5OnAll(): Boolean =
+        preferences.value.source == ContentSource.ALL && com.example.data.remote.Server5Client.enabled
 
     /** Several servers' lists taken in turn (1st of each, 2nd of each…), each copy once. */
     private fun mixLists(vararg lists: List<MediaItem>): List<MediaItem> = buildList {
@@ -508,6 +521,16 @@ class CinePulseViewModel(
                     if (s3OnAll()) runCatching { com.example.data.remote.Server3Client.catalog(catParam, page) }.getOrDefault(emptyList())
                     else emptyList()
                 }
+                // ... and Server 4's (it has movies and web series only).
+                val s4Job = async {
+                    if (s4OnAll() && tab in listOf("Movies", "Series")) runCatching { com.example.data.remote.Server4Client.catalog(catParam, page) }.getOrDefault(emptyList())
+                    else emptyList()
+                }
+                // ... and Server 5's (movies, web series, anime and Korean dramas).
+                val s5Job = async {
+                    if (s5OnAll()) runCatching { com.example.data.remote.Server5Client.catalog(catParam, page) }.getOrDefault(emptyList())
+                    else emptyList()
+                }
                 // Each tab keeps only its own kind: no movies under Series, no series under Movies.
                 val keep: (MediaItem) -> Boolean = when (tab) {
                     "Movies" -> { it -> it.kind == com.example.data.model.ContentKind.MOVIE && !it.isSeriesLike }
@@ -518,7 +541,9 @@ class CinePulseViewModel(
                 val main = mainJob.await().filter(keep)
                 val extra = s2Job.await().filter(keep)
                 val third = s3Job.await().filter(keep)
-                mixLists(main, extra, third)
+                val fourth = s4Job.await().filter(keep)
+                val fifth = s5Job.await().filter(keep)
+                mixLists(main, extra, third, fourth, fifth)
             }
         }
     }
@@ -1197,8 +1222,13 @@ class CinePulseViewModel(
     suspend fun searchAdult(query: String): List<MediaItem> {
         val prefs = preferences.value
         // Only 18+ titles here; normal movies, series and anime stay in the rest of the app.
-        return runCatching { apiClient.search(query.trim(), 1, prefs.source, false, prefs.language.code) }.getOrDefault(emptyList())
-            .filter { com.example.data.remote.CinePulseJsonParser.isAdult(it) }
+        return kotlinx.coroutines.coroutineScope {
+            val s4 = async { runCatching { com.example.data.remote.Server4Client.searchAdult(query.trim()) }.getOrDefault(emptyList()) }
+            val s5 = async { runCatching { com.example.data.remote.Server5Client.searchAdult(query.trim()) }.getOrDefault(emptyList()) }
+            val main = runCatching { apiClient.search(query.trim(), 1, prefs.source, false, prefs.language.code) }.getOrDefault(emptyList())
+                .filter { com.example.data.remote.CinePulseJsonParser.isAdult(it) }
+            main + s4.await() + s5.await()
+        }
     }
 
     /** One page of the PIN-locked 18+ section. */
@@ -1301,8 +1331,11 @@ class CinePulseViewModel(
         initialSeason: Int = 1,
         initialEpisode: Int = 1,
         resumeMs: Long = 0L,
-        directStreamUrl: String = ""
+        directStreamUrl: String = "",
+        /** The player to keep showing while this title's video loads (a dub switch from the Audio menu). */
+        keepPlaying: DetailUiState? = null
     ) {
+        if (keepPlaying == null) dubSwitchFrom = null
         detailJob?.cancel()
         streamJob?.cancel()
         lastSavedProgressMs = -1L
@@ -1422,7 +1455,17 @@ class CinePulseViewModel(
             selectedEpisode = startEpisode,
             isStreamLoading = true,
             resumePositionMs = startPos
-        )
+        ).let { fresh ->
+            // Dub switch: the video on screen keeps playing (same page, same full screen) until the
+            // new language's video is ready; then the player changes over at the same moment.
+            if (keepPlaying?.selectedStream == null) fresh else fresh.copy(
+                detailState = keepPlaying.detailState,
+                streams = keepPlaying.streams,
+                selectedStream = keepPlaying.selectedStream,
+                captions = keepPlaying.captions,
+                selectedCaption = keepPlaying.selectedCaption
+            )
+        }
 
         val speculativeSe = if (initialIsMovie) 0 else startSeason
         val speculativeEp = if (initialIsMovie) 0 else startEpisode
@@ -1550,8 +1593,11 @@ class CinePulseViewModel(
         val tv = com.example.data.remote.TitleVersions
         // Search by the plain name ("Moana" for "Moana - Bangla Dubbed"), and by the name before a
         // subtitle too ("Baahubali 2" for "Baahubali 2: The Conclusion"), where copies are often named so.
-        val names = listOf(tv.searchName(item.title), tv.mainName(item.title)).filter { it.length >= 2 }.distinct()
         val prefs = preferences.value
+        // A dub MovieBox keeps under another name: the original's name finds the other servers' copies.
+        val otherNames = runCatching { apiClient.namesOf(item, prefs.language.code).drop(1) }.getOrDefault(emptyList())
+        val names = (listOf(tv.searchName(item.title), tv.mainName(item.title)) + otherNames.map { tv.searchName(it) })
+            .filter { it.length >= 2 }.distinct()
         kotlinx.coroutines.coroutineScope {
             names.map { n ->
                 async { runCatching { apiClient.searchAllCopies(n, 1, ContentSource.ALL, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList()) }
@@ -1610,6 +1656,34 @@ class CinePulseViewModel(
                     if (isMovie || episode <= 1) (_detailState.value.detailState as? UiState.Success)?.data?.streams.orEmpty() else emptyList()
                 }
                 val resolvedStreams = fetchedStreams.ifEmpty { detailFallback }
+                // A dub switch: the language picked from the Audio menu now takes over the player.
+                val switching = dubSwitchFrom?.takeIf { _detailState.value.selectedItem?.id == item.id }
+                if (switching != null) {
+                    dubSwitchFrom = null
+                    if (resolvedStreams.isEmpty()) {
+                        // That language has no video right now: the one playing simply goes on.
+                        detailJob?.cancel()
+                        _detailState.value = switching
+                        _toastMessage.value = "This language isn't available right now"
+                        return@launch
+                    }
+                    val p = switching.selectedStream
+                    val pick = p?.let { com.example.ui.components.QualityLadder.pick(resolvedStreams, com.example.ui.components.QualityLadder.valueOf(it)) }
+                        ?.takeIf { !com.example.ui.components.PremiumAccess.isLocked(it) }
+                    _detailState.update {
+                        it.copy(
+                            streams = resolvedStreams,
+                            selectedStream = pick ?: com.example.ui.components.PremiumAccess.preferred(resolvedStreams),
+                            failedStreamUrls = emptySet(),
+                            captions = captions,
+                            selectedCaption = null,
+                            isStreamLoading = false,
+                            streamError = null,
+                            // Carries on from where the other language had got to.
+                            resumePositionMs = livePositionMs.takeIf { it > 0L } ?: it.resumePositionMs
+                        )
+                    }
+                }
                 // Next episode keeps the language and quality the viewer was watching (Hindi 1080p stays Hindi 1080p).
                 val prev = _detailState.value.selectedStream?.takeIf { _detailState.value.selectedItem?.id == item.id }
                 val keepPick = prev?.let { p ->
@@ -1617,7 +1691,7 @@ class CinePulseViewModel(
                     val sameLang = resolvedStreams.filter { com.example.ui.components.AudioLangs.canonical(it.audioLanguage) == lang }
                     com.example.ui.components.QualityLadder.pick(sameLang, com.example.ui.components.QualityLadder.valueOf(p))
                 }?.takeIf { !com.example.ui.components.PremiumAccess.isLocked(it) }
-                _detailState.update {
+                if (switching == null) _detailState.update {
                     it.copy(
                         streams = resolvedStreams,
                         selectedStream = keepPick ?: com.example.ui.components.PremiumAccess.preferred(resolvedStreams),
@@ -1797,7 +1871,38 @@ class CinePulseViewModel(
         _detailState.update { it.copy(selectedItem = null) }
     }
 
+    /** Where the video on screen is now (for a dub switch to carry on from the same moment). */
+    private var livePositionMs = 0L
+
+    /** The player state before a dub switch, kept until the new language's video is ready. */
+    private var dubSwitchFrom: DetailUiState? = null
+
+    /** True once, right after a dub switch (so changing the language shows no full-screen ad). */
+    private var dubSwitchAdSkip = false
+    fun consumeDubSwitch(): Boolean = dubSwitchAdSkip.also { dubSwitchAdSkip = false }
+
+    /**
+     * Audio menu: another language of the title playing. Each dub is its own video, so it is loaded
+     * like the title, but on the same screen: the player stays (full screen stays full screen), the
+     * current video plays until the new one is ready, and the new one starts at the same moment.
+     */
+    fun switchDub(version: MediaItem) {
+        val cur = _detailState.value
+        val playing = cur.selectedItem ?: return
+        if (playing.id == version.id && playing.source == version.source) return
+        dubSwitchAdSkip = true
+        dubSwitchFrom = cur.takeIf { it.selectedStream != null }
+        openMediaDetail(
+            version,
+            initialSeason = cur.selectedSeason,
+            initialEpisode = cur.selectedEpisode,
+            resumeMs = livePositionMs,
+            keepPlaying = dubSwitchFrom
+        )
+    }
+
     fun onPlaybackProgress(positionMs: Long, durationMs: Long) {
+        if (positionMs > 0L) livePositionMs = positionMs
         val state = _detailState.value
         val item = state.selectedItem ?: return
         if (durationMs <= 0L || positionMs < 3000L) return

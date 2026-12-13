@@ -249,6 +249,8 @@ object ConsoleSource {
         Server2Client.baseUrl = root.optString("server2Url", "").trim()
         // Server 3's worker address can be changed from the Console too ("server3Url"); empty = built-in.
         Server3Client.baseUrl = root.optString("server3Url", "").trim()
+        root.optString("server4Url", "").trim().takeIf { it.isNotEmpty() }?.let { Server4Client.baseUrl = it }
+        root.optString("server5Url", "").trim().takeIf { it.isNotEmpty() }?.let { Server5Client.baseUrl = it }
         CinePulseApiClient.adminBases = root.optString("server1Url", "").split(',')
             .map { it.trim().trimEnd('/') }.filter { it.startsWith("https://") }
         CinePulseApiClient.adminKey = root.optString("server1Key", "").trim()

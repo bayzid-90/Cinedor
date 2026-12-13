@@ -316,6 +316,9 @@ fun HeroBannerCarousel(
             contentPadding = PaddingValues(horizontal = 26.dp),
             pageSpacing = 10.dp,
             beyondViewportPageCount = 1,
+            // Each slide is its own title: when the list changes while Home loads, a tap never opens the
+            // title that slid into its place.
+            key = { i -> banners.getOrNull(i)?.let { "${it.source}:${it.id}:$i" } ?: "hero_$i" },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(436.dp)
@@ -548,6 +551,20 @@ fun PosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     rankNumber: Int? = null
+) {
+    // Each title gets its own card: when a list changes under the finger while it loads (new titles
+    // come in, copies fold together), a tap that began on one poster never opens the one that took its place.
+    androidx.compose.runtime.key(item.source, item.id, item.title) {
+        PosterCardContent(item, onClick, modifier, rankNumber)
+    }
+}
+
+@Composable
+private fun PosterCardContent(
+    item: MediaItem,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    rankNumber: Int?
 ) {
     val posterWidth = 106.dp
     Row(
