@@ -78,9 +78,10 @@ fun SearchScreen(state: Load<List<MediaItem>>?, onSearch: (String) -> Unit, onOp
         delay(600)
         onSearch(query)
     }
+    val dims = LocalTvDims.current
     val header: @Composable () -> Unit = {
-        Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 36.dp, bottom = 8.dp)) {
-            Text("Search", color = TvColors.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.padding(start = dims.edge, end = dims.edge, top = if (dims.compact) 20.dp else 36.dp, bottom = 8.dp)) {
+            Text("Search", color = TvColors.Text, fontSize = dims.pageTitle, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
             OutlinedTextField(
                 value = query,
@@ -97,7 +98,7 @@ fun SearchScreen(state: Load<List<MediaItem>>?, onSearch: (String) -> Unit, onOp
                     unfocusedTextColor = TvColors.Text,
                     cursorColor = TvColors.Accent
                 ),
-                modifier = Modifier.fillMaxWidth(0.6f).focusRequester(fieldFocus)
+                modifier = Modifier.fillMaxWidth(if (dims.compact) 1f else 0.6f).focusRequester(fieldFocus)
             )
         }
     }
@@ -106,10 +107,10 @@ fun SearchScreen(state: Load<List<MediaItem>>?, onSearch: (String) -> Unit, onOp
         header()
         when (state) {
             null -> Text(
-                "Type at least 2 letters. Press OK on the box to open the keyboard.",
+                if (usingKeys()) "Type at least 2 letters. Press OK on the box to open the keyboard." else "Type at least 2 letters.",
                 color = TvColors.TextDim,
                 fontSize = 14.sp,
-                modifier = Modifier.padding(start = 48.dp, top = 8.dp)
+                modifier = Modifier.padding(start = dims.edge, end = dims.edge, top = 8.dp)
             )
             is Load.Loading -> CenterLoading()
             is Load.Failed -> CenterMessage(state.message)
@@ -149,22 +150,23 @@ fun LiveTvScreen(state: Load<List<TvChannel>>, onPlay: (TvChannel) -> Unit, onRe
             LaunchedEffect(Unit) { firstFocus.focusSoon() }
             // Every channel keeps one number (its place in the full list), also inside a group.
             val numbers = remember(all) { all.withIndex().associate { (i, c) -> c to i + 1 } }
+            val dims = LocalTvDims.current
             Column(Modifier.fillMaxSize()) {
                 Text(
                     "Live TV",
                     color = TvColors.Text,
-                    fontSize = 30.sp,
+                    fontSize = dims.pageTitle,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 48.dp, top = 36.dp)
+                    modifier = Modifier.padding(start = dims.edge, top = if (dims.compact) 20.dp else 36.dp)
                 )
-                Text(
+                if (usingKeys()) Text(
                     "While watching: type a channel number · CH+ / CH− or ▲ ▼ to change channel",
                     color = TvColors.TextDim,
                     fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 48.dp, bottom = 6.dp)
+                    modifier = Modifier.padding(start = dims.edge, end = dims.edge, bottom = 6.dp)
                 )
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = dims.edge, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(groups, key = { it }) { g ->
@@ -173,8 +175,8 @@ fun LiveTvScreen(state: Load<List<TvChannel>>, onPlay: (TvChannel) -> Unit, onRe
                     }
                 }
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(170.dp),
-                    contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 12.dp, bottom = 48.dp),
+                    columns = GridCells.Adaptive(dims.channel),
+                    contentPadding = PaddingValues(start = dims.edge, end = dims.edge, top = 12.dp, bottom = 48.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize()
@@ -280,12 +282,13 @@ fun SettingsScreen(
 ) {
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { firstFocus.focusSoon() }
+    val dims = LocalTvDims.current
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 36.dp, bottom = 48.dp),
+        contentPadding = PaddingValues(start = dims.edge, end = dims.edge, top = if (dims.compact) 20.dp else 36.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        item { Text("Settings", color = TvColors.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+        item { Text("Settings", color = TvColors.Text, fontSize = dims.pageTitle, fontWeight = FontWeight.Bold) }
         item {
             SettingGroup("Server") {
                 ContentSource.entries.forEachIndexed { i, s ->

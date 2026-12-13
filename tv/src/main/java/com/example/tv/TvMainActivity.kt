@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -76,13 +79,27 @@ class TvMainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { CinedorTvTheme { TvRoot(vm) } }
+        setContent {
+            CinedorTvTheme {
+                // Sizes follow the window: TV, TV box, tablet, laptop/PC window or a small phone-size window.
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        com.example.tv.ui.LocalTvDims provides com.example.tv.ui.tvDimsFor(maxWidth, maxHeight)
+                    ) { TvRoot(vm) }
+                }
+            }
+        }
     }
 
     private val usedKeys = HashSet<Int>()
 
     /** Live TV: channel keys, up/down and number keys are handled here, before the video view sees them. */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        // Keyboards (laptop, PC, keyboard on a TV box): Esc works like the remote's Back.
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
+            if (event.action == android.view.KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed()
+            return true
+        }
         when (event.action) {
             android.view.KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && vm.onPlayerKey(event.keyCode)) {
                 usedKeys.add(event.keyCode)
@@ -141,7 +158,8 @@ private fun TvRoot(vm: TvViewModel) {
                     onToggleList = { vm.toggleWatchlist(d.item) },
                     onSeason = vm::selectSeason,
                     onPickVersion = { v -> vm.openDetail(v, d.versions) },
-                    onOpenRelated = vm::openDetail
+                    onOpenRelated = vm::openDetail,
+                    onBack = vm::closeDetail
                 )
             }
             else -> MainLayout(vm, tab, onTab = { tab = it }, history = history, watchlist = watchlist)
@@ -214,18 +232,21 @@ private fun MainLayout(
 }
 
 @Composable
-private fun NavRail(selected: TvTab, onTab: (TvTab) -> Unit) {
+internal fun NavRail(selected: TvTab, onTab: (TvTab) -> Unit) {
+    val dims = com.example.tv.ui.LocalTvDims.current
     Column(
         Modifier
             .fillMaxHeight()
-            .width(96.dp)
+            .width(dims.railWidth)
             .background(TvColors.Surface)
-            .padding(vertical = 20.dp),
+            // A short window (laptop, phone on its side) scrolls the menu instead of cutting it off.
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .padding(vertical = if (dims.compact) 12.dp else 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(if (dims.compact) 2.dp else 6.dp)
     ) {
-        Text("Cinedor", color = TvColors.Accent, fontWeight = FontWeight.Black, fontSize = 15.sp)
-        Spacer(Modifier.height(14.dp))
+        Text("Cinedor", color = TvColors.Accent, fontWeight = FontWeight.Black, fontSize = if (dims.compact) 12.sp else 15.sp)
+        Spacer(Modifier.height(if (dims.compact) 8.dp else 14.dp))
         TvTab.entries.forEach { t ->
             val active = t == selected
             TvFocusBox(
@@ -235,7 +256,7 @@ private fun NavRail(selected: TvTab, onTab: (TvTab) -> Unit) {
             ) { focused ->
                 Column(
                     Modifier
-                        .width(80.dp)
+                        .width(dims.railItem)
                         .background(
                             when {
                                 focused -> Color.White
@@ -251,8 +272,8 @@ private fun NavRail(selected: TvTab, onTab: (TvTab) -> Unit) {
                         active -> Color.White
                         else -> TvColors.TextDim
                     }
-                    Icon(t.icon, contentDescription = t.label, tint = fg, modifier = Modifier.size(22.dp))
-                    Text(t.label, color = fg, fontSize = 11.sp, textAlign = TextAlign.Center)
+                    Icon(t.icon, contentDescription = t.label, tint = fg, modifier = Modifier.size(if (dims.compact) 20.dp else 22.dp))
+                    Text(t.label, color = fg, fontSize = if (dims.compact) 9.sp else 11.sp, textAlign = TextAlign.Center, maxLines = 1)
                 }
             }
         }
@@ -262,8 +283,8 @@ private fun NavRail(selected: TvTab, onTab: (TvTab) -> Unit) {
 @Composable
 private fun FullNotice(title: String, message: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(64.dp)) {
-            Text(title, color = TvColors.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
+            Text(title, color = TvColors.Text, fontSize = 30.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
             Text(message, color = TvColors.TextDim, fontSize = 18.sp, textAlign = TextAlign.Center)
         }
@@ -278,7 +299,8 @@ private fun NoticeDialog(title: String, message: String, button: String, onClose
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)), contentAlignment = Alignment.Center) {
         Column(
             Modifier
-                .width(520.dp)
+                .fillMaxWidth(0.9f)
+                .widthIn(max = 520.dp)
                 .background(TvColors.Surface, RoundedCornerShape(18.dp))
                 .padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally

@@ -4,6 +4,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +67,42 @@ object TvColors {
     val Focus = Color.White
 }
 
+/**
+ * Sizes for the screen the app is on: a phone-sized window, a tablet, a TV (about 960 dp wide)
+ * or a big PC/laptop window. Everything that has a size reads it from here.
+ */
+data class TvDims(
+    val railWidth: Dp,
+    val railItem: Dp,
+    val edge: Dp,
+    val poster: Dp,
+    val gridPoster: Dp,
+    val channel: Dp,
+    val hero: Dp,
+    val heroTitle: TextUnit,
+    val pageTitle: TextUnit,
+    val detailTitle: TextUnit,
+    val infoFraction: Float,
+    val compact: Boolean
+)
+
+fun tvDimsFor(width: Dp, height: Dp): TvDims {
+    val d = when {
+        width < 600.dp -> TvDims(66.dp, 56.dp, 16.dp, 104.dp, 108.dp, 140.dp, 180.dp, 22.sp, 24.sp, 26.sp, 1f, true)
+        width < 840.dp -> TvDims(80.dp, 68.dp, 24.dp, 118.dp, 128.dp, 150.dp, 210.dp, 28.sp, 26.sp, 32.sp, 0.85f, false)
+        width < 1300.dp -> TvDims(96.dp, 80.dp, 48.dp, 130.dp, 150.dp, 170.dp, 250.dp, 34.sp, 30.sp, 38.sp, 0.6f, false)
+        else -> TvDims(112.dp, 92.dp, 64.dp, 160.dp, 180.dp, 210.dp, 340.dp, 40.sp, 34.sp, 44.sp, 0.55f, false)
+    }
+    // A short window (a phone or laptop on its side) keeps the picture from taking the whole height.
+    return d.copy(hero = minOf(d.hero, height * 0.42f))
+}
+
+val LocalTvDims = staticCompositionLocalOf { tvDimsFor(960.dp, 540.dp) }
+
+/** True while the app is used with a remote or keyboard (not touch or mouse): focus outlines show only then. */
+@Composable
+fun usingKeys(): Boolean = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+
 @Composable
 fun CinedorTvTheme(content: @Composable () -> Unit) {
     MaterialTheme(
@@ -76,8 +119,8 @@ fun CinedorTvTheme(content: @Composable () -> Unit) {
 }
 
 /**
- * Anything selectable with the remote: grows a little and gets a white outline when focused.
- * OK/Enter on the remote triggers [onClick].
+ * Anything selectable: with a remote or keyboard it grows a little and gets a white outline when
+ * focused (OK/Enter clicks); with a mouse it lights up under the pointer; with touch it is tapped.
  */
 @Composable
 fun TvFocusBox(
@@ -90,7 +133,11 @@ fun TvFocusBox(
     content: @Composable (focused: Boolean) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) focusedScale else 1f, label = "focusScale")
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val keys = usingKeys()
+    val lit = (focused && keys) || hovered
+    val scale by animateFloatAsState(if (lit) focusedScale else 1f, label = "focusScale")
     Box(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -100,9 +147,10 @@ fun TvFocusBox(
                 if (it.isFocused) onFocus()
             }
             .clip(shape)
-            .then(if (focused) Modifier.border(3.dp, TvColors.Focus, shape) else Modifier)
-            .clickable(onClick = onClick)
-    ) { content(focused) }
+            .then(if (lit) Modifier.border(3.dp, TvColors.Focus, shape) else Modifier)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick)
+    ) { content(lit) }
 }
 
 @Composable
@@ -110,12 +158,13 @@ fun PosterCard(
     item: MediaItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = 130.dp,
+    width: Dp = Dp.Unspecified,
     focusRequester: FocusRequester? = null,
     progress: Float? = null,
     onFocus: () -> Unit = {}
 ) {
-    Column(modifier.width(width)) {
+    val w = if (width == Dp.Unspecified) LocalTvDims.current.poster else width
+    Column(modifier.width(w)) {
         TvFocusBox(onClick = onClick, focusRequester = focusRequester, onFocus = onFocus) {
             Box(
                 Modifier
@@ -185,16 +234,17 @@ fun MediaRow(
     progressOf: ((MediaItem) -> Float?)? = null
 ) {
     if (items.isEmpty()) return
+    val dims = LocalTvDims.current
     Column(Modifier.padding(bottom = 18.dp)) {
         Text(
             title,
             color = TvColors.Text,
-            fontSize = 18.sp,
+            fontSize = if (dims.compact) 16.sp else 18.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 48.dp, bottom = 10.dp)
+            modifier = Modifier.padding(start = dims.edge, bottom = 10.dp)
         )
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = dims.edge, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             itemsIndexed(items, key = { i, it -> "${it.source}:${it.id}:$i" }) { i, item ->
@@ -258,8 +308,8 @@ fun CenterLoading() {
 @Composable
 fun CenterMessage(message: String, actionText: String? = null, onAction: () -> Unit = {}) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(message, color = TvColors.TextDim, fontSize = 16.sp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+            Text(message, color = TvColors.TextDim, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             if (actionText != null) {
                 Spacer(Modifier.height(16.dp))
                 TvButton(actionText, onAction)

@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -134,6 +135,7 @@ fun PlayerScreen(
     }
 
     BackHandler(onBack = onClose)
+    var controlsShown by remember { mutableStateOf(true) }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -146,7 +148,10 @@ fun PlayerScreen(
                     isFocusable = true
                     isFocusableInTouchMode = true
                     descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
-                    setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> onControlsVisible(v == View.VISIBLE) })
+                    setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
+                        controlsShown = v == View.VISIBLE
+                        onControlsVisible(v == View.VISIBLE)
+                    })
                 }
             },
             update = { view ->
@@ -182,12 +187,22 @@ fun PlayerScreen(
             fontSize = 14.sp,
             modifier = Modifier.align(Alignment.TopStart).padding(24.dp)
         )
+        // Touch and mouse: a Back button with the controls (a remote or keyboard has its own Back / Esc).
+        if (!usingKeys() && controlsShown && error == null) {
+            TvButton(
+                "Back",
+                onClick = onClose,
+                icon = androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
+                primary = false,
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+            )
+        }
         error?.let { msg ->
             val backFocus = remember { FocusRequester() }
             LaunchedEffect(msg) { backFocus.focusSoon() }
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(msg, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(32.dp))
+                    Text(msg, color = Color.White, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(32.dp))
                     TvButton("Back", onClick = onClose, focusRequester = backFocus)
                 }
             }

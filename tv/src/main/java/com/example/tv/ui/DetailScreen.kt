@@ -18,6 +18,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -53,9 +56,11 @@ fun DetailScreen(
     onToggleList: () -> Unit,
     onSeason: (Int) -> Unit,
     onPickVersion: (MediaItem) -> Unit = {},
-    onOpenRelated: (MediaItem) -> Unit
+    onOpenRelated: (MediaItem) -> Unit,
+    onBack: () -> Unit = {}
 ) {
     val item = ui.item
+    val dims = LocalTvDims.current
     val detail = (ui.detail as? Load.Ready)?.data
     val playFocus = remember { FocusRequester() }
     LaunchedEffect(item.id) { playFocus.focusSoon() }
@@ -72,14 +77,19 @@ fun DetailScreen(
 
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 48.dp, bottom = 48.dp)
+            contentPadding = PaddingValues(top = if (dims.compact) 16.dp else 48.dp, bottom = 48.dp)
         ) {
             item(key = "info") {
-                Column(Modifier.padding(horizontal = 48.dp).fillMaxWidth(0.6f)) {
+                Column(Modifier.padding(horizontal = dims.edge).fillMaxWidth(dims.infoFraction)) {
+                    // Touch and mouse have no Back key on screen, so they get a button.
+                    if (!usingKeys()) {
+                        TvButton("Back", onClick = onBack, icon = Icons.AutoMirrored.Rounded.ArrowBack, primary = false)
+                        Spacer(Modifier.height(14.dp))
+                    }
                     Text(
                         item.title,
                         color = TvColors.Text,
-                        fontSize = 38.sp,
+                        fontSize = dims.detailTitle,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -103,7 +113,11 @@ fun DetailScreen(
                         Text("Audio: " + detail.audioLanguages.joinToString(", "), color = TvColors.TextDim, fontSize = 13.sp)
                     }
                     Spacer(Modifier.height(22.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         val resumeMs = if (saved != null && saved.progressFraction in 0.02f..0.95f) saved.positionMs else 0L
                         val playLabel = when {
                             resumeMs > 0L && ui.isMovie -> "Resume"
@@ -164,10 +178,10 @@ fun DetailScreen(
             }
 
             if (detail != null && !ui.isMovie && detail.seasons.isNotEmpty()) {
-                item(key = "seasons") { SeasonPicker(detail, ui.season, onSeason) }
+                item(key = "seasons") { SeasonPicker(detail, ui.season, onSeason, dims.edge) }
                 item(key = "episodes") {
                     val eps = detail.seasons.firstOrNull { it.seasonNumber == ui.season }?.episodes.orEmpty()
-                    EpisodeRow(eps, item) { ep -> onPlay(ep.season.takeIf { it > 0 } ?: ui.season, ep.episode, 0L) }
+                    EpisodeRow(eps, item, dims.edge, if (dims.compact) 170.dp else 220.dp) { ep -> onPlay(ep.season.takeIf { it > 0 } ?: ui.season, ep.episode, 0L) }
                 }
             }
 
@@ -179,9 +193,9 @@ fun DetailScreen(
 }
 
 @Composable
-private fun SeasonPicker(detail: MediaDetail, selected: Int, onSeason: (Int) -> Unit) {
+private fun SeasonPicker(detail: MediaDetail, selected: Int, onSeason: (Int) -> Unit, edge: androidx.compose.ui.unit.Dp) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = edge, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(detail.seasons, key = { it.seasonNumber }) { s ->
@@ -195,13 +209,13 @@ private fun SeasonPicker(detail: MediaDetail, selected: Int, onSeason: (Int) -> 
 }
 
 @Composable
-private fun EpisodeRow(episodes: List<EpisodeInfo>, show: MediaItem, onEpisode: (EpisodeInfo) -> Unit) {
+private fun EpisodeRow(episodes: List<EpisodeInfo>, show: MediaItem, edge: androidx.compose.ui.unit.Dp, cardWidth: androidx.compose.ui.unit.Dp, onEpisode: (EpisodeInfo) -> Unit) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 48.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = edge, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         items(episodes, key = { "${it.season}_${it.episode}" }) { ep ->
-            Column(Modifier.width(220.dp)) {
+            Column(Modifier.width(cardWidth)) {
                 TvFocusBox(onClick = { onEpisode(ep) }) {
                     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(TvColors.Card)) {
                         AsyncImage(

@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -41,7 +42,8 @@ import com.example.tv.toMediaItem
 /** Big picture + title of the poster that has focus, shown above the shelves. */
 @Composable
 fun HeroHeader(item: MediaItem?, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(250.dp)) {
+    val dims = LocalTvDims.current
+    Box(modifier.fillMaxWidth().height(dims.hero)) {
         if (item != null) {
             AsyncImage(
                 model = item.backdropUrl.ifBlank { item.posterUrl },
@@ -56,13 +58,13 @@ fun HeroHeader(item: MediaItem?, modifier: Modifier = Modifier) {
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 48.dp, bottom = 16.dp)
-                    .fillMaxWidth(0.55f)
+                    .padding(start = dims.edge, end = dims.edge, bottom = 16.dp)
+                    .fillMaxWidth(if (dims.compact) 1f else 0.55f)
             ) {
                 Text(
                     item.title,
                     color = TvColors.Text,
-                    fontSize = 34.sp,
+                    fontSize = dims.heroTitle,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -83,7 +85,7 @@ fun HeroHeader(item: MediaItem?, modifier: Modifier = Modifier) {
                         item.description,
                         color = TvColors.TextDim,
                         fontSize = 14.sp,
-                        maxLines = 3,
+                        maxLines = if (dims.compact) 2 else 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -173,14 +175,15 @@ fun PosterGrid(
     focusFirst: Boolean = true
 ) {
     var focusedItem by remember(items) { mutableStateOf(items.firstOrNull()) }
+    val dims = LocalTvDims.current
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (focusFirst && items.isNotEmpty()) firstFocus.focusSoon() }
     Column(Modifier.fillMaxSize()) {
         if (showHero) HeroHeader(focusedItem)
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(150.dp),
-            contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 12.dp, bottom = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            columns = GridCells.Adaptive(dims.gridPoster),
+            contentPadding = PaddingValues(start = dims.edge, end = dims.edge, top = 12.dp, bottom = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (dims.compact) 12.dp else 18.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.fillMaxSize()
         ) {
@@ -188,7 +191,8 @@ fun PosterGrid(
                 PosterCard(
                     item = item,
                     onClick = { onOpen(item) },
-                    width = 150.dp,
+                    width = Dp.Unspecified,
+                    modifier = Modifier.fillMaxWidth(),
                     focusRequester = if (i == 0) firstFocus else null,
                     onFocus = { focusedItem = item }
                 )
