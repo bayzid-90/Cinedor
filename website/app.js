@@ -1,4 +1,4 @@
-// Cinedor website — liquid glass edition
+// Cinedor website — solid + liquid glass edition
 (function () {
   "use strict";
   const REPO = "bayzid-90/Cinedor";
@@ -19,7 +19,7 @@
   /* ---------------- Language (English / বাংলা) ---------------- */
   const BN = {
     nav_trending: "ট্রেন্ডিং", nav_features: "ফিচার", nav_install: "ইনস্টল", nav_faq: "প্রশ্ন", nav_download: "ডাউনলোড",
-    pill: "Android এর জন্য ফ্রি",
+    pill: "Android আর Android TV এর জন্য ফ্রি", nav_devices: "ডিভাইস", tv_tag: "রিমোট আর মাউস",
     h1a: "মুভি, সিরিজ আর খেলা।", h1c: "সব সুন্দর করে এক অ্যাপে।",
     how_s: "১ মিনিটের গাইড", how_b: "কিভাবে ইনস্টল করবেন", tb_home: "হোম",
     lead: "হলিউড, বলিউড, বাংলা, কোরিয়ান ড্রামা, অ্যানিমে আর লাইভ খেলা দেখুন HD তে — যেকোনো ভাষার সাবটাইটেল আর অফলাইনে দেখার জন্য ডাউনলোড সহ।",
@@ -39,9 +39,12 @@
     b7t: "কোনো রিলিজ মিস হবে না", b7p: "নতুন মুভি আর এপিসোড আসলে পোস্টার সহ নোটিফিকেশন।",
     b8t: "My List আর রিজিউম", b8p: "পরে দেখার জন্য সেভ করুন, আর যেখানে থেমেছিলেন সেখান থেকেই আবার দেখুন।",
     b9t: "Premium, কোনো বিজ্ঞাপন নেই", b9p: "ফ্রিতে দেখুন। কোড দিয়ে Premium নিলে সব বিজ্ঞাপন বন্ধ।",
-    dv_k: "Android এর জন্য তৈরি", dv_h: "ফোন হোক বা ট্যাব — একদম ঠিকঠাক",
-    dv_p: "Cinedor যেকোনো স্ক্রিনে সুন্দর মানিয়ে যায়। হালকা অ্যাপ, আর আপডেট হয় অ্যাপের ভিতর থেকেই।",
-    dv1: "ফোন", dv2: "ট্যাবলেট", dv2s: "বড় স্ক্রিনের লেআউট", dv3: "টিভিতে কাস্ট", dv3s: "বড় পর্দায় দেখুন",
+    dv_k: "এক অ্যাপ, সব স্ক্রিন", dv_h: "ফোনে আর টিভিতে, দুই জায়গাতেই",
+    dv_p: "ফোনের অ্যাপ আর টিভির অ্যাপে একই সব মুভি-সিরিজ। প্রতিটা নিজের স্ক্রিনের জন্য বানানো।",
+    dv1: "ফোন আর ট্যাবলেট", dv1s: "Android 7.0 বা নতুন। ডাউনলোড, পিকচার-ইন-পিকচার আর Cinedor AI সহ।",
+    dv3: "Android TV আর TV বক্স", dv3s: "Google TV, Android TV আর TV বক্স। রিমোট দিয়ে সহজে চলে, মাউস দিয়েও চলে।",
+    dv_dl1: "ফোনের জন্য ডাউনলোড", dv_dl3: "টিভির জন্য ডাউনলোড",
+    in_tv: "টিভিতে: টিভির ফাইলটা USB স্টিকে নিন, অথবা Downloader অ্যাপ দিয়ে “টিভির জন্য ডাউনলোড” লিংকটা খুলুন, তারপর একইভাবে ইনস্টল করুন।",
     in_k: "মাত্র ১ মিনিট", in_h: "কিভাবে ইনস্টল করবেন", in_p: "Cinedor এই ওয়েবসাইট থেকে ইনস্টল করতে হয়, Play Store থেকে না।",
     s1t: "ডাউনলোড", s1p: "ডাউনলোড বাটনে চাপুন। APK ফাইলটা ছোট আর নিরাপদ।",
     s2t: "ইনস্টলের অনুমতি", s2p: "ফাইলটা খুলুন। জিজ্ঞেস করলে Settings চেপে “Allow from this source” চালু করুন।",
@@ -49,7 +52,7 @@
     fq_k: "প্রশ্ন", fq_h: "সাধারণ প্রশ্ন",
     q1: "Cinedor কি ফ্রি?", a1: "হ্যাঁ, ফ্রিতে দেখতে পারবেন। চাইলে Premium নিয়ে বিজ্ঞাপন বন্ধ করতে পারেন।",
     q2: "ইনস্টল করা কি নিরাপদ?", a2: "শুধু এই ওয়েবসাইট থেকে Cinedor ডাউনলোড করুন। অ্যাপ নিজে চেক করে এটা অফিসিয়াল কিনা, আর নিরাপদে আপডেট হয়।",
-    q3: "কোন কোন ডিভাইসে চলে?", a3: "Android 7.0 বা নতুন যেকোনো ফোন আর ট্যাবলেটে। iPhone এ এখনো চলে না।",
+    q3: "কোন কোন ডিভাইসে চলে?", a3: "Android 7.0 বা নতুন যেকোনো ফোন আর ট্যাবলেটে, আর TV অ্যাপ দিয়ে Google TV, Android TV আর TV বক্সে। iPhone এ এখনো চলে না।",
     q4: "Android “blocked” বলছে — কী করব?", a4: "Play Store এর বাইরের অ্যাপে এটা স্বাভাবিক। Settings চেপে ব্রাউজার থেকে ইনস্টলের অনুমতি দিন, তারপর ফিরে এসে Install চাপুন।",
     q5: "কিভাবে আপডেট করব?", a5: "নতুন ভার্সন আসলে Cinedor এ Update উইন্ডো আসবে। Update now চাপুন — ডাউনলোড আর My List থেকে যাবে।",
     q6: "সমস্যা হলে কোথায় জানাব?", a6: "Cinedor খুলে Me → Feedback এ লিখুন। আমরা সেখানেই উত্তর দিই আর ঠিক হলে জানিয়ে দিই।",
@@ -133,7 +136,6 @@
   /* ---------------- Posters ---------------- */
   const PAL = [["#ff8a5b", "#7a1a2a"], ["#6dd5ed", "#1f3c88"], ["#f6d365", "#c0392b"], ["#a18cd1", "#3b1f5f"], ["#43e97b", "#136a3a"], ["#fa709a", "#7b1e3a"], ["#30cfd0", "#330867"], ["#f093fb", "#a3215b"]];
   const grad = (i) => "linear-gradient(160deg," + PAL[i % 8][0] + "," + PAL[i % 8][1] + ")";
-  const poster = (it, size, i) => (it && it.poster_path ? "url(" + IMG + size + it.poster_path + ")" : grad(i));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   // The background is painted ONCE into a tiny canvas and stretched to the screen.
@@ -179,20 +181,35 @@
     });
   }
 
-  // fanned cover-flow; the centre card is biggest, the sides tilt away
-  function fillFlow(items) {
-    const flow = $("#flow");
-    const small = window.innerWidth < 640;
-    const n = small ? 5 : 7;
-    const mid = (n - 1) / 2;
-    const spread = small ? Math.min(78, window.innerWidth / 5.2) : Math.min(165, window.innerWidth / 8.5);
-    let html = "";
-    for (let i = 0; i < n; i++) {
-      const d = i - mid;
-      const tf = "translateX(" + d * spread + "px) translateY(" + Math.abs(d) * (small ? 14 : 22) + "px) rotateY(" + (-d * 14) + "deg) rotateZ(" + d * 3 + "deg) scale(" + (1 - Math.abs(d) * 0.07) + ")";
-      html += '<div class="fp" style="z-index:' + (10 - Math.abs(d)) + ";transform:" + tf + ";background-image:" + poster(items[i], small ? "w185" : "w342", i) + '"></div>';
-    }
-    flow.innerHTML = html;
+  const bgUrl = (it, size) => (it && it.poster_path ? "url(" + IMG + size + it.poster_path + ")" : "");
+  const tiles = (list, size, offset) => list.map((it, i) => {
+    const b = bgUrl(it, size) || grad(i + (offset || 0));
+    return '<i style="background-image:' + b + '"></i>';
+  }).join("");
+
+  // the glass phone and TV in the hero show real posters
+  function fillStage(items) {
+    const pick = (from, n) => { const out = []; for (let i = 0; i < n; i++) out.push(items.length ? items[(from + i) % items.length] : null); return out; };
+    const tvRail = $("[data-tv-rail]"); if (tvRail) tvRail.innerHTML = tiles(pick(2, 8), "w154", 2);
+    const r1 = $("[data-ph-row]"); if (r1) r1.innerHTML = tiles(pick(10, 4), "w154", 10);
+    const r2 = $("[data-ph-row2]"); if (r2) r2.innerHTML = tiles(pick(14, 4), "w154", 14);
+    const wide = items.find((x) => x.backdrop_path);
+    const tvHero = $("[data-tv-hero]"); if (tvHero && wide) tvHero.style.backgroundImage = "url(" + IMG + "w780" + wide.backdrop_path + ")";
+    const phHero = $("[data-ph-hero]"); if (phHero && items[1]) phHero.style.backgroundImage = bgUrl(items[1], "w342");
+  }
+
+  // endless poster band (the list is drawn twice so the loop has no seam)
+  function fillBand(items) {
+    const box = $("#mq"); if (!box) return;
+    const list = items.length ? items.slice(0, 20) : new Array(12).fill(null);
+    const one = tiles(list, "w185", 0);
+    box.innerHTML = one + one;
+  }
+
+  function fillFinal(items) {
+    const box = $("[data-final]"); if (!box) return;
+    const list = []; for (let i = 0; i < 24; i++) list.push(items.length ? items[(i * 3) % items.length] : null);
+    box.innerHTML = tiles(list, "w154", 3);
   }
 
   function fillRail(items) {
@@ -211,25 +228,19 @@
   }
 
   let posters = [];
-  fillFlow([]);
+  fillStage([]); fillBand([]); fillFinal([]);
   Promise.all([1, 2].map((p) => fetch(TMDB + p).then((r) => (r.ok ? r.json() : { results: [] })).catch(() => ({ results: [] }))))
     .then((pages) => {
       posters = pages.flatMap((p) => p.results || []).filter((x) => x.poster_path && (x.media_type === "movie" || x.media_type === "tv"));
       if (!posters.length) { fillRail([]); return; }
       paintBg(posters.slice(10).concat(posters.slice(0, 10)));
-      fillFlow(posters);
+      fillStage(posters);
+      fillBand(posters.slice(0, 10).concat(posters.slice(20, 30)));
+      fillFinal(posters);
       fillRail(posters);
       const bd = posters.find((x) => x.backdrop_path);
       if (bd) $("[data-backdrop]").style.backgroundImage = "url(" + IMG + "w780" + bd.backdrop_path + ")";
     });
-  let rt;
-  let lastW = window.innerWidth;
-  window.addEventListener("resize", () => {
-    // phones fire resize when the address bar hides; only redraw when the width really changes
-    if (window.innerWidth === lastW) return;
-    lastW = window.innerWidth;
-    clearTimeout(rt); rt = setTimeout(() => fillFlow(posters), 150);
-  });
 
   $$("[data-scroll]").forEach((b) => b.addEventListener("click", () => {
     const rail = $("#rail");
@@ -238,7 +249,7 @@
 
   /* ---------------- Glass tilts toward the pointer ---------------- */
   if (window.matchMedia("(hover: hover)").matches && !document.documentElement.classList.contains("lite")) {
-    $$(".feat, .steps li").forEach((el) => {
+    $$(".feat, .steps li, .dev").forEach((el) => {
       el.addEventListener("pointermove", (e) => {
         const r = el.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
@@ -250,7 +261,7 @@
 
   /* ---------------- Reveal + tab bar highlight ---------------- */
   if ("IntersectionObserver" in window) {
-    const els = $$(".sec-head, .feat, .steps li, .faq details, .final, .shelf, .stats");
+    const els = $$(".sec-head, .feat, .steps li, .faq details, .final, .shelf, .stats, .dev, .why-card, .donate, .tv-note");
     els.forEach((el) => el.classList.add("reveal"));
     const io = new IntersectionObserver((entries) => {
       entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); } });
@@ -265,7 +276,7 @@
         tabs.forEach((t) => t.classList.toggle("on", t.getAttribute("href") === "#" + id));
       });
     }, { rootMargin: "-45% 0px -50% 0px" });
-    ["get", "trending", "features", "install", "faq"].forEach((id) => { const el = document.getElementById(id); if (el) spy.observe(el); });
+    ["get", "trending", "features", "devices", "install", "faq"].forEach((id) => { const el = document.getElementById(id); if (el) spy.observe(el); });
   }
 
   /* ---------------- Telegram / Facebook from the Admin app ---------------- */
