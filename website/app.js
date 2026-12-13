@@ -70,7 +70,7 @@
     dn_note: "১. নম্বর কপি করুন  ·  ২. বিকাশ বা নগদ খুলুন  ·  ৩. “Send Money” দিন। ব্যস!",
     dn_thx: "ধন্যবাদ! ডোনেট করতে না পারলে বন্ধুকে Cinedor শেয়ার করলেও অনেক সাহায্য হয়।",
     legal: "Cinedor শুধু এই ওয়েবসাইট থেকেই ডাউনলোড করুন। এটাই অফিসিয়াল আর নিরাপদ কপি।",
-    nav_guide: "গাইড", ft_tag: "মুভি, সিরিজ, অ্যানিমে আর লাইভ খেলা। ফ্রি, ফোনে আর টিভিতে।", ft_get: "অ্যাপ নিন", ft_more: "এই পেজে", ft_top: "উপরে যান",
+    nav_guide: "গাইড", tag_dl: "অফলাইন ডাউনলোড", tag_remote: "রিমোট", tag_mouse: "মাউস", tag_box: "TV বক্স", ft_how: "ইনস্টল গাইড", ft_tag: "মুভি, সিরিজ, অ্যানিমে আর লাইভ খেলা। ফ্রি, ফোনে আর টিভিতে।", ft_get: "অ্যাপ নিন", ft_more: "এই পেজে", ft_top: "উপরে যান",
     g_k: "ধাপে ধাপে",
     g_h: "Cinedor কিভাবে চালাবেন",
     g_p: "একটা বিষয় বেছে নিন, তারপর একটা একটা করে ধাপ মেনে চলুন।",
@@ -355,6 +355,7 @@
         if (!url || !/^https?:\/\//.test(url)) return;
         const a = document.createElement("a");
         a.href = url; a.target = "_blank"; a.rel = "noopener";
+        a.className = "s-" + icon;
         a.innerHTML = '<svg class="ic"><use href="#i-' + icon + '"/></svg>' + label;
         box.appendChild(a);
       };

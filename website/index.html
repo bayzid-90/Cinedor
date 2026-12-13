@@ -62,6 +62,7 @@
     <symbol id="i-telegram" viewBox="0 0 24 24"><path d="M21 4 3 11l6 2 2 6 3-4 5 4 2-15ZM9 13l9-6.5"/></symbol>
     <symbol id="i-facebook" viewBox="0 0 24 24"><path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8Z"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></symbol>
+    <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="6.5" y="3" width="11" height="18" rx="5.5"/><path d="M12 3v6M6.5 9h11"/></symbol>
     <symbol id="i-remote" viewBox="0 0 24 24"><rect x="8" y="2.5" width="8" height="19" rx="4"/><circle cx="12" cy="8" r="1.8"/><path d="M12 13v.01M12 16.5v.01"/></symbol>
   </defs>
 </svg>
@@ -215,18 +216,36 @@
     </div>
     <div class="devices">
       <article class="dev glass">
-        <span class="dev-ic"><svg class="ic"><use href="#i-phone"/></svg></span>
-        <h3 data-i18n="dv1">Phone &amp; tablet</h3>
+        <div class="dev-top">
+          <span class="dev-ic"><svg class="ic"><use href="#i-phone"/></svg></span>
+          <div><h3 data-i18n="dv1">Phone &amp; tablet</h3><span class="dev-sub">Android 7.0+</span></div>
+        </div>
         <p data-i18n="dv1s">Android 7.0 or newer. Downloads, Picture-in-picture and Cinedor AI.</p>
-        <a class="btn-glass red" href="https://github.com/bayzid-90/Cinedor/releases/latest/download/Cinedor.apk" data-download><svg class="ic"><use href="#i-download"/></svg><span data-i18n="dv_dl1">Download for phone</span></a>
-        <a class="meta-link dev-how" href="#guide" data-open-guide="phone"><span data-i18n="how_b">How to install</span><svg class="ic"><use href="#i-chev"/></svg></a>
+        <ul class="dev-tags">
+          <li><svg class="ic"><use href="#i-offline"/></svg><span data-i18n="tag_dl">Offline downloads</span></li>
+          <li><svg class="ic"><use href="#i-pip"/></svg>PiP</li>
+          <li><svg class="ic"><use href="#i-spark"/></svg>Cinedor AI</li>
+        </ul>
+        <div class="dev-actions">
+          <a class="btn-glass red dev-btn" href="https://github.com/bayzid-90/Cinedor/releases/latest/download/Cinedor.apk" data-download><svg class="ic"><use href="#i-download"/></svg><span data-i18n="dv_dl1">Download for phone</span></a>
+          <a class="dev-how" href="#guide" data-open-guide="phone"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="how_b">How to install</span></a>
+        </div>
       </article>
       <article class="dev glass">
-        <span class="dev-ic"><svg class="ic"><use href="#i-tv"/></svg></span>
-        <h3 data-i18n="dv3">Android TV &amp; TV box</h3>
+        <div class="dev-top">
+          <span class="dev-ic"><svg class="ic"><use href="#i-tv"/></svg></span>
+          <div><h3 data-i18n="dv3">Android TV &amp; TV box</h3><span class="dev-sub">Google TV · Android TV</span></div>
+        </div>
         <p data-i18n="dv3s">Google TV, Android TV and TV boxes. Easy with the remote, and works with a mouse too.</p>
-        <a class="btn-glass" href="https://github.com/bayzid-90/Cinedor/releases/download/tv-latest/CinedorTV.apk" download="CinedorTV.apk"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="dv_dl3">Download for TV</span></a>
-        <a class="meta-link dev-how" href="#guide" data-open-guide="tv"><span data-i18n="how_b">How to install</span><svg class="ic"><use href="#i-chev"/></svg></a>
+        <ul class="dev-tags">
+          <li><svg class="ic"><use href="#i-remote"/></svg><span data-i18n="tag_remote">Remote</span></li>
+          <li><svg class="ic"><use href="#i-mouse"/></svg><span data-i18n="tag_mouse">Mouse</span></li>
+          <li><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="tag_box">TV box</span></li>
+        </ul>
+        <div class="dev-actions">
+          <a class="btn-glass red dev-btn" href="https://github.com/bayzid-90/Cinedor/releases/download/tv-latest/CinedorTV.apk" download="CinedorTV.apk"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="dv_dl3">Download for TV</span></a>
+          <a class="dev-how" href="#guide" data-open-guide="tv"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="how_b">How to install</span></a>
+        </div>
       </article>
     </div>
   </section>
@@ -407,7 +426,7 @@
 <footer class="footer">
   <div class="foot glass">
     <div class="foot-top">
-      <a class="brand" href="#top"><img src="/assets/logo.png" alt="" width="40" height="40"><span class="wordmark">CINE<b>DOR</b></span></a>
+      <div class="foot-brand"><a class="brand" href="#top"><img src="/assets/logo.png" alt="" width="40" height="40"><span class="wordmark">CINE<b>DOR</b></span></a><span class="foot-ver glass-chip"><span class="live"></span><b data-version>v1.0</b></span></div>
       <p class="foot-tag" data-i18n="ft_tag">Movies, series, anime and live sports. Free, on your phone and on your TV.</p>
       <div class="social" data-social></div>
     </div>
@@ -416,7 +435,7 @@
         <h4 data-i18n="ft_get">Get the app</h4>
         <a href="https://github.com/bayzid-90/Cinedor/releases/latest/download/Cinedor.apk" data-download><svg class="ic"><use href="#i-android"/></svg>Android</a>
         <a href="https://github.com/bayzid-90/Cinedor/releases/download/tv-latest/CinedorTV.apk" download="CinedorTV.apk"><svg class="ic"><use href="#i-tv"/></svg>Android TV</a>
-        <a href="#guide" data-open-guide="phone"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="how_b">How to install</span></a>
+        <a href="#guide" data-open-guide="phone"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="ft_how">Install guide</span></a>
       </nav>
       <nav aria-label="On this page">
         <h4 data-i18n="ft_more">On this page</h4>
