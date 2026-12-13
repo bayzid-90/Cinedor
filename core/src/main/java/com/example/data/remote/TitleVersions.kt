@@ -275,7 +275,11 @@ object TitleVersions {
     private fun sameTime(a: MediaItem, b: MediaItem, shape: Shape): Boolean =
         yearsMatch(a, b) || (shape == Shape.SERIES && seasonsExplainGap(a, b))
 
-    fun serverOf(item: MediaItem): Int = if (item.source.equals("movielinkbd", true)) 2 else 1
+    fun serverOf(item: MediaItem): Int = when {
+        item.source.equals("movielinkbd", true) -> 2
+        item.source.equals("movienest", true) -> 3
+        else -> 1
+    }
 
     private fun idOf(m: MediaItem) = "${m.source.lowercase()}:${m.id.ifBlank { m.title.lowercase() }}"
 
@@ -383,7 +387,9 @@ object TitleVersions {
 
     /** The copy that stands for a group on a poster: the original language with a poster, newest season first. */
     private fun face(g: List<MediaItem>): MediaItem =
-        g.firstOrNull { isOriginal(it) && it.posterUrl.isNotBlank() }
+        // Server 3 stands for a title only when no other server has its original (its videos are web pages).
+        g.firstOrNull { isOriginal(it) && it.posterUrl.isNotBlank() && serverOf(it) != 3 }
+            ?: g.firstOrNull { isOriginal(it) && it.posterUrl.isNotBlank() }
             ?: g.firstOrNull { it.posterUrl.isNotBlank() } ?: g.first()
 
     /** One entry per title, in the order the first copy came. */

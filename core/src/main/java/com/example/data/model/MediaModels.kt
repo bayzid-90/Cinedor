@@ -4,7 +4,8 @@ enum class ContentSource(val apiValue: String, val label: String) {
     // Labels are what viewers see: the content providers' names are not shown in the app.
     ALL("all", "All Servers"),
     MOVIEBOX("moviebox", "Server 1"),
-    MOVIELINKBD("movielinkbd", "Server 2");
+    MOVIELINKBD("movielinkbd", "Server 2"),
+    MOVIENEST("movienest", "Server 3");
 
     companion object {
         fun fromApi(value: String?): ContentSource =
@@ -206,7 +207,9 @@ data class StreamOption(
     val format: String = "",
     val audioLanguage: String = "",
     val sizeText: String = "",
-    val headers: Map<String, String> = emptyMap()
+    val headers: Map<String, String> = emptyMap(),
+    /** A web page that saves this video (Server 3: the site's own download page), when there is no file link. */
+    val downloadPage: String = ""
 )
 
 data class CaptionTrack(

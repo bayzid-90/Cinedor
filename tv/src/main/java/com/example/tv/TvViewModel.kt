@@ -78,6 +78,9 @@ data class DetailUi(
 class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     private val api = CinePulseApiClient()
+
+    // Server 3 plays in a web page, which the TV player doesn't have: keep it out of the TV app.
+    init { com.example.data.remote.Server3Client.allowed = false }
     private val db = CinePulseDatabase.getInstance(app)
     private val library = LocalLibraryRepository(db.libraryDao())
     private val prefsRepo = UserPreferencesRepository(app)

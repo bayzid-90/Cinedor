@@ -291,7 +291,8 @@ fun SettingsScreen(
         item { Text("Settings", color = TvColors.Text, fontSize = dims.pageTitle, fontWeight = FontWeight.Bold) }
         item {
             SettingGroup("Server") {
-                ContentSource.entries.forEachIndexed { i, s ->
+                // Server 3 plays in a web page, which the TV player doesn't have: not offered on TV.
+                ContentSource.entries.filter { it != ContentSource.MOVIENEST }.forEachIndexed { i, s ->
                     TvButton(s.label, onClick = { onSource(s) }, primary = prefs.source == s,
                         focusRequester = if (i == 0) firstFocus else null)
                 }

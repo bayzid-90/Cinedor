@@ -155,6 +155,8 @@ dependencies {
   implementation(libs.androidx.media3.datasource.okhttp)
   implementation(libs.androidx.media3.ui)
   implementation(libs.androidx.media3.session)
+  // Server 3 plays the site's own player page: a script in every frame keeps its first seconds silent.
+  implementation(libs.androidx.webkit)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)

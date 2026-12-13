@@ -364,8 +364,12 @@ class CinePulseViewModel(
                         val saved = com.example.data.remote.Server2Client.cachedHome()
                         if (saved.isNotEmpty()) _homeState.update { it.copy(newUploads = saved.take(30)) }
                     }
+                    val s3 = async { if (s3OnAll()) runCatching { com.example.data.remote.Server3Client.home(1) }.getOrDefault(emptyList()) else emptyList() }
                     val fresh = runCatching { com.example.data.remote.Server2Client.home() }.getOrDefault(emptyList())
                     if (fresh.isNotEmpty()) _homeState.update { it.copy(newUploads = fresh.take(30)) }
+                    // "All Servers": Server 3's newest titles join the same row, mixed in (one poster per title).
+                    val more = s3.await()
+                    if (more.isNotEmpty()) _homeState.update { it.copy(newUploads = mixLists(fresh.take(30), more.take(30))) }
                 }
                 updatesJob.join()
             } catch (e: CancellationException) {
@@ -430,6 +434,16 @@ class CinePulseViewModel(
         }
     }
 
+    /** "All Servers" brings Server 3's titles in too (folded with the other servers' copies of the same title). */
+    private fun s3OnAll(): Boolean =
+        preferences.value.source == ContentSource.ALL && com.example.data.remote.Server3Client.enabled
+
+    /** Several servers' lists taken in turn (1st of each, 2nd of each…), each copy once. */
+    private fun mixLists(vararg lists: List<MediaItem>): List<MediaItem> = buildList {
+        val n = lists.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until n) lists.forEach { l -> l.getOrNull(i)?.let { add(it) } }
+    }.distinctBy { "${it.source.lowercase()}:${it.id}" }
+
     /** One page of a Home category tab (Movies, Series, Anime, Dramas). */
     private suspend fun fetchCategoryPage(tab: String, page: Int): List<MediaItem> {
         val prefs = preferences.value
@@ -454,8 +468,13 @@ class CinePulseViewModel(
                     else runCatching { apiClient.filterCatalog(ContentSource.MOVIELINKBD, "anime", "", "", page, prefs.safeMode) }
                         .getOrDefault(emptyList())
                 }
+                // Server 3's own anime list is anime already.
+                val s3Job = async {
+                    if (s3OnAll()) runCatching { com.example.data.remote.Server3Client.catalog("anime", page) }.getOrDefault(emptyList())
+                    else emptyList()
+                }
                 val direct = directJob.await()
-                val mlbd = mlbdJob.await().filter { it.source.equals("movielinkbd", ignoreCase = true) && looksLikeAnime(it) }
+                val mlbd = mlbdJob.await().filter { it.source.equals("movielinkbd", ignoreCase = true) && looksLikeAnime(it) } + s3Job.await()
                 val pool = direct.ifEmpty {
                     runCatching { apiClient.filterCatalog(prefs.source, "anime", "", "", page, prefs.safeMode) }
                         .getOrDefault(emptyList())
@@ -484,6 +503,11 @@ class CinePulseViewModel(
                             .filter { it.source.equals("movielinkbd", ignoreCase = true) }
                     } else emptyList()
                 }
+                // ... and Server 3's list of the same kind.
+                val s3Job = async {
+                    if (s3OnAll()) runCatching { com.example.data.remote.Server3Client.catalog(catParam, page) }.getOrDefault(emptyList())
+                    else emptyList()
+                }
                 // Each tab keeps only its own kind: no movies under Series, no series under Movies.
                 val keep: (MediaItem) -> Boolean = when (tab) {
                     "Movies" -> { it -> it.kind == com.example.data.model.ContentKind.MOVIE && !it.isSeriesLike }
@@ -493,14 +517,8 @@ class CinePulseViewModel(
                 }
                 val main = mainJob.await().filter(keep)
                 val extra = s2Job.await().filter(keep)
-                if (extra.isEmpty()) main
-                else buildList {
-                    val n = maxOf(main.size, extra.size)
-                    for (i in 0 until n) {
-                        main.getOrNull(i)?.let { add(it) }
-                        extra.getOrNull(i)?.let { add(it) }
-                    }
-                }.distinctBy { "${it.source}:${it.id}" }
+                val third = s3Job.await().filter(keep)
+                mixLists(main, extra, third)
             }
         }
     }
@@ -935,6 +953,7 @@ class CinePulseViewModel(
             com.example.data.model.ContentKind.KDRAMA -> {
                 mb("tv", country = "Korea")
                 out += true to { com.example.data.remote.Server2Client.catalog("drama", page) }
+                if (s3OnAll()) out += true to { com.example.data.remote.Server3Client.catalog("korean", page) }
                 if (page == 1) {
                     out += false to { apiClient.search("Korean drama", 1, prefs.source, prefs.safeMode, prefs.language.code) }
                     out += false to { com.example.data.remote.Server2Client.search("Korean") }
@@ -955,6 +974,7 @@ class CinePulseViewModel(
                 mb("movies", genre = "Anime")
                 mb("tv", genre = "Animation", country = "Japan")
                 out += true to { com.example.data.remote.Server2Client.catalog("anime", page) }
+                if (s3OnAll()) out += true to { com.example.data.remote.Server3Client.catalog("anime", page) }
             }
             com.example.data.model.ContentKind.SERIES -> out += true to { fetchCategoryPage("Series", page) }
             com.example.data.model.ContentKind.MOVIE -> out += true to { fetchCategoryPage("Movies", page) }

@@ -192,6 +192,24 @@ class CinePulseApiClient(
         }
     }
 
+    /** Home for Server 3: the site's newest uploads, then a shelf per list. */
+    private suspend fun server3Home(): HomeFeed = supervisorScope {
+        val shelves = listOf(
+            Triple("s3_latest", "Latest uploads", ""),
+            Triple("s3_movies", "Movies", "movies"),
+            Triple("s3_series", "Web Series", "series"),
+            Triple("s3_anime", "Anime", "anime"),
+            Triple("s3_bollywood", "Bollywood", "bollywood"),
+            Triple("s3_south", "South Indian", "south"),
+            Triple("s3_korean", "Korean", "korean"),
+            Triple("s3_bangla", "Bangla", "bangla")
+        ).map { (id, title, cat) ->
+            async { HomeSection(id, title, withTimeoutOrNull(15_000L) { runCatching { Server3Client.catalog(cat, 1) }.getOrNull() }.orEmpty()) }
+        }.map { it.await() }.filter { it.items.size >= 3 }
+        val latest = shelves.firstOrNull()?.items.orEmpty()
+        HomeFeed(banners = latest.take(6), sections = shelves, trendingItems = latest.take(20))
+    }
+
     suspend fun getHome(
         source: ContentSource,
         language: ContentLanguage,
@@ -202,6 +220,14 @@ class CinePulseApiClient(
         val cacheKey = "${source.apiValue}:${language.code}:$safeMode"
         if (!forceRefresh) {
             homeCache.getFresh(cacheKey)?.let { return@supervisorScope it }
+        }
+
+        // Server 3 selected: its own shelves only (newest, movies, series, anime, …).
+        if (source == ContentSource.MOVIENEST) {
+            val feed = server3Home()
+            if (feed.sections.isNotEmpty()) homeCache[cacheKey] = TimedCacheEntry(feed, System.currentTimeMillis() + CACHE_TTL_MS)
+            else throw CinePulseApiException(message = "Server 3 isn't answering right now. Please tap Retry.", httpCode = 502)
+            return@supervisorScope feed
         }
 
         // Server 2 (the user's own worker) runs alongside; its titles become their own shelf.
@@ -441,6 +467,10 @@ class CinePulseApiClient(
         lang: String = "en",
         country: String = ""
     ): List<MediaItem> {
+        if (source == ContentSource.MOVIENEST && Server3Client.enabled) {
+            // Genre / year filters don't exist on this site: its lists are used as they are.
+            return runCatching { Server3Client.catalog(category, page) }.getOrDefault(emptyList())
+        }
         if (source == ContentSource.MOVIELINKBD && Server2Client.enabled && country.isBlank()) {
             val kind = when (category.lowercase()) { "tv", "series" -> "tv"; "anime" -> "anime"; "drama" -> "drama"; "movies", "movie" -> "movies"; else -> "" }
             val own = runCatching { Server2Client.catalog(kind, page) }.getOrDefault(emptyList())
@@ -507,7 +537,18 @@ class CinePulseApiClient(
             val s2Search = async {
                 if (page == 1 && Server2Client.enabled) runCatching { Server2Client.search(cleanQuery) }.getOrDefault(emptyList()) else emptyList()
             }
+            // Server 3 is searched on "All Servers" too (first page), so its titles show up as well.
+            val s3Search = async {
+                if (page == 1 && Server3Client.enabled && (source == ContentSource.ALL || source == ContentSource.MOVIENEST))
+                    runCatching { withTimeoutOrNull(15_000L) { Server3Client.search(cleanQuery) } }.getOrNull().orEmpty()
+                else emptyList()
+            }
+            if (source == ContentSource.MOVIENEST) {
+                s2Search.cancel()
+                return@supervisorScope rankByQuery(cleanQuery, s3Search.await())
+            }
             if (source == ContentSource.MOVIELINKBD) {
+                s3Search.cancel()
                 val own = s2Search.await()
                 if (own.isNotEmpty()) return@supervisorScope own
                 val (body, _) = getJson(
@@ -518,7 +559,7 @@ class CinePulseApiClient(
             }
             if (source == ContentSource.MOVIEBOX || !isApiKeyConfigured) {
                 val mb = runCatching { movieBoxDirect.search(cleanQuery, page, lang, safeMode) }.getOrDefault(emptyList())
-                return@supervisorScope rankByQuery(cleanQuery, s2Search.await() + mb)
+                return@supervisorScope rankByQuery(cleanQuery, s2Search.await() + mb + s3Search.await())
             }
 
             // Dual-Site Parallel Search (ALL): query BOTH MovieBox Direct + CinePulse Unified Worker (MovieBox + MovieLinkBD)
@@ -545,7 +586,7 @@ class CinePulseApiClient(
 
             if (directList.isEmpty() && workerList.isEmpty()) {
                 // MovieBox gave nothing: still show MovieLink's titles, or retry MovieBox once.
-                val own = server2Deferred.await()
+                val own = server2Deferred.await() + s3Search.await()
                 if (own.isNotEmpty()) return@supervisorScope rankByQuery(cleanQuery, own)
                 return@supervisorScope movieBoxDirect.search(cleanQuery, page, lang, safeMode)
             }
@@ -556,12 +597,14 @@ class CinePulseApiClient(
                 .distinctBy { it.title.lowercase().trim() }
             val workerMbItems = workerList.filterNot { it.source.equals("movielinkbd", ignoreCase = true) }
             val combinedMb = (directList + workerMbItems).distinctBy { it.id.ifBlank { it.title.lowercase() } }
+            val s3Items = withTimeoutOrNull(8000L) { s3Search.await() }.orEmpty()
 
             buildList {
-                val maxLen = maxOf(combinedMb.size, mlbdItems.size)
+                val maxLen = maxOf(combinedMb.size, mlbdItems.size, s3Items.size)
                 for (i in 0 until maxLen) {
                     if (i < combinedMb.size) add(combinedMb[i])
                     if (i < mlbdItems.size) add(mlbdItems[i])
+                    if (i < s3Items.size) add(s3Items[i])
                 }
             }.distinctBy { "${it.source.lowercase()}:${it.id.ifBlank { it.title.lowercase() }}" }
                 .let { rankByQuery(cleanQuery, it) }
@@ -710,6 +753,15 @@ class CinePulseApiClient(
         val isMovieBoxSource = item.source.equals("moviebox", ignoreCase = true) || item.source.isBlank()
         val hasNumericId = item.id.isNotBlank() && item.id.all(Char::isDigit)
 
+        // Server 3 titles: everything comes from its worker.
+        if (Server3Client.isServer3(item)) {
+            val own = runCatching { Server3Client.mediaDetail(item) }.getOrNull() ?: MediaDetail(item = item)
+            if (own.seasons.isNotEmpty() || own.streams.isNotEmpty()) {
+                detailCache[cacheKey] = TimedCacheEntry(own, System.currentTimeMillis() + CACHE_TTL_MS)
+            }
+            return@supervisorScope own
+        }
+
         // Server 2 titles come from the user's own worker when it is set up.
         if (item.source.equals(Server2Client.SOURCE, ignoreCase = true) && Server2Client.enabled && item.id.startsWith("/")) {
             val own = runCatching { Server2Client.mediaDetail(item) }.getOrNull()
@@ -827,6 +879,15 @@ class CinePulseApiClient(
         supervisorScope {
         val effectiveSe = if (isMovie) 0 else season.coerceAtLeast(1)
         val effectiveEp = if (isMovie) 0 else episode.coerceAtLeast(1)
+        // Server 3 title: its own links only (the site's player pages).
+        if (Server3Client.isServer3(item)) {
+            val key = "${item.source}:${item.id}:$effectiveSe:$effectiveEp"
+            if (!forceRefresh) streamCache.getFresh(key)?.let { return@supervisorScope it }
+            val own = runCatching { Server3Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList())
+            val result = own to emptyList<CaptionTrack>()
+            if (own.isNotEmpty()) streamCache[key] = TimedCacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
+            return@supervisorScope result
+        }
         val isMovieLinkBdItem = item.source.equals("movielinkbd", ignoreCase = true)
         val isMovieBoxItem = !isMovieLinkBdItem
         val hasDirectId = item.id.isNotBlank() && item.id.all(Char::isDigit)

@@ -247,6 +247,8 @@ object ConsoleSource {
         val root = if (platform == Platform.TV) withTvOverrides(source) else source
         val m = root.optJSONObject("maintenance")
         Server2Client.baseUrl = root.optString("server2Url", "").trim()
+        // Server 3's worker address can be changed from the Console too ("server3Url"); empty = built-in.
+        Server3Client.baseUrl = root.optString("server3Url", "").trim()
         CinePulseApiClient.adminBases = root.optString("server1Url", "").split(',')
             .map { it.trim().trimEnd('/') }.filter { it.startsWith("https://") }
         CinePulseApiClient.adminKey = root.optString("server1Key", "").trim()

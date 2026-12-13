@@ -648,6 +648,46 @@ internal fun MovieDownloadBody(
             }
             if (files.isEmpty() && loading) {
                 // Wait: the spinner above is enough.
+            } else if (files.isEmpty() && streams.any { it.downloadPage.isNotBlank() }) {
+                // Server 3: each quality's download page of the site opens in the browser.
+                item { SheetLabel("Quality", Modifier.padding(top = 4.dp)) }
+                items(
+                    QualityLadder.choices(streams.filter { it.downloadPage.isNotBlank() }).distinctBy { it.stream.downloadPage },
+                    key = { "page_${it.stream.downloadPage}" }
+                ) { ch ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(DlCard)
+                            .clickable {
+                                runCatching {
+                                    context.startActivity(
+                                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(ch.stream.downloadPage))
+                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                            .padding(horizontal = 17.dp, vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            ch.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                            color = TextPrimary,
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(DlBadge).padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Server 3", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp), color = TextPrimary)
+                            Text(
+                                listOf(prettySize(ch.stream.sizeText), ch.stream.audioLanguage, "opens download page").filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                color = DlMuted
+                            )
+                        }
+                    }
+                }
             } else if (files.isEmpty()) {
                 item {
                     Text(

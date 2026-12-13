@@ -416,6 +416,28 @@ fun CinePulseVideoPlayer(
     onPickDub: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    // Server 3 links are the site's player page: they play in a web view (first seconds silent).
+    if (stream.format.equals(com.example.data.remote.Server3Client.FORMAT_WEB, ignoreCase = true)) {
+        WebPagePlayer(
+            title = title,
+            stream = stream,
+            streams = streams,
+            initialPositionMs = initialPositionMs,
+            isFullscreen = isFullscreen,
+            onBack = onBack,
+            onToggleFullscreen = onToggleFullscreen,
+            onSelectStream = onSelectStream,
+            onProgressUpdate = onProgressUpdate,
+            nextEpisodeLabel = nextEpisodeLabel,
+            onNextEpisode = onNextEpisode,
+            modifier = modifier,
+            onStreamExhausted = onStreamExhausted,
+            dubLanguages = dubLanguages,
+            currentDub = currentDub,
+            onPickDub = onPickDub
+        )
+        return
+    }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnNextEpisode by rememberUpdatedState(onNextEpisode)

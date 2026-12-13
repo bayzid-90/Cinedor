@@ -60,6 +60,8 @@ internal fun StreamOption.isDownloadable(): Boolean {
     val u = url.substringBefore('?').lowercase()
     val f = format.lowercase()
     if (url.isBlank()) return false
+    // Server 3: a web page, not a file (its download page opens in the browser instead).
+    if (f == "web") return false
     if (u.endsWith(".m3u8") || u.endsWith(".mpd")) return false
     if ("hls" in f || "m3u8" in f || "dash" in f) return false
     return u.startsWith("http") || url.startsWith("http")
@@ -273,7 +275,7 @@ internal fun DownloadSheetBody(
                         if (server.isNotBlank()) add(server)
                         if (opt.audioLanguage.isNotBlank()) add(AudioLangs.canonical(opt.audioLanguage))
                         if (opt.format.isNotBlank()) add(opt.format.uppercase())
-                        if (!downloadable) add("streaming only")
+                        if (!downloadable) add(if (opt.downloadPage.isNotBlank()) "opens download page" else "streaming only")
                     }.joinToString(" • ")
                     val rowShape = RoundedCornerShape(22.dp)
                     Row(
@@ -281,7 +283,17 @@ internal fun DownloadSheetBody(
                             .fillMaxWidth()
                             .glassBubble(rowShape)
                             .then(if (isStarted) Modifier.border(1.5.dp, CinetorRed.copy(alpha = 0.7f), rowShape) else Modifier)
-                            .clickable(enabled = downloadable && !isStarted) {
+                            .clickable(enabled = (downloadable && !isStarted) || opt.downloadPage.isNotBlank()) {
+                                // Server 3: the site's own download page opens in the browser.
+                                if (!downloadable && opt.downloadPage.isNotBlank()) {
+                                    runCatching {
+                                        context.startActivity(
+                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(opt.downloadPage))
+                                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                    return@clickable
+                                }
                                 if (PremiumAccess.isLocked(opt)) { PremiumAccess.ask(context); return@clickable }
                                 if (enqueueVideoDownload(context, title, opt, posterUrl)) {
                                     started.add(opt.url)
