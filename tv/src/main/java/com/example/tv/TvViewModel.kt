@@ -230,6 +230,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                 val names = listOf(TitleVersions.searchName(item.title), TitleVersions.mainName(item.title)).filter { it.length >= 2 }.distinct()
                 names.map { n -> async { runCatching { api.searchAllCopies(n, 1, ContentSource.ALL, p.safeMode, p.language.code) }.getOrDefault(emptyList()) } }
                     .forEach { TitleVersions.remember(it.await()) }
+                TitleVersions.remember(runCatching { api.languageCopies(item, p.safeMode, p.language.code) }.getOrDefault(emptyList()))
                 val found = TitleVersions.of(item)
                 _detail.update { if (it != null && it.item.id == item.id) it.copy(versions = found) else it }
             }

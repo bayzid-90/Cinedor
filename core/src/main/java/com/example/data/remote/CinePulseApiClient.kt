@@ -58,6 +58,8 @@ class CinePulseApiClient(
 ) {
     companion object {
         private const val TAG = "CinedorHybrid"
+        /** Languages MovieBox often keeps as their own titles ("Name [Tamil]"). */
+        private val COPY_LANGUAGES = listOf("Hindi", "Tamil", "Telugu", "Kannada", "Malayalam", "Bengali")
         /** Server 1 (Cinedor's own worker; needs no API key). */
         const val BASE_URL = "https://serverofficial.cinedor.workers.dev"
         /** The earlier Server 1 worker, only tried when the new one fails. */
@@ -478,6 +480,24 @@ class CinePulseApiClient(
     /** Search results with each title once (its dubs and the other server's copy folded in). */
     suspend fun search(query: String, page: Int, source: ContentSource, safeMode: Boolean, lang: String = "en"): List<MediaItem> =
         TitleVersions.collapse(searchAllCopies(query, page, source, safeMode, lang))
+
+    /**
+     * Dubs MovieBox keeps as separate titles ("Scene [Tamil]") that a search by the plain name misses.
+     * Only looked for when the title's own page lists no dubs (MovieBox hides some pages, e.g. new films).
+     */
+    suspend fun languageCopies(item: MediaItem, safeMode: Boolean, lang: String = "en"): List<MediaItem> =
+        supervisorScope {
+            val name = TitleVersions.searchName(item.title)
+            if (name.length < 2 || TitleVersions.languageOf(item.title) != "Original") return@supervisorScope emptyList()
+            val dubs = runCatching { getDetails(item, safeMode, lang).dubs }.getOrDefault(emptyList())
+            if (dubs.size > 1) return@supervisorScope emptyList()
+            COPY_LANGUAGES.map { l ->
+                async {
+                    runCatching { withTimeoutOrNull(9000L) { movieBoxDirect.search("$name $l", 1, lang, safeMode) } }
+                        .getOrNull().orEmpty()
+                }
+            }.flatMap { it.await() }.filter { TitleVersions.languageOf(it.title) != "Original" }
+        }
 
     /** Every copy the servers return (each dub, each server), not folded. */
     suspend fun searchAllCopies(query: String, page: Int, source: ContentSource, safeMode: Boolean, lang: String = "en"): List<MediaItem> =

@@ -1531,6 +1531,8 @@ class CinePulseViewModel(
                 async { runCatching { apiClient.searchAllCopies(n, 1, ContentSource.ALL, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList()) }
             }.forEach { tv.remember(it.await()) }
         }
+        // Dubs kept as their own titles ("Scene [Tamil]") only come up when searched with the language.
+        tv.remember(runCatching { apiClient.languageCopies(item, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList()))
         return tv.of(item)
     }
 
