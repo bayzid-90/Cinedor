@@ -85,7 +85,7 @@ class TvMainActivity : ComponentActivity() {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     androidx.compose.runtime.CompositionLocalProvider(
                         com.example.tv.ui.LocalTvDims provides com.example.tv.ui.tvDimsFor(maxWidth, maxHeight)
-                    ) { TvRoot(vm) }
+                    ) { com.example.tv.ui.TvScrollMargins { TvRoot(vm) } }
                 }
             }
         }
@@ -123,6 +123,8 @@ private fun TvRoot(vm: TvViewModel) {
     val noticePrefs = androidx.compose.runtime.remember { context.getSharedPreferences("cinedor_tv_console", android.content.Context.MODE_PRIVATE) }
     var dismissedNotice by rememberSaveable { mutableStateOf(noticePrefs.getString("announcement_id", null)) }
 
+    val savedLists = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    var openedFrom by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxSize().background(TvColors.Background)) {
         val cfg = console
         when {
@@ -162,7 +164,17 @@ private fun TvRoot(vm: TvViewModel) {
                     onBack = vm::closeDetail
                 )
             }
-            else -> MainLayout(vm, tab, onTab = { tab = it }, history = history, watchlist = watchlist)
+            // The lists keep their scroll while a title's page is open (Back returns to the same spot).
+            else -> savedLists.SaveableStateProvider("main") {
+                MainLayout(vm, tab, onTab = { tab = it; com.example.tv.ui.TvFocusMemory.restore = false }, history = history, watchlist = watchlist)
+            }
+        }
+        // Closing a title's page gives focus back to the poster it was opened from.
+        val detailOpen = detail != null || player != null
+        // (The poster is noted when the page opens: posters focused on the page itself don't count.)
+        LaunchedEffect(detailOpen) {
+            val mem = com.example.tv.ui.TvFocusMemory
+            if (detailOpen) openedFrom = mem.key else { mem.key = openedFrom; mem.restore = true }
         }
 
         // Announcement from the Admin panel, shown once per id.
@@ -241,7 +253,8 @@ internal fun NavRail(selected: TvTab, onTab: (TvTab) -> Unit) {
             .background(TvColors.Surface)
             // A short window (laptop, phone on its side) scrolls the menu instead of cutting it off.
             .verticalScroll(androidx.compose.foundation.rememberScrollState())
-            .padding(vertical = if (dims.compact) 12.dp else 20.dp),
+            // Older TVs crop the screen edges a little, so the menu keeps clear of the top and bottom.
+            .padding(vertical = if (dims.compact) 12.dp else 27.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (dims.compact) 2.dp else 6.dp)
     ) {

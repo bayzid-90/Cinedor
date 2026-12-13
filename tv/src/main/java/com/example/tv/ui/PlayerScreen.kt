@@ -145,6 +145,11 @@ fun PlayerScreen(
                     controllerShowTimeoutMs = 4_000
                     setShowSubtitleButton(true)
                     keepScreenOn = true
+                    // Mouse: moving the pointer over the video shows the controls.
+                    setOnGenericMotionListener { v, ev ->
+                        if (ev.actionMasked == android.view.MotionEvent.ACTION_HOVER_MOVE) (v as PlayerView).showController()
+                        false
+                    }
                     isFocusable = true
                     isFocusableInTouchMode = true
                     descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS

@@ -111,7 +111,7 @@ fun HomeScreen(
                 mutableStateOf(feed.banners.firstOrNull() ?: feed.sections.firstOrNull()?.items?.firstOrNull())
             }
             val firstFocus = remember { FocusRequester() }
-            LaunchedEffect(Unit) { firstFocus.focusSoon() }
+            LaunchedEffect(Unit) { focusFirstUnlessRestoring(firstFocus) }
             val continueItems = remember(history) { history.take(20) }
             Column(Modifier.fillMaxSize()) {
                 HeroHeader(focusedItem)
@@ -177,7 +177,7 @@ fun PosterGrid(
     var focusedItem by remember(items) { mutableStateOf(items.firstOrNull()) }
     val dims = LocalTvDims.current
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (focusFirst && items.isNotEmpty()) firstFocus.focusSoon() }
+    LaunchedEffect(Unit) { if (focusFirst && items.isNotEmpty()) focusFirstUnlessRestoring(firstFocus) }
     Column(Modifier.fillMaxSize()) {
         if (showHero) HeroHeader(focusedItem)
         LazyVerticalGrid(
@@ -194,6 +194,7 @@ fun PosterGrid(
                     width = Dp.Unspecified,
                     modifier = Modifier.fillMaxWidth(),
                     focusRequester = if (i == 0) firstFocus else null,
+                    memoryKey = "grid|${item.source}:${item.id}",
                     onFocus = { focusedItem = item }
                 )
             }

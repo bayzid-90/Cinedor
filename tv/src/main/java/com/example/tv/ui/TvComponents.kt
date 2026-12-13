@@ -5,6 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -99,6 +105,50 @@ fun tvDimsFor(width: Dp, height: Dp): TvDims {
 
 val LocalTvDims = staticCompositionLocalOf { tvDimsFor(960.dp, 540.dp) }
 
+/**
+ * Which poster had focus, so Back from a title's page lands on the same poster (the lists keep
+ * their scroll, and focus returns to that card) instead of jumping to the first row.
+ */
+object TvFocusMemory {
+    var key: String? = null
+    var restore by mutableStateOf(false)
+}
+
+/** Focuses [first] unless a poster is about to get its focus back after Back. */
+suspend fun focusFirstUnlessRestoring(first: FocusRequester) {
+    if (TvFocusMemory.restore && TvFocusMemory.key != null) {
+        kotlinx.coroutines.delay(400)
+        if (!TvFocusMemory.restore) return
+        TvFocusMemory.restore = false
+    }
+    first.focusSoon()
+}
+
+/**
+ * Moving with the remote scrolls so the focused card stays a full margin inside the screen
+ * (it grows a little when focused, so it would otherwise be cut at the edge).
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun TvScrollMargins(content: @Composable () -> Unit) {
+    val marginPx = with(androidx.compose.ui.platform.LocalDensity.current) { (LocalTvDims.current.edge + 12.dp).toPx() }
+    val spec = remember(marginPx) {
+        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val margin = minOf(marginPx, ((containerSize - size) / 2f).coerceAtLeast(0f))
+                val before = offset - margin
+                val after = offset + size + margin - containerSize
+                return when {
+                    before < 0f -> before
+                    after > 0f -> after
+                    else -> 0f
+                }
+            }
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec, content = content)
+}
+
 /** True while the app is used with a remote or keyboard (not touch or mouse): focus outlines show only then. */
 @Composable
 fun usingKeys(): Boolean = LocalInputModeManager.current.inputMode == InputMode.Keyboard
@@ -161,11 +211,16 @@ fun PosterCard(
     width: Dp = Dp.Unspecified,
     focusRequester: FocusRequester? = null,
     progress: Float? = null,
+    memoryKey: String? = null,
     onFocus: () -> Unit = {}
 ) {
     val w = if (width == Dp.Unspecified) LocalTvDims.current.poster else width
+    val fr = focusRequester ?: remember { FocusRequester() }
+    if (memoryKey != null && TvFocusMemory.restore && memoryKey == TvFocusMemory.key) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { fr.focusSoon(); TvFocusMemory.restore = false }
+    }
     Column(modifier.width(w)) {
-        TvFocusBox(onClick = onClick, focusRequester = focusRequester, onFocus = onFocus) {
+        TvFocusBox(onClick = onClick, focusRequester = fr, onFocus = { if (memoryKey != null) TvFocusMemory.key = memoryKey; onFocus() }) {
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -235,6 +290,11 @@ fun MediaRow(
 ) {
     if (items.isEmpty()) return
     val dims = LocalTvDims.current
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val hover = remember { MutableInteractionSource() }
+    val rowHovered by hover.collectIsHoveredAsState()
+    var rowWidth by remember { mutableStateOf(0) }
     Column(Modifier.padding(bottom = 18.dp)) {
         Text(
             title,
@@ -243,20 +303,59 @@ fun MediaRow(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = dims.edge, bottom = 10.dp)
         )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = dims.edge, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            itemsIndexed(items, key = { i, it -> "${it.source}:${it.id}:$i" }) { i, item ->
-                PosterCard(
-                    item = item,
-                    onClick = { onClick(item) },
-                    focusRequester = if (i == 0) firstFocusRequester else null,
-                    progress = progressOf?.invoke(item),
-                    onFocus = { onFocus(item) }
-                )
+        Box(Modifier.hoverable(hover).onSizeChanged { rowWidth = it.width }) {
+            LazyRow(
+                state = listState,
+                contentPadding = PaddingValues(horizontal = dims.edge, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                itemsIndexed(items, key = { i, it -> "${it.source}:${it.id}:$i" }) { i, item ->
+                    PosterCard(
+                        item = item,
+                        onClick = { onClick(item) },
+                        focusRequester = if (i == 0) firstFocusRequester else null,
+                        progress = progressOf?.invoke(item),
+                        memoryKey = "$title|${item.source}:${item.id}",
+                        onFocus = { onFocus(item) }
+                    )
+                }
+            }
+            // Mouse: a vertical wheel can't move a sideways row, so arrows appear while the pointer is over it.
+            if (rowHovered) {
+                val step = rowWidth * 0.75f
+                if (listState.canScrollBackward) RowArrow(true, Modifier.align(Alignment.CenterStart)) {
+                    scope.launch { listState.animateScrollBy(-step) }
+                }
+                if (listState.canScrollForward) RowArrow(false, Modifier.align(Alignment.CenterEnd)) {
+                    scope.launch { listState.animateScrollBy(step) }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun RowArrow(back: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val hover = remember { MutableInteractionSource() }
+    val lit by hover.collectIsHoveredAsState()
+    Box(
+        modifier
+            .padding(horizontal = 6.dp)
+            .size(44.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(if (lit) Color.White else Color.Black.copy(alpha = 0.7f))
+            .focusProperties { canFocus = false }
+            .hoverable(hover)
+            .clickable(interactionSource = hover, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            if (back) androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowLeft
+            else androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = if (back) "Back" else "More",
+            tint = if (lit) Color.Black else Color.White,
+            modifier = Modifier.size(30.dp)
+        )
     }
 }
 
