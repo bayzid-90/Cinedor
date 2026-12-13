@@ -43,7 +43,8 @@ object TitleVersions {
     private val bracketTag = Regex("\\[[^\\]]*\\]")
     private val bracketInner = Regex("\\[([^\\]]*)\\]")
     private val parenInner = Regex("\\(([^)]*)\\)")
-    private val yearSplit = Regex("^(.*?)\\(\\s*(?:19|20)\\d\\d\\s*\\)(.*)$")
+    // "(2025)", and "(2025" left open before a tag ("A Minecraft Movie (2025 [ORG Hindi]").
+    private val yearSplit = Regex("^(.*?)\\(\\s*(?:19|20)\\d\\d\\s*(?:\\)|(?=\\s*\\[|\\s*$))(.*)$")
     private val seasonRange = Regex("(?i)\\b(?:s|season\\s*)0*(\\d{1,2})(?:\\s*[-–~]\\s*(?:s|season\\s*)?0*(\\d{1,2}))?\\b")
     private val seasonWords = Regex("(?i)\\b(complete(d)?( series)?|all episodes|full season|ep\\s*\\d+(\\s*[-–]\\s*\\d+)?( added| completed)?)\\b")
     private val spaces = Regex("\\s+")
@@ -187,7 +188,10 @@ object TitleVersions {
     private fun norm(s: String): String {
         val plain = java.text.Normalizer.normalize(s.lowercase().replace("&", " and "), java.text.Normalizer.Form.NFD)
             .replace(marks, "")
-        return plain.replace(notWord, "").replace(repeats, "$1")
+        val joined = plain.replace(notWord, "")
+        val short = joined.replace(repeats, "$1")
+        // "RRR" must not shrink to "r": a name that short could match nothing.
+        return if (short.length < 3 && joined.length > short.length) joined else short
     }
 
     /** Name without year, language, quality or season marks, reduced for comparing. */
@@ -340,7 +344,8 @@ object TitleVersions {
                 if (o === dub || !shapesFit(o, dub)) return false
                 if (dubYear == null) return true
                 val oy = o.years().minOrNull() ?: return true
-                if (yearIsFilms && o.members.filter { isOriginal(it) }.none { m -> yearOf(m)?.let { kotlin.math.abs(it - dubYear) <= 1 } ?: true } &&
+                // Only a film's year must match: a series dub's year is when that season was dubbed.
+                if (yearIsFilms && o.shape == Shape.MOVIE && o.members.filter { isOriginal(it) }.none { m -> yearOf(m)?.let { kotlin.math.abs(it - dubYear) <= 1 } ?: true } &&
                     !(o.shape == Shape.SERIES && dub.members.any { m -> o.members.any { seasonsExplainGap(it, m) } })) return false
                 // A dubbed film comes out within a year of its original; a much older original of the
                 // same name is another film (Fight Club 1999 vs the Hindi Fight Club 2023). Series dubs
@@ -358,8 +363,15 @@ object TitleVersions {
                     val newest = same.maxOf { it.years().minOrNull() ?: 0 }
                     same.filter { (it.years().minOrNull() ?: 0) == newest }.singleOrNull()
                 }
-                byKey[dub.key].orEmpty().any { it.hasOriginal && shapesFit(it, dub) } -> null
+                // Same-name films of other years (Captain America 1990): only a copy whose own name
+                // carries its film's year may still go to the one subtitled film of that year.
+                byKey[dub.key].orEmpty().any { it.hasOriginal && shapesFit(it, dub) } ->
+                    if (!yearIsFilms) null else byMain[dub.key].orEmpty().filter { fits(it, sameName = true) }.singleOrNull()
                 else -> byMain[dub.key].orEmpty().filter(::fits).singleOrNull()
+                    // "Salaar: Part 1 – Ceasefire [Hindi]" and the film listed only as "Salaar", same year.
+                    ?: parse(dub.members.first().title).mainKey.takeIf { it != dub.key && it.length >= 2 }?.let { mk ->
+                        byKey[mk].orEmpty().filter { it.hasOriginal && fits(it, sameName = true) }.singleOrNull()
+                    }
             }
             if (target != null) {
                 target.members.addAll(dub.members)
