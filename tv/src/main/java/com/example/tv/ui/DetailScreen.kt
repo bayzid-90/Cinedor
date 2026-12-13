@@ -151,14 +151,18 @@ fun DetailScreen(
                             CircularProgressIndicator(color = TvColors.Accent, modifier = Modifier.padding(start = 8.dp).width(28.dp).height(28.dp))
                         }
                     }
-                    if (ui.versions.size > 1) {
+                    // Every dub: the ones MovieBox lists for this title plus the copies found by search.
+                    val versions = remember(item, detail?.dubs, ui.versions) {
+                        TitleVersions.merge(item, detail?.dubs.orEmpty(), ui.versions)
+                    }
+                    if (versions.size > 1) {
                         Spacer(Modifier.height(18.dp))
                         Text("Audio", color = TvColors.TextDim, fontSize = 14.sp)
                         Spacer(Modifier.height(8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(ui.versions, key = { it.source + ":" + it.id }) { v ->
+                            items(versions, key = { it.source + ":" + it.id }) { v ->
                                 TvButton(
-                                    text = TitleVersions.versionLabel(v, ui.versions),
+                                    text = TitleVersions.versionLabel(v, versions),
                                     primary = v.id == item.id && v.source == item.source,
                                     onClick = { onPickVersion(v) }
                                 )
