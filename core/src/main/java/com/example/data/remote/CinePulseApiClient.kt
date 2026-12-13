@@ -568,22 +568,26 @@ class CinePulseApiClient(
         }
 
     /**
-     * Puts titles that really match the search first (exact name, then starts with, then contains
-     * every word); everything else keeps its order after them. Stable, so servers stay mixed.
+     * Puts titles that really match the search first (exact name, then starts with the whole word,
+     * then has every word, then only shares the letters); everything else keeps its order after them. Stable, so servers stay mixed.
      */
     private fun rankByQuery(query: String, items: List<MediaItem>): List<MediaItem> {
         fun norm(t: String) = t.lowercase().replace(Regex("[^a-z0-9\\u0980-\\u09ff ]"), " ").replace(Regex("\\s+"), " ").trim()
         val q = norm(query)
         if (q.isBlank()) return items
         val words = q.split(' ').filter { it.isNotBlank() }
+        // Whole words first: "Pushpa: Jaago" fits "pushpa", "Pushpaka Vimanam" only shares the letters.
         fun score(it: MediaItem): Int {
             val t = norm(it.title.substringBefore(" ("))
             val full = norm(it.title)
+            val fullWords = full.split(' ').toSet()
             return when {
                 t == q -> 0
-                t.startsWith(q) || full.startsWith(q) -> 1
-                words.all { w -> full.contains(w) } -> 2
-                else -> 3
+                t.startsWith("$q ") || full.startsWith("$q ") -> 1
+                words.all { w -> w in fullWords } -> 2
+                t.startsWith(q) || full.startsWith(q) -> 3
+                words.all { w -> full.contains(w) } -> 4
+                else -> 5
             }
         }
         return items.distinctBy { "${it.source.lowercase()}:${it.id.ifBlank { it.title.lowercase() }}" }

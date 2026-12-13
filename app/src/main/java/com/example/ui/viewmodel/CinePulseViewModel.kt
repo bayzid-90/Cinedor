@@ -692,6 +692,12 @@ class CinePulseViewModel(
         val sorted = matched.sortedWith(
             compareByDescending<MediaItem> { inCategory(it) }
                 .thenByDescending { normTitle(it.title).startsWith(nq) }
+                // Whole word before shared letters: "Pushpa: Jaago" before "Pushpaka Vimanam".
+                .thenByDescending { m ->
+                    val sep = Regex("[^\\p{L}\\p{N}]+")
+                    val tw = m.title.lowercase().split(sep).toSet()
+                    q.lowercase().split(sep).filter { it.isNotBlank() }.all { it in tw }
+                }
                 .thenByDescending { it.year.take(4).toIntOrNull() ?: 0 }
         )
         // Enough titles of the chosen category: show only those.

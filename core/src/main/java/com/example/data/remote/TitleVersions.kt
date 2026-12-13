@@ -49,7 +49,8 @@ object TitleVersions {
     private val spaces = Regex("\\s+")
     // "with Bangla Subtitle", "English Subs": subtitles, not the language of the sound.
     private val subtitleNote = Regex("(?i)\\b(with\\s+)?[\\p{L}]+\\s+(subtitles?|subs?)\\b|\\b[\\p{L}]+\\s+(not\\s+available|coming\\s+soon)\\b")
-    private val wordSplit = Regex("[\\s,/|+]+")
+    private val partName = Regex("(?i)^(.+?)\\s*:\\s*(.+?)\\s*[-–]\\s*part\\s*(\\d{1,2})$")
+    private val wordSplit = Regex("[\\s,/|+\\-]+")
     private val subtitleSplit = Regex("\\s*[:–—]\\s*|\\s+-\\s+")
     private val marks = Regex("\\p{M}+")
     private val notWord = Regex("[^\\p{L}\\p{N}]+")
@@ -176,8 +177,10 @@ object TitleVersions {
             else -> "Original"
         }
 
-        val key = norm(shown)
-        val main = shown.split(subtitleSplit).firstOrNull()?.let(::norm).orEmpty()
+        // "Pushpa: The Rule - Part 2" and "Pushpa 2: The Rule" name the same film.
+        val same = partName.find(shown)?.let { m -> "${m.groupValues[1]} ${m.groupValues[3]}: ${m.groupValues[2]}" } ?: shown
+        val key = norm(same)
+        val main = same.split(subtitleSplit).firstOrNull()?.let(::norm).orEmpty()
         return Parsed(shown, key, if (main.length >= 2) main else key, language, season, namedYear)
     }
 
@@ -329,8 +332,12 @@ object TitleVersions {
             // A year written in the name ("Kranti (2023) Hindi Dubbed") is the film's own year, so it must
             // match; only a year that came from the upload may be later than the original.
             val yearIsFilms = dub.members.any { parse(it.title).namedYear }
+            // The servers send some dubbed films ("Godzilla Minus Zero [Hindi]") as Drama or Series: a
+            // copy with no season mark may join a film too (its year still has to match).
+            fun shapesFit(o: Group, d: Group) = o.shape == d.shape ||
+                (o.shape == Shape.MOVIE && d.shape == Shape.SERIES && d.members.all { parse(it.title).season.isEmpty() })
             fun fits(o: Group, sameName: Boolean = false): Boolean {
-                if (o === dub || o.shape != dub.shape) return false
+                if (o === dub || !shapesFit(o, dub)) return false
                 if (dubYear == null) return true
                 val oy = o.years().minOrNull() ?: return true
                 if (yearIsFilms && o.members.filter { isOriginal(it) }.none { m -> yearOf(m)?.let { kotlin.math.abs(it - dubYear) <= 1 } ?: true } &&
@@ -343,6 +350,7 @@ object TitleVersions {
                 return oy <= dubYear + 1
             }
             val same = byKey[dub.key].orEmpty().filter { it.hasOriginal && fits(it, sameName = true) }
+                .let { all -> all.filter { it.shape == dub.shape }.ifEmpty { all } }
             val target = when {
                 same.size == 1 -> same[0]
                 // Several originals of this name (remakes): the newest one not after the copy, if only one is.
@@ -350,7 +358,7 @@ object TitleVersions {
                     val newest = same.maxOf { it.years().minOrNull() ?: 0 }
                     same.filter { (it.years().minOrNull() ?: 0) == newest }.singleOrNull()
                 }
-                byKey[dub.key].orEmpty().any { it.hasOriginal && it.shape == dub.shape } -> null
+                byKey[dub.key].orEmpty().any { it.hasOriginal && shapesFit(it, dub) } -> null
                 else -> byMain[dub.key].orEmpty().filter(::fits).singleOrNull()
             }
             if (target != null) {

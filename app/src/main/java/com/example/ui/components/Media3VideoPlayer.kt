@@ -410,6 +410,10 @@ fun CinePulseVideoPlayer(
     /** "S1 E3" when the title has a next episode; it starts by itself when this one ends. */
     nextEpisodeLabel: String? = null,
     onNextEpisode: (() -> Unit)? = null,
+    /** Other dubs of this title kept as their own videos ("Hindi", "Tamil"), for the Audio menu. */
+    dubLanguages: List<String> = emptyList(),
+    currentDub: String = "Original",
+    onPickDub: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1232,6 +1236,9 @@ fun CinePulseVideoPlayer(
             CinedorPlayerControlsOverlay(
                 nextEpisodeLabel = nextEpisodeLabel,
                 onNextEpisode = onNextEpisode?.let { { latestOnNextEpisode?.invoke() } },
+                dubLanguages = dubLanguages,
+                currentDub = currentDub,
+                onPickDub = onPickDub,
                 title = title,
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
@@ -1347,6 +1354,9 @@ fun CinePulseVideoPlayer(
             CinedorPlayerControlsOverlay(
                 nextEpisodeLabel = nextEpisodeLabel,
                 onNextEpisode = onNextEpisode?.let { { latestOnNextEpisode?.invoke() } },
+                dubLanguages = dubLanguages,
+                currentDub = currentDub,
+                onPickDub = onPickDub,
                 title = title,
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,

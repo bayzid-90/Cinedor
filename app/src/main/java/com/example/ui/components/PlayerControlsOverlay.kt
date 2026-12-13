@@ -193,7 +193,11 @@ internal fun CinedorPlayerControlsOverlay(
     onSetResize: ((VideoResizeOption) -> Unit)? = null,
     /** Series only: "S1 E3" and what to do for the Next Episode button. */
     nextEpisodeLabel: String? = null,
-    onNextEpisode: (() -> Unit)? = null
+    onNextEpisode: (() -> Unit)? = null,
+    /** Other dubs of this title kept as their own videos; picking one opens that copy. */
+    dubLanguages: List<String> = emptyList(),
+    currentDub: String = "Original",
+    onPickDub: (String) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     var containerHeightPx by remember { mutableIntStateOf(1) }
@@ -960,7 +964,7 @@ internal fun CinedorPlayerControlsOverlay(
                                 testTag = "player_next_episode_button"
                             )
                         }
-                        if (streams.isNotEmpty() || audioTracks.isNotEmpty()) {
+                        if (streams.isNotEmpty() || audioTracks.isNotEmpty() || dubLanguages.size > 1) {
                             TopOverlayActionItem(
                                 icon = Icons.Rounded.Translate,
                                 label = "Audio",
@@ -1104,7 +1108,7 @@ internal fun CinedorPlayerControlsOverlay(
                             )
                         }
 
-                        if (streams.isNotEmpty() || audioTracks.isNotEmpty()) {
+                        if (streams.isNotEmpty() || audioTracks.isNotEmpty() || dubLanguages.size > 1) {
                             TopOverlayActionItem(
                                 icon = Icons.Rounded.Translate,
                                 label = "Audio",
@@ -1450,7 +1454,45 @@ internal fun CinedorPlayerControlsOverlay(
                                 }
                                 PlayerPanel.AUDIO -> {
                                     val curLang = AudioLangs.canonical(selectedStream.audioLanguage)
-                                    if (streamLanguages.size > 1 || builtInAudio.size <= 1) {
+                                    // Dubs MovieBox keeps as separate videos: shown first, the playing one ticked.
+                                    val otherDubs = if (dubLanguages.size > 1) dubLanguages else emptyList()
+                                    if (otherDubs.isNotEmpty()) {
+                                        items(otherDubs, key = { "dub_$it" }) { lang ->
+                                            PanelOptionCard(
+                                                title = lang,
+                                                badge = null,
+                                                subtitle = if (lang == currentDub) "Playing now" else if (lang == "Original") "Original audio" else "Dubbed",
+                                                selected = lang == currentDub,
+                                                compact = !isFullscreen,
+                                                onClick = {
+                                                    openPanel = null
+                                                    interactionTick++
+                                                    if (lang != currentDub) onPickDub(lang)
+                                                }
+                                            )
+                                        }
+                                    }
+                                    val extraStreamLangs = streamLanguages.filter { it !in otherDubs }
+                                    if (otherDubs.isNotEmpty() && extraStreamLangs.size > 1) {
+                                        items(extraStreamLangs, key = { "sl2_$it" }) { lang ->
+                                            PanelOptionCard(
+                                                title = lang,
+                                                badge = null,
+                                                subtitle = "Dubbed",
+                                                selected = curLang == lang,
+                                                compact = !isFullscreen,
+                                                onClick = {
+                                                    openPanel = null
+                                                    interactionTick++
+                                                    val target = streams.filter { AudioLangs.canonical(it.audioLanguage) == lang }
+                                                    val same = target.firstOrNull { it.quality == selectedStream.quality && it.url !in SilentStreams.urls }
+                                                        ?: target.firstOrNull { it.url !in SilentStreams.urls } ?: target.firstOrNull()
+                                                    if (same != null) onSelectStream(same)
+                                                }
+                                            )
+                                        }
+                                    }
+                                    if (otherDubs.isEmpty() && (streamLanguages.size > 1 || builtInAudio.size <= 1)) {
                                         items(streamLanguages.ifEmpty { listOf("Original") }, key = { "sl_$it" }) { lang ->
                                             PanelOptionCard(
                                                 title = lang,

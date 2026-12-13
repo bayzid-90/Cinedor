@@ -247,6 +247,18 @@ fun DetailPlayerScreen(
     }
 
     val item = state.selectedItem ?: return
+    // Every dub: the ones MovieBox keeps inside this title plus the copies found on both servers.
+    // Worked out here so the Dub button and the player's Audio menu show the same list.
+    val versionsItem = ((state.detailState as? UiState.Success)?.data?.item) ?: item
+    val titleDubs = (state.detailState as? UiState.Success)?.data?.dubs.orEmpty()
+    val foundCopies by produceState(
+        initialValue = com.example.data.remote.TitleVersions.of(versionsItem),
+        versionsItem.id, versionsItem.title
+    ) { value = runCatching { onFindVersions(versionsItem) }.getOrDefault(value) }
+    val versions = remember(versionsItem, titleDubs, foundCopies) {
+        com.example.data.remote.TitleVersions.merge(versionsItem, titleDubs, foundCopies)
+    }
+    val versionLabels = remember(versions) { versions.map { com.example.data.remote.TitleVersions.versionLabel(it, versions) } }
 
     if (downloadSheetOpen) {
         val dlDetail: MediaDetail? = (state.detailState as? UiState.Success)?.data
@@ -376,6 +388,15 @@ fun DetailPlayerScreen(
                         onRefreshStream = onRetryStream,
                         nextEpisodeLabel = nextEp?.let { "S${it.first} E${it.second}" },
                         onNextEpisode = nextEp?.let { (se, ep) -> { onSelectEpisode(se, ep) } },
+                        dubLanguages = versionLabels,
+                        currentDub = versions.indexOfFirst { it.id == versionsItem.id && it.source == versionsItem.source }
+                            .let { i -> versionLabels.getOrNull(i) ?: versionLabels.firstOrNull() ?: "Original" },
+                        onPickDub = { label ->
+                            versions.getOrNull(versionLabels.indexOf(label))?.let { v ->
+                                isFullscreen = false
+                                onOpenRelated(v)
+                            }
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -567,14 +588,6 @@ fun DetailPlayerScreen(
                     val ctxShare = LocalContext.current
                     // Play lives in the video player; this button picks the dub / copy instead.
                     // Every dub: the ones MovieBox keeps inside this title plus the copies found on both servers.
-                    val titleDubs = detail?.dubs.orEmpty()
-                    val foundCopies by produceState(
-                        initialValue = com.example.data.remote.TitleVersions.of(displayItem),
-                        displayItem.id, displayItem.title
-                    ) { value = runCatching { onFindVersions(displayItem) }.getOrDefault(value) }
-                    val versions = remember(displayItem, titleDubs, foundCopies) {
-                        com.example.data.remote.TitleVersions.merge(displayItem, titleDubs, foundCopies)
-                    }
                     val currentLang = com.example.data.remote.TitleVersions.languageOf(displayItem.title)
                     // One row of round buttons: Dub works like Download (tap, pick in a sheet, press the big button).
                     Row(
