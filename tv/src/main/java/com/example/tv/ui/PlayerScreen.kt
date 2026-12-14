@@ -42,6 +42,22 @@ import androidx.media3.ui.PlayerView
 import com.example.data.model.StreamOption
 import com.example.data.remote.StreamHttp
 import com.example.tv.PlayRequest
+import com.example.data.remote.TitleVersions
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
 import kotlinx.coroutines.delay
 
 /**
@@ -56,7 +72,10 @@ fun PlayerScreen(
     onClose: () -> Unit,
     onControlsVisible: (Boolean) -> Unit = {},
     channelInput: String = "",
-    channelBanner: String? = null
+    channelBanner: String? = null,
+    menuOpen: Boolean = false,
+    onMenu: (Boolean) -> Unit = {},
+    onNext: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var streamIndex by remember(req) { mutableIntStateOf(0) }
@@ -107,6 +126,11 @@ fun PlayerScreen(
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            // A series: the next episode starts by itself when this one ends.
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED && !req.isLive && req.nextLabel.isNotBlank()) onNext?.invoke()
+            }
+
             override fun onPlayerError(e: PlaybackException) {
                 if (!req.isLive) resumeAt = player.currentPosition.coerceAtLeast(resumeAt)
                 if (streamIndex < req.streams.lastIndex) {
@@ -135,6 +159,7 @@ fun PlayerScreen(
     }
 
     BackHandler(onBack = onClose)
+    BackHandler(enabled = menuOpen) { onMenu(false) }
     var controlsShown by remember { mutableStateOf(true) }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -161,7 +186,7 @@ fun PlayerScreen(
             },
             update = { view ->
                 view.player = player
-                if (error == null) view.requestFocus()
+                if (error == null && !menuOpen) view.requestFocus()
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -187,19 +212,45 @@ fun PlayerScreen(
             )
         }
         Text(
-            (if (req.channelNumber > 0) "${req.channelNumber}  ·  " else "") + req.title + if (req.streams.size > 1) "  ·  ${stream.label.ifBlank { stream.quality }}" else "",
+            (if (req.channelNumber > 0) "${req.channelNumber}  ·  " else "") + req.title + if (!req.isLive) "  ·  ${streamName(stream)}" else "",
             color = Color.White.copy(alpha = 0.8f),
             fontSize = 14.sp,
             modifier = Modifier.align(Alignment.TopStart).padding(24.dp)
         )
-        // Touch and mouse: a Back button with the controls (a remote or keyboard has its own Back / Esc).
-        if (!usingKeys() && controlsShown && error == null) {
-            TvButton(
-                "Back",
-                onClick = onClose,
-                icon = androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
-                primary = false,
-                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+        // Touch and mouse: Back and Options buttons with the controls (a remote has Back, and Up / Menu for options).
+        if (!usingKeys() && controlsShown && error == null && !menuOpen) {
+            Row(Modifier.align(Alignment.TopEnd).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!req.isLive) TvButton("Quality", onClick = { onMenu(true) }, icon = Icons.Rounded.Tune, primary = false)
+                TvButton(
+                    "Back",
+                    onClick = onClose,
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    primary = false
+                )
+            }
+        }
+        // A short hint while the controls show: where the quality list is.
+        if (usingKeys() && controlsShown && !req.isLive && error == null && !menuOpen) {
+            Text(
+                "Press Up for quality" + if (req.nextLabel.isNotBlank()) " and next episode" else "",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 13.sp,
+                modifier = Modifier.align(Alignment.TopEnd).padding(24.dp)
+            )
+        }
+        if (menuOpen && !req.isLive && error == null) {
+            PlayerOptions(
+                req = req,
+                current = streamIndex,
+                onPick = { i ->
+                    if (i != streamIndex) {
+                        resumeAt = player.currentPosition.coerceAtLeast(0L)
+                        streamIndex = i
+                    }
+                    onMenu(false)
+                },
+                onNext = onNext?.takeIf { req.nextLabel.isNotBlank() }?.let { n -> { onMenu(false); n() } },
+                modifier = Modifier.align(Alignment.CenterEnd)
             )
         }
         error?.let { msg ->
@@ -209,6 +260,86 @@ fun PlayerScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(msg, color = Color.White, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(32.dp))
                     TvButton("Back", onClick = onClose, focusRequester = backFocus)
+                }
+            }
+        }
+    }
+}
+
+/** "1080p · Cinedor 2 · Hindi": what a link is, without the word "Server". */
+private fun streamName(s: StreamOption): String {
+    val server = Regex("Server\\s*(\\d)", RegexOption.IGNORE_CASE).find(s.label)?.groupValues?.get(1)?.toIntOrNull()
+    val quality = s.quality.ifBlank { Regex("\\d{3,4}p|4k", RegexOption.IGNORE_CASE).find(s.label)?.value.orEmpty() }.ifBlank { "Auto" }
+    return listOfNotNull(
+        quality,
+        server?.let { TitleVersions.displayName(it) },
+        s.audioLanguage.takeIf { it.isNotBlank() }
+    ).joinToString("  ·  ")
+}
+
+/** 2160 for 4K, 1080 for "1080p" …, 0 when unknown: used to list the best first. */
+private fun heightOf(s: StreamOption): Int {
+    val t = s.quality + " " + s.label
+    if (Regex("4k|2160", RegexOption.IGNORE_CASE).containsMatchIn(t)) return 2160
+    return Regex("(\\d{3,4})p", RegexOption.IGNORE_CASE).find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+}
+
+/** The panel on the right: every quality (best first) and, for a series, the next episode. */
+@Composable
+internal fun PlayerOptions(
+    req: PlayRequest,
+    current: Int,
+    onPick: (Int) -> Unit,
+    onNext: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val order = remember(req) { req.streams.indices.sortedByDescending { heightOf(req.streams[it]) } }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.focusSoon() }
+    Column(
+        modifier
+            .fillMaxHeight()
+            .width(360.dp)
+            .background(TvColors.Surface.copy(alpha = 0.96f))
+            .padding(horizontal = 20.dp, vertical = 24.dp)
+    ) {
+        if (onNext != null) {
+            Text("Up next", color = TvColors.TextDim, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            TvButton("Next episode  ·  ${req.nextLabel}", onClick = onNext, icon = Icons.Rounded.SkipNext, focusRequester = first)
+            Spacer(Modifier.height(20.dp))
+        }
+        Text("Quality", color = TvColors.TextDim, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            itemsIndexed(order) { pos, i ->
+                val selected = i == current
+                TvFocusBox(
+                    onClick = { onPick(i) },
+                    modifier = Modifier.fillMaxWidth(),
+                    focusedScale = 1.03f,
+                    focusRequester = if (onNext == null && pos == 0) first else null
+                ) { focused ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (focused) Color.White else if (selected) TvColors.Card else Color.Transparent)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            streamName(req.streams[i]),
+                            color = if (focused) Color.Black else TvColors.Text,
+                            fontSize = 15.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selected) Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = "Playing",
+                            tint = if (focused) Color.Black else TvColors.Accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

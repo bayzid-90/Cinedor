@@ -266,7 +266,7 @@ fun PosterCard(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            item.title,
+            com.example.data.remote.TitleVersions.displayTitle(item.title),
             color = TvColors.Text,
             fontSize = 13.sp,
             maxLines = 1,

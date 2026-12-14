@@ -200,8 +200,35 @@ object TitleVersions {
     /** "Hindi", "Hindi + Tamil", "Dual Audio" … or "Original" when the name has no language mark. */
     fun languageOf(title: String): String = parse(title).language
 
+    /**
+     * The language of a copy. Servers 3 and 5 don't write it in the name ("Jailer" in Hindi), so
+     * there the audio the site lists for it counts, when it is one language.
+     */
+    fun languageOf(item: MediaItem): String {
+        val fromName = languageOf(item.title)
+        if (fromName != "Original" || serverOf(item) !in setOf(3, 5)) return fromName
+        val audio = Server2Client.languageOf(item.languageBadge)
+        return if (audio.isBlank() || '+' in audio || audio == "Dual Audio" || audio == "Dubbed") fromName else audio
+    }
+
     /** The name to search for to find a title's other copies ("Moana" for "Moana - Bangla Dubbed"). */
     fun searchName(title: String): String = parse(title).name
+
+    /**
+     * A short name to show ("Sultan Salahuddin Ayyubi [Bangla] · Season 1") in place of an upload
+     * name ("Sultan Salahuddin Ayyubi (2026) S01 [Ep 01-92 ORG Bengali Dubbed Added]").
+     */
+    fun displayTitle(title: String): String {
+        val p = parse(title)
+        if (p.name.isBlank()) return title
+        val lang = if (p.language == "Original") "" else " [${p.language}]"
+        val season = when {
+            p.season.isBlank() -> ""
+            '-' in p.season -> " · Seasons ${p.season}"
+            else -> " · Season ${p.season}"
+        }
+        return p.name + lang + season
+    }
 
     /** The part of a name before its subtitle, for finding copies named only that ("Baahubali 2"). */
     fun mainName(title: String): String {
@@ -274,6 +301,17 @@ object TitleVersions {
 
     private fun sameTime(a: MediaItem, b: MediaItem, shape: Shape): Boolean =
         yearsMatch(a, b) || (shape == Shape.SERIES && seasonsExplainGap(a, b))
+
+    /**
+     * The name viewers see for a server: "Cinedor 1", "Cinedor 2"… The servers that give files to save
+     * (1, 2 and 4) come first, so the download list reads Cinedor 1, 2, 3 with no gap.
+     */
+    fun displayName(server: Int?): String = when (server) {
+        null -> ""
+        4 -> "Cinedor 3"
+        3 -> "Cinedor 4"
+        else -> "Cinedor $server"
+    }
 
     fun serverOf(item: MediaItem): Int = when {
         item.source.equals("movielinkbd", true) -> 2
@@ -383,6 +421,19 @@ object TitleVersions {
                 target.members.addAll(dub.members)
                 dub.mergedInto = target
             }
+        }
+        // Pass 2b: one server writes the whole name ("Maatrubhumi: May War Rest in Peace"), another only
+        // its first part ("Maatrubhumi"). Films only (a show's subtitle is often a spin-off: "Squid Game:
+        // The Challenge"), both dated the same year (within one), and only when exactly one film fits.
+        groups.filter { it.mergedInto == null && it.key.length >= 2 && it.shape == Shape.MOVIE }.forEach { long ->
+            val mk = long.members.map { parse(it.title).mainKey }.firstOrNull { it != long.key && it.length >= 3 } ?: return@forEach
+            val ly = long.years().takeIf { it.isNotEmpty() } ?: return@forEach
+            val short = byKey[mk].orEmpty().filter { s ->
+                s !== long && s.mergedInto == null && s.shape == long.shape &&
+                    s.years().let { sy -> sy.isNotEmpty() && sy.any { a -> ly.any { b -> kotlin.math.abs(a - b) <= 1 } } }
+            }.singleOrNull() ?: return@forEach
+            short.members.addAll(long.members)
+            long.mergedInto = short
         }
         // Pass 3: copies with the very same story are the same title under another name. MovieBox keeps
         // some dubs so ("OM Chapter 1: Udhiram … [Hindi]" is the Hindi of "O.M: Operation Mole"), and
@@ -515,8 +566,8 @@ object TitleVersions {
             val a = s.substringBefore('-').toIntOrNull() ?: return null
             return a..(s.substringAfter('-').toIntOrNull() ?: a)
         }
-        val curLang = languageOf(current.title)
-        val picked = all.groupBy { languageOf(it.title) }.map { (lang, copies) ->
+        val curLang = languageOf(current)
+        val picked = all.groupBy { languageOf(it) }.map { (lang, copies) ->
             if (lang == curLang) current
             else copies.sortedWith(
                 compareBy<MediaItem>(
@@ -533,7 +584,7 @@ object TitleVersions {
 
     /** The language ("Hindi"): each language is listed once. */
     @Suppress("UNUSED_PARAMETER")
-    fun versionLabel(item: MediaItem, all: List<MediaItem>): String = languageOf(item.title)
+    fun versionLabel(item: MediaItem, all: List<MediaItem>): String = languageOf(item)
 
     /** Original first, then the languages most people here pick, then the rest A to Z. */
     private val LANG_ORDER = listOf(
@@ -543,8 +594,8 @@ object TitleVersions {
 
     fun sort(list: List<MediaItem>): List<MediaItem> = list.sortedWith(
         compareBy<MediaItem>(
-            { LANG_ORDER.indexOf(languageOf(it.title)).let { i -> if (i < 0) LANG_ORDER.size else i } },
-            { languageOf(it.title) },
+            { LANG_ORDER.indexOf(languageOf(it)).let { i -> if (i < 0) LANG_ORDER.size else i } },
+            { languageOf(it) },
             { parse(it.title).season.substringBefore('-').toIntOrNull() ?: 0 },
             { serverOf(it) }
         )

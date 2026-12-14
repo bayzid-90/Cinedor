@@ -593,7 +593,7 @@ internal fun MovieDownloadBody(
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Server $server",
+                    com.example.data.remote.TitleVersions.displayName(server),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp),
                     color = TextPrimary
                 )
@@ -638,7 +638,7 @@ internal fun MovieDownloadBody(
                     )
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Server ${QualityLadder.serverOf(ch.stream) ?: 3}", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp), color = TextPrimary)
+                        Text(com.example.data.remote.TitleVersions.displayName(QualityLadder.serverOf(ch.stream) ?: 4), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp), color = TextPrimary)
                         Text(
                             listOf(prettySize(ch.stream.sizeText), ch.stream.audioLanguage).filter { it.isNotBlank() }.joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
@@ -684,7 +684,7 @@ internal fun MovieDownloadBody(
             if (files.isEmpty() && loading) {
                 // Wait: the spinner above is enough.
             } else if (files.isEmpty() && pageChoices.isNotEmpty()) {
-                // Server 3 / Server 5 / Server 4 (18+): each quality's download page opens inside the app; the file is saved by Cinedor.
+                // Server 4 (18+): each quality's download page opens inside the app; the file is saved by Cinedor.
                 item { SheetLabel("Quality", Modifier.padding(top = 4.dp)) }
                 items(pageChoices, key = { "page_${it.stream.downloadPage}" }) { ch -> PageRow(ch) }
             } else if (files.isEmpty()) {
@@ -1080,7 +1080,7 @@ internal fun DubVersionBody(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                listOf("Server ${tv.serverOf(v)}", v.year, if (same(v, current)) "Playing now" else "")
+                                listOf(tv.displayName(tv.serverOf(v)), v.year, if (same(v, current)) "Playing now" else "")
                                     .filter { it.isNotBlank() }.joinToString(" · "),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                                 color = DlMuted
@@ -1118,7 +1118,7 @@ internal fun DubVersionBody(
             ) {
                 Text(
                     if (isCurrent) "Playing · ${tv.versionLabel(picked, versions)}"
-                    else "Watch · ${tv.versionLabel(picked, versions)} · Server ${tv.serverOf(picked)}",
+                    else "Watch · ${tv.versionLabel(picked, versions)} · ${tv.displayName(tv.serverOf(picked))}",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
                     color = if (isCurrent) DlMuted else Color.White,
                     maxLines = 1,

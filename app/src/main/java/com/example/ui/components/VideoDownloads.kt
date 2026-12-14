@@ -271,7 +271,7 @@ internal fun DownloadSheetBody(
                     val qualityName = (step?.label?.let { l -> QualityLadder.variantOf(opt).let { v -> if (v.isNotBlank()) "$l $v" else l } })
                         ?: opt.quality.ifBlank { opt.label }.ifBlank { "Auto" }
                     val size = prettySize(opt.sizeText)
-                    val server = Regex("Server\\s*\\d").find(opt.label)?.value
+                    val server = QualityLadder.serverOf(opt)?.let { com.example.data.remote.TitleVersions.displayName(it) }
                         ?: opt.label.split("•").map { it.trim() }.lastOrNull { it.isNotBlank() && it != opt.quality }.orEmpty()
                     val sub = if (!exact) "Not available · downloads $actualLabel" else buildList {
                         if (server.isNotBlank()) add(server)

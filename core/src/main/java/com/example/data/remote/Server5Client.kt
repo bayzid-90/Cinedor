@@ -398,16 +398,16 @@ object Server5Client {
         return if (e.startsWith("http")) e else "https://play.ghostnet.click/e/" + e.removePrefix("e/")
     }
 
-    /** name, field with one id, field with one id per episode, player address of an id, its download page. */
-    private class Player(val name: String, val single: String, val multi: String, val watch: (String) -> String, val download: (String) -> String = { "" })
+    /** name, field with one id, field with one id per episode, player address of an id. */
+    private class Player(val name: String, val single: String, val multi: String, val watch: (String) -> String)
 
     private val players = listOf(
         Player("X", "xUrl", "xMultiUrl", ::ghostnet),
         Player("SR 5", "turboUrl", "turboMultiUrl", { "https://turbonewvid.com/t/$it" }),
         Player("SR 6", "abyssUrl", "abyssMultiUrl", { "https://abyss.rtally.xyz/?v=$it" }),
-        Player("SR 1", "filemoonUrl", "multiLinksDl", { "https://bysewihe.com/e/$it" }, { "https://bysewihe.com/download/$it" }),
-        Player("SR 2", "vidhideUrl", "multiLinksSl", { "https://vidhideplus.com/v/$it" }, { "https://vidhideplus.com/d/$it" }),
-        Player("SR 3", "streamwishUrl", "streamwishMultiUrl", { "https://hglink.to/e/$it" }, { "https://hglink.to/d/$it" }),
+        Player("SR 1", "filemoonUrl", "multiLinksDl", { "https://bysewihe.com/e/$it" }),
+        Player("SR 2", "vidhideUrl", "multiLinksSl", { "https://vidhideplus.com/v/$it" }),
+        Player("SR 3", "streamwishUrl", "streamwishMultiUrl", { "https://hglink.to/e/$it" }),
         Player("SR 7", "lulustreamUrl", "lulustreamMultiUrl", { "https://lulustream.com/e/$it" }),
         Player("SR 9", "vidaraUrl", "vidaraMultiUrl", { "https://vidara.to/e/$it" }),
         Player("SR 10", "vidmolyUrl", "vidmolyMultiUrl", { "https://vidmoly.org/embed-$it.html" }),
@@ -425,17 +425,17 @@ object Server5Client {
     }
 
     /**
-     * The links of a movie (episode = 0) or of one episode: the quality players first (XR / MR, a
-     * player page per quality), then the site's other players. Each quality's file page is the
-     * download page: on its quality's player, or on a save-only entry when no player has it.
+     * The links of a movie (episode = 0) or of one episode, for watching only: the quality players
+     * first (XR / MR, a player page per quality), then the site's other players. The site's file
+     * pages are not offered (downloads come from Servers 1, 2 and 4).
      */
     private fun linksOf(p: Post, episode: Int): List<StreamOption> {
         val o = p.raw
         val out = ArrayList<StreamOption>()
         val audio = p.dub.ifBlank { p.badge }
         val tag = if (p.isSeries && episode == 0) "Full season " else ""
-        fun add(quality: String, url: String, page: String) {
-            if (url.isNotBlank() && out.any { it.url == url }) return
+        fun add(quality: String, url: String) {
+            if (url.isBlank() || out.any { it.url == url }) return
             out += StreamOption(
                 id = "s5_${p.slug}_${episode}_${out.size}",
                 label = "$tag$quality • Server 5",
@@ -443,7 +443,6 @@ object Server5Client {
                 url = url,
                 format = Server3Client.FORMAT_WEB,
                 audioLanguage = audio,
-                downloadPage = page,
                 headers = mapOf("User-Agent" to MovieBoxDirectClient.CHROME_USER_AGENT)
             )
         }
@@ -452,15 +451,14 @@ object Server5Client {
             val copies = perEpisode(field).getOrNull((episode - 1).coerceAtLeast(0)).orEmpty()
             if (copies.isEmpty()) return@forEach
             val player = copies.firstNotNullOfOrNull { c -> xcloudPlayer(c).ifBlank { multicloudPlayer(c) }.takeIf { it.isNotBlank() } }.orEmpty()
-            add(quality, player, copies.first())
+            add(quality, player)
         }
         players.forEach { pl ->
             val id = if (episode > 0) ids(o.str(pl.multi)).getOrNull(episode - 1).orEmpty() else o.str(pl.single)
             if (id.isBlank()) return@forEach
-            add("HD", pl.watch(id), pl.download(id))
+            add("HD", pl.watch(id))
         }
-        // Players first: a save-only entry (no player) goes last, so it is never picked to play.
-        return out.sortedBy { if (it.url.isBlank()) 1 else 0 }
+        return out
     }
 
     /** Every season post of a show (same name and language), season number → slug. */

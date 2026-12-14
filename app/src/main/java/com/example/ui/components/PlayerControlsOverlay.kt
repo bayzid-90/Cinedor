@@ -2048,7 +2048,7 @@ private fun PanelOptionCard(
     if (LocalMenuRows.current) {
         val quiet = setOf("Available", "Original audio", "Dubbed", "Built-in", "Built-in audio", "Only this audio for this video", "AI", "1.0x")
         val hint = subtitle.split(" · ")
-            .filter { part -> part.isNotBlank() && part !in quiet && !part.startsWith("Link ") && !(part.length <= 6 && part == part.uppercase() && !part.contains(' ')) }
+            .filter { part -> part.isNotBlank() && part !in quiet && !part.startsWith("Cinedor ") && !(part.length <= 6 && part == part.uppercase() && !part.contains(' ')) }
             .joinToString(" · ")
         val rowShape = RoundedCornerShape(11.dp)
         Row(

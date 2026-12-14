@@ -140,13 +140,17 @@ private fun TvRoot(vm: TvViewModel) {
             player != null -> {
                 val channelInput by vm.channelInput.collectAsStateWithLifecycle()
                 val channelBanner by vm.channelBanner.collectAsStateWithLifecycle()
+                val playerMenu by vm.playerMenu.collectAsStateWithLifecycle()
                 PlayerScreen(
                     req = player!!,
                     onProgress = { pos, dur -> player?.let { vm.saveProgress(it, pos, dur) } },
                     onClose = vm::closePlayer,
                     onControlsVisible = { vm.playerControlsVisible = it },
                     channelInput = channelInput,
-                    channelBanner = channelBanner
+                    channelBanner = channelBanner,
+                    menuOpen = playerMenu,
+                    onMenu = vm::setPlayerMenu,
+                    onNext = vm::playNext
                 )
             }
             detail != null -> {

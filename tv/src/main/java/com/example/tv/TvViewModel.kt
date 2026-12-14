@@ -57,7 +57,9 @@ data class PlayRequest(
     val startPositionMs: Long = 0L,
     val isLive: Boolean = false,
     /** Live TV: the channel's number in the list (1, 2, 3 …), shown on screen and used by the remote. */
-    val channelNumber: Int = 0
+    val channelNumber: Int = 0,
+    /** A series: the episode after this one ("S1 E4"), or "" at the last one. */
+    val nextLabel: String = ""
 )
 
 data class DetailUi(
@@ -285,9 +287,21 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     return@launch
                 }
+                // The TV player plays files and HLS only: web-page players (Cinedor 4 / 5) are left out.
+                val playable = list.filter { s ->
+                    s.url.isNotBlank() && !s.format.equals(com.example.data.remote.Server3Client.FORMAT_WEB, true) &&
+                        !s.format.equals("EMBED", true)
+                }
+                if (playable.isEmpty()) {
+                    _detail.update { it?.copy(streamLoading = false, streamError = "This title plays only on the phone app right now.") }
+                    return@launch
+                }
                 _detail.update { it?.copy(streamLoading = false) }
-                val title = if (isMovie) item.title else "${item.title} · S$season E$episode"
-                _player.value = PlayRequest(title, list, captions, item, season, episode, startPositionMs)
+                val name = TitleVersions.displayTitle(item.title)
+                val title = if (isMovie) name else "$name · S$season E$episode"
+                val next = if (isMovie) null else nextEpisode(season, episode)
+                _player.value = PlayRequest(title, playable, captions, item, season, episode, startPositionMs,
+                    nextLabel = next?.let { (s, e) -> "S$s E$e" }.orEmpty())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -295,6 +309,30 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** The episode after [season] / [episode] from the open title's seasons, or null at the last one. */
+    private fun nextEpisode(season: Int, episode: Int): Pair<Int, Int>? {
+        val seasons = ((_detail.value?.detail as? Load.Ready)?.data?.seasons).orEmpty().sortedBy { it.seasonNumber }
+        val cur = seasons.firstOrNull { it.seasonNumber == season } ?: return null
+        val eps = cur.episodes.map { it.episode }.sorted()
+        eps.firstOrNull { it > episode }?.let { return season to it }
+        val nextSeason = seasons.firstOrNull { it.seasonNumber > season && it.episodes.isNotEmpty() } ?: return null
+        return nextSeason.seasonNumber to nextSeason.episodes.minOf { it.episode }
+    }
+
+    /** Plays the next episode of the series that is playing. */
+    fun playNext() {
+        val req = _player.value ?: return
+        val item = req.item ?: return
+        val (s, e) = nextEpisode(req.season, req.episode) ?: return
+        _detail.update { it?.copy(season = s) }
+        play(item, false, s, e)
+    }
+
+    // ---- The player's options panel (quality, next episode): opened with Up or Menu on the remote.
+    private val _playerMenu = MutableStateFlow(false)
+    val playerMenu: StateFlow<Boolean> = _playerMenu.asStateFlow()
+    fun setPlayerMenu(open: Boolean) { _playerMenu.value = open }
 
     /** Continue Watching: opens the title and resumes from the saved position. */
     fun resume(h: WatchHistoryItem) {
@@ -371,7 +409,14 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     /** Remote / keyboard keys while a live channel is playing. Returns true when the key was used. */
     fun onPlayerKey(keyCode: Int): Boolean {
         val req = _player.value ?: return false
-        if (!req.isLive) return false
+        if (!req.isLive) {
+            if (_playerMenu.value) return false
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_MENU, android.view.KeyEvent.KEYCODE_SETTINGS -> { _playerMenu.value = true; true }
+                android.view.KeyEvent.KEYCODE_DPAD_UP -> if (!playerControlsVisible) { _playerMenu.value = true; true } else false
+                else -> false
+            }
+        }
         return when (keyCode) {
             android.view.KeyEvent.KEYCODE_CHANNEL_UP, android.view.KeyEvent.KEYCODE_PAGE_UP -> { zap(+1); true }
             android.view.KeyEvent.KEYCODE_CHANNEL_DOWN, android.view.KeyEvent.KEYCODE_PAGE_DOWN -> { zap(-1); true }
@@ -387,6 +432,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closePlayer() {
         _player.value = null
+        _playerMenu.value = false
         _channelInput.value = ""
         _channelBanner.value = null
         playerControlsVisible = false

@@ -160,8 +160,8 @@ object Server3Client {
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val url = o.optString("url").takeIf { it.startsWith("http") && it != "null" }.orEmpty()
-            val download = o.optString("download").takeIf { it.startsWith("http") && it != "null" }.orEmpty()
-            if (url.isBlank() && download.isBlank()) return@mapNotNull null
+            // Watching only: the site's file pages are not offered (downloads come from Servers 1, 2 and 4).
+            if (url.isBlank()) return@mapNotNull null
             val quality = o.optString("quality").ifBlank { "Auto" }
             val pack = o.optBoolean("pack")
             StreamOption(
@@ -172,8 +172,7 @@ object Server3Client {
                 url = url,
                 format = FORMAT_WEB,
                 audioLanguage = Server2Client.languageOf(o.optString("language")).ifBlank { audioFallback },
-                sizeText = o.optString("size").takeIf { it != "null" }.orEmpty(),
-                downloadPage = download
+                sizeText = o.optString("size").takeIf { it != "null" }.orEmpty()
             )
         }
     }
@@ -252,6 +251,11 @@ object Server3Client {
             backdropUrl = item.backdropUrl.ifBlank { s.poster },
             description = item.description.ifBlank { s.synopsis },
             year = item.year.ifBlank { s.year },
+            // The copy's audio (its name doesn't say it): the language list shows it as that language.
+            // Its files' own language first ("Aaram [Malayalam]" on the page, Hindi files).
+            languageBadge = item.languageBadge.ifBlank {
+                s.streams.values.flatten().map { it.audioLanguage }.filter { it.isNotBlank() }.distinct().singleOrNull() ?: s.audio
+            },
             mediaType = if (s.isSeries) MediaCategoryType.SERIES else MediaCategoryType.MOVIE
         )
         return MediaDetail(

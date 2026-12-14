@@ -87,7 +87,7 @@ fun DetailScreen(
                         Spacer(Modifier.height(14.dp))
                     }
                     Text(
-                        item.title,
+                        TitleVersions.displayTitle(item.title),
                         color = TvColors.Text,
                         fontSize = dims.detailTitle,
                         fontWeight = FontWeight.Bold,
@@ -152,8 +152,8 @@ fun DetailScreen(
                         }
                     }
                     // Every dub: the ones MovieBox lists for this title plus the copies found by search.
-                    val versions = remember(item, detail?.dubs, ui.versions) {
-                        TitleVersions.merge(item, detail?.dubs.orEmpty(), ui.versions)
+                    val versions = remember(item, detail?.dubs, ui.versions, ui.season) {
+                        TitleVersions.merge(item, detail?.dubs.orEmpty(), ui.versions, if (ui.isMovie) 0 else ui.season)
                     }
                     if (versions.size > 1) {
                         Spacer(Modifier.height(18.dp))

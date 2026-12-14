@@ -78,8 +78,8 @@ object QualityLadder {
     data class Choice(val step: Step?, val server: Int?, val stream: StreamOption, val variant: String = "", val audio: String = "") {
         val title: String get() = (step?.label ?: stream.quality.ifBlank { "Auto" }) + if (variant.isNotBlank() && step != null) " $variant" else ""
         val badge: String? get() = step?.badge
-        // Viewers never see the word "Server": the two sources show as Link 1 / Link 2.
-        val serverText: String get() = server?.let { "Link $it" } ?: ""
+        // Viewers never see the word "Server": the sources show as Cinedor 1, Cinedor 2…
+        val serverText: String get() = com.example.data.remote.TitleVersions.displayName(server)
     }
 
     /**

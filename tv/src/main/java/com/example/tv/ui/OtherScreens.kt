@@ -317,7 +317,7 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                if (console == null) "Not loaded yet." else "Loaded. Server 2: " + (if (console.server2Url.isBlank()) "built-in" else "custom link"),
+                if (console == null) "Not loaded yet." else "Settings are up to date.",
                 color = TvColors.TextDim,
                 fontSize = 13.sp
             )

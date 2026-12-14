@@ -62,7 +62,7 @@ fun HeroHeader(item: MediaItem?, modifier: Modifier = Modifier) {
                     .fillMaxWidth(if (dims.compact) 1f else 0.55f)
             ) {
                 Text(
-                    item.title,
+                    com.example.data.remote.TitleVersions.displayTitle(item.title),
                     color = TvColors.Text,
                     fontSize = dims.heroTitle,
                     fontWeight = FontWeight.Bold,
