@@ -1,0 +1,12 @@
+name = "cinedor-bot"
+main = "cinedor-telegram-bot.js"
+compatibility_date = "2024-09-01"
+
+# Workers AI: the bot understands questions and stories with it (optional but recommended).
+[ai]
+binding = "AI"
+
+# Secrets (never put these in this file):
+#   wrangler secret put TELEGRAM_TOKEN    (the token from @BotFather)
+#   wrangler secret put WEBHOOK_SECRET    (any long random text: letters, numbers, _ and -)
+# Then open https://cinedor-bot.<your-account>.workers.dev/setup?key=<WEBHOOK_SECRET> once.

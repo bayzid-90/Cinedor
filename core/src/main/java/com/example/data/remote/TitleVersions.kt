@@ -475,8 +475,9 @@ object TitleVersions {
 
     /** The copy that stands for a group on a poster: the original language with a poster, newest season first. */
     private fun face(g: List<MediaItem>): MediaItem =
-        // Server 3 stands for a title only when no other server has its original (its videos are web pages).
-        g.firstOrNull { isOriginal(it) && it.posterUrl.isNotBlank() && serverOf(it) != 3 }
+        // Server 3 and Server 5 stand for a title only when no other server has its original
+        // (their videos are web pages, which start slower than files).
+        g.firstOrNull { isOriginal(it) && it.posterUrl.isNotBlank() && serverOf(it) !in setOf(3, 5) }
             ?: g.firstOrNull { isOriginal(it) && it.posterUrl.isNotBlank() }
             ?: g.firstOrNull { it.posterUrl.isNotBlank() } ?: g.first()
 

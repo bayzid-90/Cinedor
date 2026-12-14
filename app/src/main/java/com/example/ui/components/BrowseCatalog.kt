@@ -76,7 +76,7 @@ data class BrowseTarget(
 
 object BrowseCatalog {
     val languages = listOf(
-        BrowseTarget("language", "bangla", "বাংলা", "🇧🇩", listOf(Color(0xFF16A34A), Color(0xFFDC2626)), "Bangladesh",
+        BrowseTarget("language", "bangla", "Latest Bangla & Dubbed", "🇧🇩", listOf(Color(0xFF16A34A), Color(0xFFDC2626)), "Bangladesh",
             listOf("Bangla", "Bengali"), listOf("bangladesh"), listOf("bangla", "bengali")),
         BrowseTarget("language", "hindi", "Hindi", "🇮🇳", listOf(Color(0xFFF97316), Color(0xFF15803D)), "India",
             listOf("Hindi"), emptyList(), listOf("hindi")),
@@ -246,7 +246,11 @@ fun BrowsePage(
                         Column {
                             Text(target.label, color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 22.sp)
                             Text(
-                                if (target.kind == "country") "Movies & series from ${target.label}" else "Movies & series in ${target.label}",
+                                when {
+                                    target.kind == "language" && target.value == "bangla" -> "Bangla originals and Bangla dubbed, newest first"
+                                    target.kind == "country" -> "Movies & series from ${target.label}"
+                                    else -> "Movies & series in ${target.label}"
+                                },
                                 color = TextSecondary, fontSize = 12.5.sp
                             )
                         }

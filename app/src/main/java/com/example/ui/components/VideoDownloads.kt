@@ -128,7 +128,9 @@ internal fun enqueueVideoDownloadRecord(
             quality = quality,
             posterUrl = posterUrl,
             filePath = java.io.File(dir, fileName).absolutePath,
-            createdAt = System.currentTimeMillis()
+            createdAt = System.currentTimeMillis(),
+            silentMs = if (QualityLadder.serverOf(option) == 3) SERVER3_SILENT_MS
+                else downloadSilentMs(option.url, headers["Referer"].orEmpty(), option.id)
         )
         DownloadStore.add(context, record)
         record

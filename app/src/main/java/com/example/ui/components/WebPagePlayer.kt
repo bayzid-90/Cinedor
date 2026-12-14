@@ -263,10 +263,19 @@ fun WebPagePlayer(
 
     // A new video: pause Cinedor Music so both don't play together.
     LaunchedEffect(title) { com.example.music.MusicPlayer.pauseForVideo() }
-    // No video after 25 s: the link is dead (the site says "File not found") or the site is down.
+    // Some players make their video only after a tap on their own Play button, which the app's
+    // controls would cover. No video after 6 s: the app's controls step aside so that button can be
+    // tapped (pop-ups and other sites stay blocked); they come back as soon as the video starts.
+    var needTap by remember(stream.url, reload) { mutableStateOf(false) }
     LaunchedEffect(stream.url, reload, sitePlayer) {
         if (sitePlayer || !stream.url.startsWith("http")) return@LaunchedEffect
-        delay(25_000)
+        delay(6_000)
+        if (!gotVideo) needTap = true
+    }
+    // No video after 45 s (even with a tap): the link is dead (the site says "File not found") or the site is down.
+    LaunchedEffect(stream.url, reload, sitePlayer) {
+        if (sitePlayer || !stream.url.startsWith("http")) return@LaunchedEffect
+        delay(45_000)
         if (!gotVideo) failed()
     }
     // The picked speed stays when the video's frame changes.
@@ -376,7 +385,7 @@ fun WebPagePlayer(
 
         val small = PipState.inPip || PipState.inAppMini
         val playing = stream.url.startsWith("http")
-        val ours = playing && !sitePlayer
+        val ours = playing && !sitePlayer && (gotVideo || !needTap)
 
         // Next Episode near the end (credits): one tap starts the next one.
         val remaining = if (durationMs > 0L) durationMs - positionMs else Long.MAX_VALUE
@@ -517,6 +526,15 @@ fun WebPagePlayer(
             // The site's own player, the files list or the error box: the app's back / quality / full-screen bar on top.
             TopBar(title, stream, playable, isFullscreen, nextEpisodeLabel, onNextEpisode, onBack, onSelectStream, onToggleFullscreen,
                 Modifier.align(Alignment.TopCenter))
+            if (playing && needTap && !gotVideo && error == null) {
+                Text(
+                    "ভিডিও শুরু করতে মাঝখানের Play চাপুন",
+                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp)
+                        .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.7f))
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
         }
 
         // "Resumed from 12:34 · Start over" for a few seconds when continuing a video.

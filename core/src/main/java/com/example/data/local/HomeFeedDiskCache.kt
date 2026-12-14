@@ -131,10 +131,14 @@ class HomeFeedDiskCache(dir: File) {
         }
     }
 
-    private fun JSONArray?.toItems(): List<MediaItem> {
-        if (this == null) return emptyList()
-        return List(length()) { i ->
-            val o = getJSONObject(i)
+    private fun JSONArray?.toItems(): List<MediaItem> = readItems(this)
+        // A saved copy from before Cinedor 3 was switched off keeps none of its titles.
+        .filter { com.example.data.remote.Server4Client.enabled || !it.source.equals("bdhd", ignoreCase = true) }
+
+    private fun readItems(arr: JSONArray?): List<MediaItem> { val src = arr
+        if (src == null) return emptyList()
+        return List(src.length()) { i ->
+            val o = src.getJSONObject(i)
             val genres = o.optJSONArray("genres")
             MediaItem(
                 id = o.optString("id"),

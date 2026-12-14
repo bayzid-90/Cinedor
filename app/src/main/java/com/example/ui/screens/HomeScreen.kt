@@ -239,15 +239,14 @@ fun HomeScreen(
         }
     }
 
-    val trendingMovies = remember(allPool, selectedMovieSubTab) {
+    val trendingMovies = remember(allPool, selectedMovieSubTab, homeState.banglaLatest) {
         // Films only: never fill this row with series when there are no films.
         val moviesOnly = allPool.filter { it.isMovieLike }
         when (selectedMovieSubTab) {
-            "New Bengali" -> moviesOnly.filter {
-                it.title.contains("bengali", true) ||
-                    it.title.contains("bangla", true) ||
-                    it.languageBadge.contains("ben", true)
-            }.ifEmpty { moviesOnly.drop(3) }
+            // Bangla films from every server (original and Bangla dubbed); never other films.
+            "New Bengali" -> homeState.banglaLatest.filter { it.isMovieLike }.ifEmpty {
+                moviesOnly.filter { com.example.ui.components.BrowseCatalog.languageOf(it) == "bangla" }
+            }
             "Bollywood" -> moviesOnly.filter {
                 it.title.contains("hindi", true) ||
                     it.languageBadge.contains("hindi", true) ||
@@ -682,7 +681,10 @@ fun HomeScreen(
                                 .distinctBy { it.title.lowercase().trim() }
                                 .groupBy { com.example.ui.components.BrowseCatalog.languageOf(it) }
                             com.example.ui.components.BrowseCatalog.languages.forEach { lang ->
-                                val list = byLanguage[lang.value].orEmpty()
+                                // Bangla: every server's Bangla and Bangla-dubbed list first, then the ones on Home.
+                                val list = if (lang.value == "bangla")
+                                    (homeState.banglaLatest + byLanguage[lang.value].orEmpty()).distinctBy { it.title.lowercase().trim() }
+                                else byLanguage[lang.value].orEmpty()
                                 if (list.size >= 4) {
                                     item(key = "lang_row_" + lang.value) {
                                         SectionHeaderRow(
@@ -695,7 +697,7 @@ fun HomeScreen(
                                             contentPadding = PaddingValues(horizontal = 12.dp),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            items(list.take(20).distinctBy { "lr_${lang.value}_${it.source}_${it.id}" }, key = { "lr_${lang.value}_${it.source}_${it.id}" }) { item ->
+                                            items(list.take(if (lang.value == "bangla") 30 else 20).distinctBy { "lr_${lang.value}_${it.source}_${it.id}" }, key = { "lr_${lang.value}_${it.source}_${it.id}" }) { item ->
                                                 PosterCard(item = item, onClick = { onOpenMedia(item) })
                                             }
                                         }

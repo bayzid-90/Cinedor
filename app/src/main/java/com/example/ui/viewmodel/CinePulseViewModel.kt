@@ -70,7 +70,9 @@ data class HomeUiState(
     /** Trending from both servers (MovieBox + the worker), mixed, for the poster carousel. */
     val trendingAll: List<MediaItem> = emptyList(),
     /** Anime trending on AniList (Anime tab row); opening one finds it on Cinedor's servers. */
-    val aniTrending: List<MediaItem> = emptyList()
+    val aniTrending: List<MediaItem> = emptyList(),
+    /** "Latest Bangla & Dubbed": Bangla films and series and Bangla-dubbed ones from every server, newest first. */
+    val banglaLatest: List<MediaItem> = emptyList()
 )
 
 // Lists that didn't change keep the same object, so their folded copy is reused instead of
@@ -105,7 +107,8 @@ internal fun HomeUiState.folded(): HomeUiState {
         ranking = foldTitles(ranking),
         newUploads = foldTitles(newUploads),
         trendingAll = foldTitles(trendingAll),
-        aniTrending = foldTitles(aniTrending)
+        aniTrending = foldTitles(aniTrending),
+        banglaLatest = foldTitles(banglaLatest)
     )
 }
 
@@ -160,6 +163,15 @@ class CinePulseViewModel(
 
     /** Which source/language/safe-mode the feed on screen belongs to. */
     private var shownFeedKey: String? = null
+
+    /** Lists already fetched in this run, so going back to a tab or page shows it at once. */
+    private val memo = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<MediaItem>>>()
+    private fun prefsKey() = preferences.value.let { "${it.source.name}:${it.language.code}:${it.safeMode}" }
+    private fun memoGet(key: String, maxAgeMs: Long): List<MediaItem>? =
+        memo[key]?.takeIf { System.currentTimeMillis() - it.first < maxAgeMs }?.second
+    private fun memoPut(key: String, list: List<MediaItem>) {
+        if (list.isNotEmpty()) memo[key] = System.currentTimeMillis() to list
+    }
 
     private val _isDualSiteActive = MutableStateFlow(apiClient.isApiKeyConfigured)
     val isDualSiteActive: StateFlow<Boolean> = _isDualSiteActive.asStateFlow()
@@ -299,6 +311,7 @@ class CinePulseViewModel(
     }
 
     fun loadHome(forceRefresh: Boolean = false) {
+        if (forceRefresh) memo.clear()
         viewModelScope.launch {
             val prefs = preferences.value
             val feedKey = "${prefs.source.name}:${prefs.language.code}:${prefs.safeMode}"
@@ -337,6 +350,15 @@ class CinePulseViewModel(
                     val ranking = runCatching { apiClient.getRanking(prefs.source, prefs.safeMode, prefs.language.code) }
                         .getOrDefault(emptyList())
                     if (ranking.isNotEmpty()) _homeState.update { it.copy(ranking = ranking) }
+                }
+                // "Latest Bangla & Dubbed" row: every server's Bangla list (never blocks the feed).
+                launch {
+                    memoGet("bangla:${prefsKey()}:1", 30 * 60_000L)?.let { saved ->
+                        _homeState.update { it.copy(banglaLatest = saved) }
+                    }
+                    kotlinx.coroutines.delay(1_500L)
+                    val bangla = banglaLatest(1)
+                    if (bangla.isNotEmpty()) _homeState.update { it.copy(banglaLatest = bangla) }
                 }
                 val feed = apiClient.getHome(prefs.source, prefs.language, prefs.safeMode, forceRefresh)
                 shownFeedKey = feedKey
@@ -398,6 +420,7 @@ class CinePulseViewModel(
 
     private var homeTabJob: Job? = null
 
+
     /** Keeps a list only when it still belongs to the open tab (a slow old tab can't fill a new one). */
     private fun fillTab(tab: String, change: (HomeUiState) -> HomeUiState) =
         _homeState.update { if (it.selectedTab == tab) change(it) else it }
@@ -414,9 +437,15 @@ class CinePulseViewModel(
             _homeState.update { it.copy(filteredItems = emptyList(), isCategoryLoading = false) }
             return
         }
+        val tabKey = "tab:$tab:${prefsKey()}"
+        val saved = memoGet(tabKey, 60 * 60_000L)
+        if (saved != null) {
+            _homeState.update { it.copy(filteredItems = saved, isCategoryLoading = false, categoryPage = 1, categoryEnd = false) }
+            if (memoGet(tabKey, 10 * 60_000L) != null) return
+        }
         homeTabJob = viewModelScope.launch {
             val prefs = preferences.value
-            _homeState.update { it.copy(isCategoryLoading = true, filteredItems = emptyList()) }
+            if (saved == null) _homeState.update { it.copy(isCategoryLoading = true, filteredItems = emptyList()) }
             if (tab == "Upcoming") {
                 // Coming soon: server list first, MovieBox list next, then this year's newest titles.
                 val thisYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
@@ -431,10 +460,15 @@ class CinePulseViewModel(
                             apiClient.filterCatalog(prefs.source, "movies", "", thisYear.toString(), 1, prefs.safeMode)
                         }.getOrDefault(emptyList())
                     }
-                fillTab(tab) { it.copy(filteredItems = upcoming.distinctBy { it.id }, isCategoryLoading = false) }
+                val list = upcoming.distinctBy { it.id }
+                memoPut(tabKey, list)
+                if (saved == null || list.isNotEmpty()) fillTab(tab) { it.copy(filteredItems = list, isCategoryLoading = false) }
                 return@launch
             }
             val items = fetchCategoryPage(tab, 1)
+            memoPut(tabKey, items)
+            // A quiet refresh never swaps the list once the viewer has scrolled into more pages.
+            if (saved != null && (items.isEmpty() || _homeState.value.categoryPage > 1)) return@launch
             fillTab(tab) { it.copy(filteredItems = items, isCategoryLoading = false, categoryPage = 1, categoryEnd = items.isEmpty()) }
         }
     }
@@ -608,7 +642,13 @@ class CinePulseViewModel(
      * Category pages by language or country (MovieBox-style): asks the catalog for that country,
      * searches the language name, and keeps only matching titles.
      */
-    suspend fun browse(kind: String, value: String, type: String, page: Int): List<MediaItem> = kotlinx.coroutines.supervisorScope {
+    suspend fun browse(kind: String, value: String, type: String, page: Int): List<MediaItem> {
+        val key = "browse:$kind:$value:$type:$page:${prefsKey()}"
+        memoGet(key, 15 * 60_000L)?.let { return it }
+        return browseFresh(kind, value, type, page).also { memoPut(key, it) }
+    }
+
+    private suspend fun browseFresh(kind: String, value: String, type: String, page: Int): List<MediaItem> = kotlinx.coroutines.supervisorScope {
         val prefs = preferences.value
         val cats = when (type) { "Movies" -> listOf("movies"); "Series" -> listOf("tv"); else -> listOf("movies", "tv") }
         val info = com.example.ui.components.BrowseCatalog.find(kind, value)
@@ -637,6 +677,18 @@ class CinePulseViewModel(
                 async { runCatching { apiClient.search(k, page, ContentSource.MOVIELINKBD, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList()) }
             }
         }
+        // Bangla: every server's Bangla list (original and dubbed) comes first.
+        val banglaJob = async {
+            if (kind == "language" && value == "bangla" || kind == "country" && value == "bangladesh") {
+                runCatching { banglaLatest(page) }.getOrDefault(emptyList()).filter { item ->
+                    when (type) { "Movies" -> item.isMovieLike; "Series" -> item.isSeriesLike; else -> true }
+                }
+            } else emptyList()
+        }
+        // Other languages: Cinedor 3, 4 and 5's own lists of that language.
+        val ownJobs = serverLists(if (kind == "country") countryLang(value) else value, page).map { (on, block) ->
+            async { if (!on) emptyList() else kotlinx.coroutines.withTimeoutOrNull(15_000L) { runCatching { block() }.getOrNull() }.orEmpty() }
+        }
         // Titles already loaded on Home are sorted in automatically too.
         val homeFeed = (_homeState.value.feedState as? UiState.Success)?.data
         val loaded = if (page == 1 && homeFeed != null)
@@ -651,8 +703,77 @@ class CinePulseViewModel(
                     else -> true
                 }
             }
-        matched.distinctBy { it.title.lowercase().trim() }
-            .sortedByDescending { it.year.toIntOrNull() ?: 0 }
+        val own = ownJobs.flatMap { it.await() }
+            .filter { item -> value !in setOf("tamil", "telugu") || info?.matches(item) ?: true }
+            .filter { item ->
+                when (type) { "Movies" -> item.isMovieLike; "Series" -> item.isSeriesLike; else -> true }
+            }
+        val bangla = banglaJob.await()
+        bangla + (own + matched).distinctBy { it.title.lowercase().trim() }
+            .sortedByDescending { it.year.take(4).toIntOrNull() ?: 0 }
+    }
+
+    private fun countryLang(country: String) = when (country) {
+        "india" -> "hindi"; "usa", "uk" -> "english"; "korea" -> "korean"; else -> ""
+    }
+
+    /** Cinedor 3, 4 and 5's own list of a language (each server names its lists its own way). */
+    private fun serverLists(lang: String, page: Int): List<Pair<Boolean, suspend () -> List<MediaItem>>> {
+        val s3 = serverOn(ContentSource.MOVIENEST) && com.example.data.remote.Server3Client.enabled
+        val s4 = serverOn(ContentSource.BDHD) && com.example.data.remote.Server4Client.enabled
+        val s5 = serverOn(ContentSource.RTALLY) && com.example.data.remote.Server5Client.enabled
+        fun s3(c: String) = s3 to suspend { com.example.data.remote.Server3Client.catalog(c, page) }
+        fun s4(c: String) = s4 to suspend { com.example.data.remote.Server4Client.catalog(c, page) }
+        fun s5(c: String) = s5 to suspend { com.example.data.remote.Server5Client.catalog(c, page) }
+        return when (lang) {
+            "hindi" -> listOf(s3("bollywood"), s4("hindi"), s5("hindi"))
+            "english" -> listOf(s4("english"), s5("english"))
+            "korean" -> listOf(s3("korean"), s5("korean"))
+            "tamil", "telugu" -> listOf(s3("south"), s4("south"), s5("south"))
+            else -> emptyList()
+        }
+    }
+
+    /** True when the chosen server (or "All Servers") includes this one. */
+    private fun serverOn(s: ContentSource): Boolean = preferences.value.source.let { it == ContentSource.ALL || it == s }
+
+    /**
+     * "Latest Bangla & Dubbed": Bangla originals and Bangla-dubbed films and series from every
+     * server — each server's own Bangla list, Cinedor 1's Bangladeshi titles and Cinedor 2's
+     * Bangla / Bengali dubbed uploads — with no 18+ titles, one poster per title, newest first.
+     */
+    suspend fun banglaLatest(page: Int): List<MediaItem> {
+        val key = "bangla:${prefsKey()}:$page"
+        memoGet(key, 15 * 60_000L)?.let { return it }
+        return banglaLatestFresh(page).also { memoPut(key, it) }
+    }
+
+    private suspend fun banglaLatestFresh(page: Int): List<MediaItem> = kotlinx.coroutines.supervisorScope {
+        val prefs = preferences.value
+        fun job(on: Boolean, block: suspend () -> List<MediaItem>) = async {
+            if (!on) emptyList() else kotlinx.coroutines.withTimeoutOrNull(15_000L) { runCatching { block() }.getOrNull() }.orEmpty()
+        }
+        val s3 = job(serverOn(ContentSource.MOVIENEST) && com.example.data.remote.Server3Client.enabled) { com.example.data.remote.Server3Client.catalog("bangla", page) }
+        val s4 = job(serverOn(ContentSource.BDHD) && com.example.data.remote.Server4Client.enabled) { com.example.data.remote.Server4Client.catalog("bangla", page) }
+        val s5 = job(serverOn(ContentSource.RTALLY) && com.example.data.remote.Server5Client.enabled) { com.example.data.remote.Server5Client.catalog("bangla", page) }
+        val mb = listOf("movies", "tv").map { c ->
+            job(serverOn(ContentSource.MOVIEBOX)) { apiClient.filterCatalog(ContentSource.MOVIEBOX, c, "", "", page, prefs.safeMode, prefs.language.code, "Bangladesh") }
+        }
+        // Cinedor 2 has no Bangla list: its search finds the dubbed uploads (one page only).
+        val s2 = listOf("bangla dubbed", "bengali dubbed", "bangla").map { q ->
+            job(page == 1 && serverOn(ContentSource.MOVIELINKBD) && com.example.data.remote.Server2Client.enabled) { com.example.data.remote.Server2Client.search(q) }
+        }
+        // A server's Bangla list: Bangla or original audio (a Hindi copy listed there is left out).
+        fun ownList(l: List<MediaItem>) = l.filter { com.example.data.remote.TitleVersions.languageOf(it) in setOf("Bangla", "Original") }
+        // Search hits: only titles that really are Bangla (original or dubbed).
+        fun hits(l: List<MediaItem>) = l.filter { com.example.ui.components.BrowseCatalog.languageOf(it) == "bangla" }
+        val mixed = mixLists(
+            ownList(s4.await()), ownList(s5.await()), ownList(s3.await()),
+            ownList(mb[0].await()), hits(s2.flatMap { it.await() }), ownList(mb[1].await())
+        ).filter { !com.example.data.remote.CinePulseJsonParser.isAdult(it) && "Adult" !in it.genres }
+        // Newest year first; the servers' own order (newest uploads) is kept inside a year.
+        com.example.data.remote.TitleVersions.collapse(mixed)
+            .sortedByDescending { it.year.take(4).toIntOrNull() ?: 0 }
     }
 
     /** Plain catalog search used by Cinedor Ai to turn suggested titles into real posters. */
@@ -1225,9 +1346,10 @@ class CinePulseViewModel(
         return kotlinx.coroutines.coroutineScope {
             val s4 = async { runCatching { com.example.data.remote.Server4Client.searchAdult(query.trim()) }.getOrDefault(emptyList()) }
             val s5 = async { runCatching { com.example.data.remote.Server5Client.searchAdult(query.trim()) }.getOrDefault(emptyList()) }
+            val s3 = async { runCatching { com.example.data.remote.Server3Client.searchAdult(query.trim()) }.getOrDefault(emptyList()) }
             val main = runCatching { apiClient.search(query.trim(), 1, prefs.source, false, prefs.language.code) }.getOrDefault(emptyList())
                 .filter { com.example.data.remote.CinePulseJsonParser.isAdult(it) }
-            main + s4.await() + s5.await()
+            main + s4.await() + s5.await() + s3.await()
         }
     }
 

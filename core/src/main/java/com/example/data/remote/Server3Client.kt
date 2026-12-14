@@ -7,6 +7,9 @@ import com.example.data.model.MediaItem
 import com.example.data.model.SeasonInfo
 import com.example.data.model.StreamOption
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -102,11 +105,69 @@ object Server3Client {
         }.distinctBy { it.id }
     }
 
-    suspend fun home(page: Int = 1): List<MediaItem> = withContext(Dispatchers.IO) { items(get("/home?page=${page.coerceAtLeast(1)}")) }
+    suspend fun home(page: Int = 1): List<MediaItem> = noAdult(withContext(Dispatchers.IO) { items(get("/home?page=${page.coerceAtLeast(1)}")) })
 
     /** One page of a list of the site: "/movies", "/series", "/anime", "/category/bollywood"… */
-    suspend fun list(path: String, page: Int = 1): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun list(path: String, page: Int = 1): List<MediaItem> = noAdult(rawList(path, page))
+
+    private suspend fun rawList(path: String, page: Int): List<MediaItem> = withContext(Dispatchers.IO) {
         items(get("/list?path=" + enc(path) + "&page=" + page.coerceAtLeast(1)))
+    }
+
+    // ---------- 18+ ----------
+    // The site lists its 18+ titles among the normal ones (Home, Movies, search), and their names
+    // rarely say so. Its 18+ list is read (every page, kept 6 hours): those titles appear only in
+    // the PIN-locked 18+ Zone, never anywhere else.
+    private const val ADULT_PATH = "/adult"
+    @Volatile private var adultSet: Pair<Long, Set<String>>? = null
+    private val adultLock = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun adultSlugs(): Set<String> {
+        val fresh = { adultSet?.takeIf { System.currentTimeMillis() - it.first < 6 * 3600_000L }?.second }
+        fresh()?.let { return it }
+        return adultLock.withLock {
+            fresh()?.let { return@withLock it }
+            val found = withContext(Dispatchers.IO) {
+                items(get("/all?path=" + enc(ADULT_PATH) + "&pages=20")).ifEmpty {
+                    kotlinx.coroutines.coroutineScope {
+                        (1..15).map { n -> async { items(get("/list?path=" + enc(ADULT_PATH) + "&page=$n")) } }.flatMap { it.await() }
+                    }
+                }
+            }.map { slugOf(it) }.toSet()
+            if (found.isNotEmpty()) adultSet = System.currentTimeMillis() to found
+            found.ifEmpty { adultSet?.second.orEmpty() }
+        }
+    }
+
+    @Volatile private var warming = false
+    private fun warmAdult() {
+        if (warming) return
+        warming = true
+        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            try { adultSlugs() } catch (_: Throwable) {} finally { warming = false }
+        }
+    }
+
+    /** Leaves out the site's 18+ titles (and any whose name says 18+). */
+    private suspend fun noAdult(list: List<MediaItem>): List<MediaItem> {
+        if (list.isEmpty()) return list
+        // Never wait for the 18+ list here: use what is cached and fill it in the background.
+        val adult = adultSet?.second ?: run { warmAdult(); emptySet() }
+        if (adultSet != null && System.currentTimeMillis() - adultSet!!.first > 6 * 3600_000L) warmAdult()
+        return list.filter { slugOf(it) !in adult && !CinePulseJsonParser.isAdult(it) }
+    }
+
+    private fun asAdult(list: List<MediaItem>) = list.map { it.copy(genres = (it.genres + "Adult").distinct()) }
+
+    /** One page of the site's 18+ list (only for the 18+ Zone). */
+    suspend fun adult(page: Int): List<MediaItem> = asAdult(rawList(ADULT_PATH, page))
+
+    /** Search inside the site's 18+ titles (only for the 18+ Zone). */
+    suspend fun searchAdult(query: String): List<MediaItem> {
+        val hits = rawSearch(query)
+        if (hits.isEmpty()) return hits
+        val adult = adultSlugs()
+        return asAdult(hits.filter { slugOf(it) in adult || CinePulseJsonParser.isAdult(it) })
     }
 
     /** The app's category tabs, as lists of the site. */
@@ -133,7 +194,9 @@ object Server3Client {
         }
     }
 
-    suspend fun search(query: String): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String): List<MediaItem> = noAdult(rawSearch(query))
+
+    private suspend fun rawSearch(query: String): List<MediaItem> = withContext(Dispatchers.IO) {
         if (query.isBlank()) emptyList() else items(get("/search?q=" + enc(query.trim()) + "&pages=3"))
     }
 

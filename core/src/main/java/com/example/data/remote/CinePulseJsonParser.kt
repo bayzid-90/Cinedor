@@ -25,9 +25,9 @@ object CinePulseJsonParser {
     // Phrases that mark 18+ content anywhere in a title / path / genre.
     private val matureKeywords = listOf(
         "adult18plus", "18+", "(18)", "[18]", "hentai", "uncensored", "midnight", "erotic", "erotica",
-        "porn", "xxx", "nsfw", "ecchi", "taboo charming", "bible black", "inbo", "overflow",
+        "porn", "xxx", "nsfw", "ecchi", "taboo charming", "bible black",
         "seduction", "seductive", "sensual", "nude", "naked", "nudity", "uncut", "unrated",
-        "softcore", "hardcore", "lust", "hot web series", "bold web series", "adult web",
+        "softcore", "hardcore", "hot web series", "bold web series", "adult web",
         // Indian / Asian adult streaming labels
         "ullu", "kooku", "primeflix", "hotshots", "hotshot", "fliz", "rabbit movies", "hunters app",
         "besharams", "cineprime", "nuefliks", "voovi", "tadka prime", "triflicks", "atrangii",
@@ -37,7 +37,8 @@ object CinePulseJsonParser {
 
     // Short words matched as whole words only (so "Essex" or "Hotel" stay safe).
     private val matureWords = Regex(
-        "\\b(sex|sexy|sexual|adult|adults|bdsm|fetish|milf|nsfw|jav|av idol|r18|r-18|xxx)\\b"
+        // "inbo", "overflow" and "lust" are here (whole words) so "Rainbow", "Cluster" or "Illustrious" stay safe.
+        "\\b(sex|sexy|sexual|adult|adults|bdsm|fetish|milf|nsfw|jav|av idol|r18|r-18|xxx|inbo|overflow|lust)\\b"
     )
 
     /** True only for titles that are clearly 18+ (by title, genre or link). Used by the 18+ Zone. */

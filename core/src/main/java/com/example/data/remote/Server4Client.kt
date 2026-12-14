@@ -50,8 +50,10 @@ object Server4Client {
     /** The address that answered last: tried first next time. */
     @Volatile private var working: String? = null
 
-    @Volatile var allowed: Boolean = true
-    val enabled: Boolean get() = allowed
+    /** Server 4 is switched off for now: nothing of this site reaches the app (set to true to bring it back). */
+    const val SWITCHED_ON = false
+    @Volatile var allowed: Boolean = SWITCHED_ON
+    val enabled: Boolean get() = SWITCHED_ON && allowed
 
     fun isServer4(item: MediaItem): Boolean = item.source.equals(SOURCE, ignoreCase = true)
 
@@ -62,6 +64,7 @@ object Server4Client {
     private const val FIELDS = "id,slug,title,date,categories,content"
 
     private fun fetch(path: String): String? {
+        if (!enabled) return null
         val order = (listOfNotNull(working) + addresses).distinct()
         for (base in order) {
             val req = Request.Builder().url(base + path)

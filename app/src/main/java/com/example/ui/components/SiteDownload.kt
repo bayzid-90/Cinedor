@@ -165,7 +165,8 @@ fun SiteDownloadDialog(file: SiteFile, onClose: () -> Unit) {
                                 this@apply.url?.takeIf { it.startsWith("http") }?.let { put("Referer", it) }
                             }
                             val option = StreamOption(
-                                id = "s3_dl", label = file.quality, quality = file.quality, url = url,
+                                // Server 4's 18+ pages (".xdl.") are not Server 3: their files have no voice line.
+                                id = if (file.pageUrl.contains(".xdl.", true)) "s4_dl" else "s3_dl", label = file.quality, quality = file.quality, url = url,
                                 format = if (ext in setOf("mkv", "webm", "mov", "mp4")) ext.uppercase() else "MP4",
                                 headers = headers
                             )

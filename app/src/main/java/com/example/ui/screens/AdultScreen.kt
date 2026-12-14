@@ -380,7 +380,7 @@ private fun AdultTile(item: MediaItem, onClick: () -> Unit) {
         )
         Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
             Text(
-                item.title, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                adultCardTitle(item.title), color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp
             )
             if (item.year.isNotBlank()) Text(item.year.take(4), color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
@@ -403,4 +403,15 @@ private fun AdultTile(item: MediaItem, onClick: () -> Unit) {
             }
         }
     }
+}
+
+
+/** "18+⛔ - Exploits of a Young Don Juan (1986)" → "Exploits of a Young Don Juan": the poster says 18+ already. */
+internal fun adultCardTitle(raw: String): String {
+    val noTag = raw
+        .replace(Regex("[\\[(]\\s*18\\s*\\+\\s*[\\])]"), " ")
+        .replace(Regex("^[^\\p{L}\\p{N}]*18\\s*\\+[^\\p{L}\\p{N}]*"), "")
+        .replace(Regex("[\\p{So}\\p{Cn}\\uFE0F]"), " ")
+        .replace(Regex("\\s+"), " ").trim(' ', '-', '–', '|', ':')
+    return com.example.data.remote.TitleVersions.displayTitle(noTag.ifBlank { raw }).ifBlank { noTag.ifBlank { raw } }
 }

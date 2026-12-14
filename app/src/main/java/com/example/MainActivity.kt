@@ -107,7 +107,9 @@ class MainActivity : ComponentActivity() {
     /** Notification taps: our own notifications send "cinedor_link"; FCM tray notifications send the data keys. */
     private fun handlePushIntent(i: android.content.Intent?) {
         if (i == null) return
-        val link = i.getStringExtra("cinedor_link")?.ifBlank { null } ?: i.getStringExtra("link")?.ifBlank { null }
+        // A cinedor:// link opened from outside the app (a Telegram bot poster, a web page).
+        val opened = i.data?.takeIf { it.scheme == "cinedor" }?.toString()
+        val link = opened ?: i.getStringExtra("cinedor_link")?.ifBlank { null } ?: i.getStringExtra("link")?.ifBlank { null }
         val title = i.getStringExtra("title")
         if (title != null && i.getStringExtra("google.message_id") != null) {
             com.example.ui.components.NotificationInbox.add(
@@ -429,6 +431,12 @@ fun CinedorMainShell() {
                     "shorts", "reels" -> currentTab = CinedorTab.REELS
                     "mylist", "library", "list" -> currentTab = CinedorTab.MY_LIST
                     "me", "profile" -> currentTab = CinedorTab.ME
+                    // Download notifications: straight to Me › Downloads, over any open title.
+                    "downloads" -> {
+                        viewModel.closeDetail()
+                        currentTab = CinedorTab.ME
+                        com.example.ui.components.PushLink.mePage = "downloads"
+                    }
                     else -> { currentTab = CinedorTab.ME; com.example.ui.components.PushLink.mePage = page }
                 }
                 return@LaunchedEffect
@@ -695,6 +703,8 @@ fun CinedorMainShell() {
                     }
 
                     Box(modifier = Modifier.weight(1f)) {
+                        val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                        tabStates.SaveableStateProvider(if (currentTab == CinedorTab.ME) "MY_LIST" else currentTab.name) {
                         when (currentTab) {
                             CinedorTab.HOME -> HomeScreen(
                                 onPlayChannel = { viewModel.openTvChannel(it) },
@@ -836,6 +846,7 @@ fun CinedorMainShell() {
                                     currentTab = CinedorTab.EXPLORE
                                 }
                             )
+                        }
                         }
                     }
                 }

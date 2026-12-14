@@ -133,6 +133,13 @@ object CinedorDownloader {
         return id
     }
 
+    /** The link a download came from and the page that gave it (Referer), or null when unknown. */
+    fun sourceOf(context: Context, id: Long): Pair<String, String>? {
+        load(context)
+        val t = tasks[id] ?: return null
+        return t.url to (t.headers["Referer"] ?: t.headers["referer"]).orEmpty()
+    }
+
     /** (state, downloaded bytes, total bytes) */
     fun status(context: Context, id: Long): Triple<DownloadState, Long, Long> {
         load(context)
