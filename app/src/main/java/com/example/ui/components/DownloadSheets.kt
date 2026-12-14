@@ -615,6 +615,39 @@ internal fun MovieDownloadBody(
         }
     }
 
+    // Servers whose files are saved through their download page (opened inside the app).
+    val pageChoices = remember(streams) {
+        QualityLadder.choices(streams.filter { it.downloadPage.isNotBlank() && !it.isDownloadable() }).distinctBy { it.stream.downloadPage }
+    }
+    @Composable
+    fun PageRow(ch: QualityLadder.Choice) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(DlCard)
+                        .clickable { SiteDownloads.open = SiteFile(title, ch.title, ch.stream.downloadPage, posterUrl) }
+                        .padding(horizontal = 17.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        ch.title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                        color = TextPrimary,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(DlBadge).padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Server ${QualityLadder.serverOf(ch.stream) ?: 3}", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp), color = TextPrimary)
+                        Text(
+                            listOf(prettySize(ch.stream.sizeText), ch.stream.audioLanguage).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            color = DlMuted
+                        )
+                    }
+                }
+    }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -650,39 +683,10 @@ internal fun MovieDownloadBody(
             }
             if (files.isEmpty() && loading) {
                 // Wait: the spinner above is enough.
-            } else if (files.isEmpty() && streams.any { it.downloadPage.isNotBlank() }) {
-                // Server 3 / Server 4 (18+): each quality's download page of the site opens inside the app; the file is saved by Cinedor.
+            } else if (files.isEmpty() && pageChoices.isNotEmpty()) {
+                // Server 3 / Server 5 / Server 4 (18+): each quality's download page opens inside the app; the file is saved by Cinedor.
                 item { SheetLabel("Quality", Modifier.padding(top = 4.dp)) }
-                items(
-                    QualityLadder.choices(streams.filter { it.downloadPage.isNotBlank() }).distinctBy { it.stream.downloadPage },
-                    key = { "page_${it.stream.downloadPage}" }
-                ) { ch ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(DlCard)
-                            .clickable { SiteDownloads.open = SiteFile(title, ch.title, ch.stream.downloadPage, posterUrl) }
-                            .padding(horizontal = 17.dp, vertical = 15.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            ch.title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                            color = TextPrimary,
-                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(DlBadge).padding(horizontal = 12.dp, vertical = 7.dp)
-                        )
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Server ${QualityLadder.serverOf(ch.stream) ?: 3}", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp), color = TextPrimary)
-                            Text(
-                                listOf(prettySize(ch.stream.sizeText), ch.stream.audioLanguage).filter { it.isNotBlank() }.joinToString(" · "),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                                color = DlMuted
-                            )
-                        }
-                    }
-                }
+                items(pageChoices, key = { "page_${it.stream.downloadPage}" }) { ch -> PageRow(ch) }
             } else if (files.isEmpty()) {
                 item {
                     Text(
@@ -711,6 +715,11 @@ internal fun MovieDownloadBody(
                 }
                 item { SheetLabel("Quality", Modifier.padding(top = 4.dp)) }
                 items(rows, key = { "q_${it.step?.value}_${it.variant}_${it.stream.url}" }) { ch -> DownloadRow(ch) }
+                // The other servers' files that are saved through their download page (Server 3, Server 5).
+                if (pageChoices.isNotEmpty()) {
+                    item { SheetLabel("More servers", Modifier.padding(top = 4.dp)) }
+                    items(pageChoices, key = { "page_${it.stream.downloadPage}" }) { ch -> PageRow(ch) }
+                }
                 item { LocationRow() }
             }
         }

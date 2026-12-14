@@ -1605,7 +1605,17 @@ class CinePulseViewModel(
         }
         // Dubs kept as their own titles ("Scene [Tamil]") only come up when searched with the language.
         tv.remember(runCatching { apiClient.languageCopies(item, prefs.safeMode, prefs.language.code) }.getOrDefault(emptyList()))
-        return tv.of(item)
+        val found = tv.of(item)
+        // A copy of another server: MovieBox (Server 1) keeps its dubs inside its own title page, so
+        // they are read from Server 1's copy too. Then every copy lists the same languages.
+        if (tv.serverOf(item) == 1) return found
+        val s1 = found.filter { tv.serverOf(it) == 1 && it.id.isNotBlank() && it.id.all(Char::isDigit) }
+            .sortedBy { if (tv.languageOf(it.title) == "Original") 0 else 1 }.firstOrNull() ?: return found
+        val d = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+            runCatching { apiClient.getDetails(s1, prefs.safeMode, prefs.language.code) }.getOrNull()
+        } ?: return found
+        val dubs = tv.merge(d.item, d.dubs, emptyList())
+        return found + dubs.filter { v -> found.none { it.source == v.source && it.id == v.id } }
     }
 
     suspend fun streamsForEpisode(item: MediaItem, season: Int, episode: Int): Pair<List<StreamOption>, List<CaptionTrack>> {
@@ -1739,7 +1749,7 @@ class CinePulseViewModel(
                             (isMovie || (cur.selectedSeason == season && cur.selectedEpisode == episode))
                         if (!sameTarget) cur
                         else cur.copy(
-                            streams = (full.first + cur.streams).distinctBy { it.url },
+                            streams = (full.first + cur.streams).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } },
                             captions = if (cur.captions.isEmpty()) full.second else cur.captions
                         )
                     }

@@ -1134,7 +1134,7 @@ class CinePulseApiClient(
             }
             // The opened copy's own links stay first; Server 3's web pages go last (they play in a web view).
             val (s3Pages, s4Files, s5Pages) = webSite.await()
-            val all = (own + HlsVariants.expand((other + s4Files).distinctBy { it.url }) + s3Pages + s5Pages).distinctBy { it.url }
+            val all = (own + HlsVariants.expand((other + s4Files).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }) + s3Pages + s5Pages).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }
             val result = all to mb?.second.orEmpty()
             if (all.isNotEmpty()) streamCache[key] = TimedCacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
             return@supervisorScope result
@@ -1259,7 +1259,7 @@ class CinePulseApiClient(
             val filesDeferred = async { if (fast) emptyList() else runCatching { Server2Client.qualities(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList()) }
             // The 480p / 720p / 1080p / 4K files are added even when the player gave no link of its own.
             val own = runCatching { Server2Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList())
-                .let { base -> if (fast) base else (base + (withTimeoutOrNull(12_000L) { filesDeferred.await() }.orEmpty())).distinctBy { it.url } }
+                .let { base -> if (fast) base else (base + (withTimeoutOrNull(12_000L) { filesDeferred.await() }.orEmpty())).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } } }
             if (own.isNotEmpty() && fast) {
                 val quick = own.map { tagServer(it, 2) }.distinctBy { it.url } to emptyList<CaptionTrack>()
                 streamCache[streamCacheKey] = TimedCacheEntry(quick, System.currentTimeMillis() + CACHE_TTL_MS)
@@ -1269,7 +1269,7 @@ class CinePulseApiClient(
                 // Don't hold playback back long: the other server gets ~4 s more at most.
                 val mb = withTimeoutOrNull(4_000L) { mbDeferred.await() }.also { if (it == null) mbDeferred.cancel() }
                 val merged = HlsVariants.expand(
-                    (own.map { tagServer(it, 2) } + mb?.first.orEmpty().map { decorateStream(tagServer(it, 1)) } + server4Extra()).distinctBy { it.url }
+                    (own.map { tagServer(it, 2) } + mb?.first.orEmpty().map { decorateStream(tagServer(it, 1)) } + server4Extra()).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }
                 ) + server3Extra()
                 val result = merged to mb?.second.orEmpty()
                 streamCache[streamCacheKey] = TimedCacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
@@ -1479,10 +1479,10 @@ class CinePulseApiClient(
         }
 
         // "Auto" HLS links: each quality inside them becomes its own choice.
-        val uniqueStreams = collectedStreams.distinctBy { it.url }
+        val uniqueStreams = collectedStreams.distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }
         // Server 3's links are web pages: listed after every playable file, never picked first.
         val rankedStreams = ((if (fast) uniqueStreams else HlsVariants.expand(uniqueStreams))
-            .sortedByDescending { fastStartScore(it) } + server3Extra()).distinctBy { it.url }
+            .sortedByDescending { fastStartScore(it) } + server3Extra()).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }
         val dedupedCaptions = collectedCaptions.distinctBy { it.url }
 
         val result = rankedStreams to dedupedCaptions

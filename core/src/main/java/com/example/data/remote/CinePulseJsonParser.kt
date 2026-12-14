@@ -50,6 +50,19 @@ object CinePulseJsonParser {
         return !matureWords.containsMatchIn(lower)
     }
 
+    /**
+     * Type when the site gives none, only genres. "Drama" or "TV Movie" are ordinary film genres,
+     * so only an explicit series, K-/C-drama or anime genre makes it a show; otherwise it's a movie.
+     */
+    private fun typeFromGenres(genres: String): MediaCategoryType {
+        val g = genres.lowercase()
+        return when {
+            Regex("k-?drama|c-?drama|korean drama|chinese drama").containsMatchIn(g) -> MediaCategoryType.DRAMA
+            Regex("\\b(tv series|web series|series|tv show|season)\\b").containsMatchIn(g) -> MediaCategoryType.SERIES
+            else -> MediaCategoryType.MOVIE
+        }
+    }
+
     private fun JSONObject.firstNonBlank(vararg keys: String): String {
         for (key in keys) {
             val raw = opt(key)
@@ -106,7 +119,8 @@ object CinePulseJsonParser {
             "1" -> MediaCategoryType.MOVIE
             "2" -> MediaCategoryType.SERIES
             "6" -> MediaCategoryType.SHORT
-            else -> MediaCategoryType.fromRaw(rawType.ifBlank { obj.firstNonBlank("genre", "genres") })
+            "" -> typeFromGenres(obj.firstNonBlank("genre", "genres"))
+            else -> MediaCategoryType.fromRaw(rawType)
         }.let { t ->
             // "Season 2", "S01", "Web Series" in the title: it's a series even if the site says movie.
             if (t == MediaCategoryType.MOVIE &&

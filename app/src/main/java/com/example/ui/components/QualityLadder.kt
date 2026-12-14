@@ -75,19 +75,27 @@ object QualityLadder {
         if (Regex("hevc|x265|10\\s?-?bit", RegexOption.IGNORE_CASE).containsMatchIn(option.quality + " " + option.label)) "HEVC" else ""
 
     /** One choice per quality, variant (HEVC) AND server, so 720p and 720p HEVC, Server 1 and 2 all show. */
-    data class Choice(val step: Step?, val server: Int?, val stream: StreamOption, val variant: String = "") {
+    data class Choice(val step: Step?, val server: Int?, val stream: StreamOption, val variant: String = "", val audio: String = "") {
         val title: String get() = (step?.label ?: stream.quality.ifBlank { "Auto" }) + if (variant.isNotBlank() && step != null) " $variant" else ""
         val badge: String? get() = step?.badge
         // Viewers never see the word "Server": the two sources show as Link 1 / Link 2.
         val serverText: String get() = server?.let { "Link $it" } ?: ""
     }
 
+    /**
+     * Every server's links, one per quality, variant, server AND language. With [preferAudio] (the
+     * language playing now) its links come first; the other servers' links in other languages
+     * follow (each shows its language), so no server's qualities are hidden.
+     */
     fun choices(streams: List<StreamOption>, preferAudio: String? = null): List<Choice> {
-        val pool = preferAudio?.let { a -> streams.filter { it.audioLanguage == a }.ifEmpty { streams } } ?: streams
-        return pool
-            .groupBy { Triple(stepFor(valueOf(it))?.value ?: 0, serverOf(it) ?: 0, variantOf(it)) }
-            .map { (key, list) -> Choice(stepFor(key.first), serverOf(list.first()), list.first(), key.third) }
-            .sortedWith(compareByDescending<Choice> { it.step?.value ?: 0 }.thenBy { it.variant }.thenBy { it.server ?: 0 })
+        val pool = streams
+        val byQuality = compareByDescending<Choice> { it.step?.value ?: 0 }.thenBy { it.variant }.thenBy { it.server ?: 0 }
+        val all = pool
+            .groupBy { listOf(stepFor(valueOf(it))?.value ?: 0, serverOf(it) ?: 0, variantOf(it), it.audioLanguage) }
+            .map { (key, list) -> Choice(stepFor(key[0] as Int), serverOf(list.first()), list.first(), key[2] as String, list.first().audioLanguage) }
+        if (preferAudio == null) return all.sortedWith(byQuality)
+        val (same, other) = all.partition { it.audio == preferAudio }
+        return same.sortedWith(byQuality) + other.sortedWith(byQuality)
     }
 
     /** Same idea for video tracks inside an HLS stream (labels like "720p"). */

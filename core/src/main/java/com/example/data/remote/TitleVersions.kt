@@ -495,7 +495,7 @@ object TitleVersions {
      * the copies found on both servers. One entry per language (and season, when the copies are
      * split by season); the open one wins its slot, then Server 1, then Server 2.
      */
-    fun merge(current: MediaItem, dubs: List<com.example.data.model.DubInfo>, found: List<MediaItem>): List<MediaItem> {
+    fun merge(current: MediaItem, dubs: List<com.example.data.model.DubInfo>, found: List<MediaItem>, season: Int = 0): List<MediaItem> {
         val base = baseTitle(current.title)
         val fromDubs = dubs.map { d ->
             current.copy(
@@ -505,20 +505,35 @@ object TitleVersions {
                 title = if (d.original) base else "$base [${d.language}]"
             )
         }
-        val all = listOf(current) + (found + fromDubs).sortedBy { serverOf(it) }
-        return sort(
-            all.distinctBy { it.source.lowercase() + ":" + it.id }
-                .distinctBy { languageOf(it.title) + "|" + parse(it.title).season }
-        )
+        val all = (listOf(current) + (found + fromDubs).sortedBy { serverOf(it) }).distinctBy { it.source.lowercase() + ":" + it.id }
+        // One entry per language (not one per server and season): the copy playing now for its own
+        // language; for the others the copy that holds the season being watched, a copy of the whole
+        // show (no season mark, or the widest range) before a single season, Server 1 first.
+        fun range(m: MediaItem): IntRange? {
+            val s = parse(m.title).season
+            if (s.isEmpty()) return null
+            val a = s.substringBefore('-').toIntOrNull() ?: return null
+            return a..(s.substringAfter('-').toIntOrNull() ?: a)
+        }
+        val curLang = languageOf(current.title)
+        val picked = all.groupBy { languageOf(it.title) }.map { (lang, copies) ->
+            if (lang == curLang) current
+            else copies.sortedWith(
+                compareBy<MediaItem>(
+                    { m -> val r = range(m); if (season <= 0 || r == null || season in r) 0 else 1 },
+                    { m -> val r = range(m); if (r == null || r.last > r.first) 0 else 1 },
+                    // Two shows can share a name ("Kingdom" 2019 and 2025): the copy nearest in year.
+                    { m -> val a = yearOf(m); val b = yearOf(current); if (a == null || b == null) 0 else kotlin.math.abs(a - b) },
+                    { serverOf(it) }
+                )
+            ).first()
+        }
+        return sort(picked)
     }
 
-    /** "Hindi", or "Hindi · S2" when this title's copies are split by season. */
-    fun versionLabel(item: MediaItem, all: List<MediaItem>): String {
-        val lang = languageOf(item.title)
-        val seasons = all.map { parse(it.title).season }.distinct()
-        val s = parse(item.title).season
-        return if (seasons.size > 1 && s.isNotEmpty()) "$lang · S$s" else lang
-    }
+    /** The language ("Hindi"): each language is listed once. */
+    @Suppress("UNUSED_PARAMETER")
+    fun versionLabel(item: MediaItem, all: List<MediaItem>): String = languageOf(item.title)
 
     /** Original first, then the languages most people here pick, then the rest A to Z. */
     private val LANG_ORDER = listOf(

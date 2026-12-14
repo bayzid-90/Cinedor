@@ -115,9 +115,11 @@ object Server2Client {
             val path = o.optString("path")
             val title = o.optString("title")
             if (path.isBlank() || title.isBlank()) return@mapNotNull null
+            // "/drama/" holds Korean films too ("Mantis (2025) [ORG Hindi]"): there only a season or
+            // episode mark in the title makes it a series; the detail page settles the rest.
             val series = !path.startsWith("/movie/") &&
-                (path.startsWith("/series/") || path.startsWith("/drama/") || path.startsWith("/anime/") ||
-                    Regex("(?i)season|episode|\\bS\\d+|web.?series").containsMatchIn(title))
+                (path.startsWith("/series/") || path.startsWith("/anime/") ||
+                    Regex("(?i)season|episode|\\bS\\d+|\\bep\\s?\\d|web.?series").containsMatchIn(title))
             TitleEdits.apply(MediaItem(
                 id = path,
                 title = title,

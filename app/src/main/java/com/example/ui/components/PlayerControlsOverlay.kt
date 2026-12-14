@@ -1235,14 +1235,22 @@ internal fun CinedorPlayerControlsOverlay(
                                                                 }
                                     // Every link of every server (1080p Server 1, 720p Server 2…); when the
                                     // video has its own quality levels above, the OTHER links are listed too.
-                                    val streamChoices = QualityLadder.choices(streams, selectedStream.audioLanguage)
+                                    val streamChoices = QualityLadder.choices(
+                                        // Save-only entries (a download page, no player) are not playable choices.
+                                        streams.filter { it.url.isNotBlank() }.ifEmpty { streams }, selectedStream.audioLanguage
+                                    )
                                         .filter { !useTracks || it.stream.url != selectedStream.url }
                                     if (!useTracks || streamChoices.isNotEmpty()) {
                                         items(streamChoices, key = { "qc_" + it.stream.url }) { choice ->
                                             PanelOptionCard(
                                                 title = choice.title,
                                                 badge = choice.badge,
-                                                subtitle = if (PremiumAccess.isLocked(choice.stream)) "Premium" else listOf(choice.serverText, choice.stream.format.uppercase())
+                                                subtitle = if (PremiumAccess.isLocked(choice.stream)) "Premium" else listOf(
+                                                    choice.serverText,
+                                                    // Another language than the one playing: said, so the viewer knows the audio changes.
+                                                    choice.audio.takeIf { it.isNotBlank() && it != selectedStream.audioLanguage }.orEmpty(),
+                                                    choice.stream.format.uppercase()
+                                                )
                                                     .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Available" },
                                                 selected = !useTracks && choice.stream.url == selectedStream.url,
                                                 compact = !isFullscreen,

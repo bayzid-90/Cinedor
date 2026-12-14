@@ -257,8 +257,8 @@ fun DetailPlayerScreen(
         initialValue = com.example.data.remote.TitleVersions.of(versionsItem),
         versionsItem.id, versionsItem.title
     ) { value = runCatching { onFindVersions(versionsItem) }.getOrDefault(value) }
-    val versions = remember(versionsItem, titleDubs, foundCopies) {
-        com.example.data.remote.TitleVersions.merge(versionsItem, titleDubs, foundCopies)
+    val versions = remember(versionsItem, titleDubs, foundCopies, state.selectedSeason) {
+        com.example.data.remote.TitleVersions.merge(versionsItem, titleDubs, foundCopies, state.selectedSeason)
     }
     val versionLabels = remember(versions) { versions.map { com.example.data.remote.TitleVersions.versionLabel(it, versions) } }
 
