@@ -287,13 +287,15 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     return@launch
                 }
-                // The TV player plays files and HLS only: web-page players (Cinedor 4 / 5) are left out.
+                // The TV player plays files and HLS only: web-page players (Cinedor 4 / 5) are left out, and so
+                // are Server 4's files (they can't be streamed, only downloaded on the phone).
                 val playable = list.filter { s ->
                     s.url.isNotBlank() && !s.format.equals(com.example.data.remote.Server3Client.FORMAT_WEB, true) &&
-                        !s.format.equals("EMBED", true)
+                        !s.format.equals("EMBED", true) && !s.format.equals(com.example.data.remote.Server4Client.FORMAT_PAGE, true) &&
+                        !Regex("Server\\s*4\\b", RegexOption.IGNORE_CASE).containsMatchIn(s.label)
                 }
                 if (playable.isEmpty()) {
-                    _detail.update { it?.copy(streamLoading = false, streamError = "This title plays only on the phone app right now.") }
+                    _detail.update { it?.copy(streamLoading = false, streamError = "This version can't be streamed. Pick another language, or download it in the Cinedor phone app.") }
                     return@launch
                 }
                 _detail.update { it?.copy(streamLoading = false) }
@@ -318,6 +320,12 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         eps.firstOrNull { it > episode }?.let { return season to it }
         val nextSeason = seasons.firstOrNull { it.seasonNumber > season && it.episodes.isNotEmpty() } ?: return null
         return nextSeason.seasonNumber to nextSeason.episodes.minOf { it.episode }
+    }
+
+    /** A video sent from the Cinedor phone app on the same Wi-Fi: plays right away. */
+    fun playCast(c: LanReceiver.Cast) {
+        _playerMenu.value = false
+        _player.value = PlayRequest(c.title, c.streams, c.captions, null, startPositionMs = c.positionMs)
     }
 
     /** Plays the next episode of the series that is playing. */

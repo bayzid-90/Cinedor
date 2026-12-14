@@ -91,6 +91,19 @@ class TvMainActivity : ComponentActivity() {
         }
     }
 
+    // "Play on TV" from the phone app: listens on the Wi-Fi while Cinedor TV is on screen.
+    override fun onStart() {
+        super.onStart()
+        LanReceiver.onCast = { vm.playCast(it) }
+        LanReceiver.start(this, "Cinedor TV · " + (android.os.Build.MODEL ?: "TV"))
+    }
+
+    override fun onStop() {
+        LanReceiver.stop()
+        LanReceiver.onCast = null
+        super.onStop()
+    }
+
     private val usedKeys = HashSet<Int>()
 
     /** Live TV: channel keys, up/down and number keys are handled here, before the video view sees them. */

@@ -126,4 +126,6 @@ object PipState {
     var seekBy: ((Long) -> Unit)? = null
     /** Set by the player: play / pause (used by the PiP window button). */
     var togglePlay: (() -> Unit)? = null
+    /** Where the video playing now is (ms), for sending it to the TV at the same spot. */
+    var position: (() -> Long)? = null
 }

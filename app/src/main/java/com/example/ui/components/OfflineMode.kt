@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -48,17 +49,31 @@ private fun Context.isOnlineNow(): Boolean {
 }
 
 /**
+ * A real check for phones that wrongly say "no network" (some phones keep an app's network cut for a
+ * while after it comes back from the background): a tiny request that only succeeds with internet.
+ */
+private suspend fun reachesInternet(): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    runCatching {
+        val c = java.net.URL("https://connectivitycheck.gstatic.com/generate_204").openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 3000; c.readTimeout = 3000; c.instanceFollowRedirects = false
+        try { c.responseCode in 200..399 } finally { c.disconnect() }
+    }.getOrDefault(false)
+}
+
+/**
  * Live "is the phone online" state.
  * Some phones cut an app's network while it is in the background (battery / data saver), and
- * Android doesn't always say "online again" when you come back. So the state is re-checked every
- * time the app returns to the screen, re-checked every 2 s while offline, and "offline" is only
- * shown after it has lasted a few seconds (no false "no internet" after switching apps).
+ * Android doesn't always say "online again" when you come back. So:
+ *  - nothing is decided while the app is in the background, and coming back starts afresh;
+ *  - "offline" is only shown after it has lasted ~8 s with the app open,
+ *  - and only when a real request also fails (the phone's own report can be wrong).
  */
 @Composable
 fun rememberIsOnline(): Boolean {
     val context = LocalContext.current
     var rawOnline by remember { mutableStateOf(context.isOnlineNow()) }
     var shownOnline by remember { mutableStateOf(true) }
+    var resumedAt by remember { mutableStateOf(0L) }
     DisposableEffect(Unit) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val callback = object : ConnectivityManager.NetworkCallback() {
@@ -71,29 +86,36 @@ fun rememberIsOnline(): Boolean {
         runCatching { cm?.registerDefaultNetworkCallback(callback) }
         onDispose { runCatching { cm?.unregisterNetworkCallback(callback) } }
     }
-    // Re-check whenever the app comes back to the front.
+    // Coming back to the app: show the app (not "offline") and check again from the start.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) rawOnline = context.isOnlineNow()
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                shownOnline = true
+                rawOnline = context.isOnlineNow()
+                resumedAt = System.currentTimeMillis()
+            }
         }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
-    LaunchedEffect(rawOnline) {
+    LaunchedEffect(rawOnline, resumedAt) {
         if (rawOnline) {
             shownOnline = true
-        } else {
-            // Keep checking; only call it "offline" if it is still offline after ~8 seconds
-            // (after the app was in the background the phone can need a few seconds to reconnect).
-            repeat(4) {
-                kotlinx.coroutines.delay(2000)
-                if (context.isOnlineNow()) { rawOnline = true; return@LaunchedEffect }
-            }
-            shownOnline = false
-            while (!context.isOnlineNow()) kotlinx.coroutines.delay(2000)
-            rawOnline = true
+            return@LaunchedEffect
         }
+        // Wait until the app is on screen: nothing is decided in the background.
+        lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
+        // Give the phone ~8 s to reconnect, then confirm with a real request before saying "offline".
+        repeat(4) {
+            kotlinx.coroutines.delay(2000)
+            if (context.isOnlineNow()) { rawOnline = true; return@LaunchedEffect }
+        }
+        if (reachesInternet()) { shownOnline = true; rawOnline = true; return@LaunchedEffect }
+        shownOnline = false
+        while (!context.isOnlineNow() && !reachesInternet()) kotlinx.coroutines.delay(3000)
+        shownOnline = true
+        rawOnline = true
     }
     return shownOnline
 }

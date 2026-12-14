@@ -624,7 +624,7 @@ private fun TopBar(
             Icon(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", tint = Color.White, modifier = Modifier.size(20.dp))
         }
         Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (playable.size > 1 || (stream.url.isBlank() && playable.isNotEmpty())) {
+        if (playable.size > 1 || (playable.isNotEmpty() && playable.none { it.url == stream.url })) {
             var open by remember { mutableStateOf(false) }
             Box {
                 Text(
@@ -662,8 +662,14 @@ fun DownloadOnlyPlayer(
     isFullscreen: Boolean,
     onBack: () -> Unit,
     onToggleFullscreen: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Links of other languages that do play (picked from the quality menu). */
+    others: List<StreamOption> = emptyList(),
+    onSelectStream: (StreamOption) -> Unit = {}
 ) {
+    // A file (Server 4) is saved by Cinedor's own downloader; a site page opens inside the app.
+    val isFile = !stream.format.equals(com.example.data.remote.Server4Client.FORMAT_PAGE, true)
+    val context = androidx.compose.ui.platform.LocalContext.current
     Box(modifier.fillMaxSize().background(Color.Black)) {
         Surface(
             shape = RoundedCornerShape(14.dp),
@@ -671,22 +677,91 @@ fun DownloadOnlyPlayer(
             modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp)
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("এই ভিডিওটি শুধু ডাউনলোড করা যায়", style = MaterialTheme.typography.titleSmall, color = TextPrimary, textAlign = TextAlign.Center)
+                Text(if (isFile) "নামিয়ে দেখুন" else "এই ভিডিওটি শুধু ডাউনলোড করা যায়", style = MaterialTheme.typography.titleSmall, color = TextPrimary, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Download চাপলে সাইটের পেজ অ্যাপের ভেতরে খুলবে; সেখান থেকে ফাইল Me › Downloads এ সেভ হবে।",
+                    if (isFile) "এই সার্ভারের ফাইল পুরো নামার পরেই চলে। নিচে চাপলে অ্যাপেই নামবে, শেষ হলে নিজে থেকেই চালু হবে।" +
+                        (if (others.isNotEmpty()) " অন্য ভাষায় এখনই দেখতে উপরের কোয়ালিটি মেনু থেকে বেছে নিন।" else "")
+                    else "Download চাপলে সাইটের পেজ অ্যাপের ভেতরে খুলবে; সেখান থেকে ফাইল Me › Downloads এ সেভ হবে।",
                     style = MaterialTheme.typography.labelSmall, color = TextSecondary, textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(10.dp))
-                GradientButton(Icons.Rounded.Download, "Download") {
-                    SiteDownloads.open = SiteFile(title.substringBefore(" • "), stream.quality, stream.downloadPage.ifBlank { stream.url })
+                if (isFile) {
+                    WatchAfterDownload(title.substringBefore(" • "), stream)
+                } else {
+                    GradientButton(Icons.Rounded.Download, "Download") {
+                        SiteDownloads.open = SiteFile(title.substringBefore(" • "), stream.quality, stream.downloadPage.ifBlank { stream.url })
+                    }
                 }
             }
         }
         TopBar(
-            title = title, stream = stream, playable = emptyList(), isFullscreen = isFullscreen,
+            title = title, stream = stream, playable = others, isFullscreen = isFullscreen,
             nextEpisodeLabel = null, onNextEpisode = null, onBack = onBack,
-            onSelectStream = {}, onToggleFullscreen = onToggleFullscreen, modifier = Modifier.align(Alignment.TopCenter)
+            onSelectStream = onSelectStream, onToggleFullscreen = onToggleFullscreen, modifier = Modifier.align(Alignment.TopCenter)
+        )
+    }
+}
+
+
+/** Downloads started from the player ("download and watch"), by link: followed even after leaving the screen. */
+private object WatchDownloads {
+    val byUrl = java.util.concurrent.ConcurrentHashMap<String, DownloadRecord>()
+}
+
+/**
+ * Server 4 files only play once fully saved. This downloads the file inside the app (it also stays
+ * in Me › Downloads), shows how far it is, and starts playing it as soon as it is complete.
+ */
+@Composable
+private fun WatchAfterDownload(title: String, stream: StreamOption) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var record by remember(stream.url) { mutableStateOf(WatchDownloads.byUrl[stream.url]) }
+    var progress by remember(stream.url) { mutableStateOf(Triple(DownloadState.QUEUED, 0L, 0L)) }
+    val rec = record
+    if (rec == null) {
+        val size = prettySize(stream.sizeText).takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+        GradientButton(Icons.Rounded.Download, "Download করে দেখুন (${stream.quality.ifBlank { "HD" }}$size)") {
+            val r = enqueueVideoDownloadRecord(context, title, stream)
+            if (r == null) {
+                android.widget.Toast.makeText(context, "Download couldn't start. Try again.", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                WatchDownloads.byUrl[stream.url] = r
+                record = r
+            }
+        }
+        return
+    }
+    androidx.compose.runtime.LaunchedEffect(rec.id) {
+        while (true) {
+            val st = CinedorDownloader.status(context, rec.id)
+            progress = st
+            if (st.first == DownloadState.DONE) {
+                OfflinePlayback.record = rec
+                break
+            }
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    val (state, done, total) = progress
+    val fraction = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { fraction },
+            color = com.example.ui.theme.CinetorRed,
+            trackColor = Color.White.copy(alpha = 0.15f),
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+        )
+        Spacer(Modifier.height(8.dp))
+        val mb = { b: Long -> if (b >= 1L shl 30) String.format(java.util.Locale.US, "%.2f GB", b / 1073741824.0) else "${b shr 20} MB" }
+        Text(
+            when (state) {
+                DownloadState.DONE -> "নামা শেষ, চালু হচ্ছে…"
+                DownloadState.FAILED -> "নামানো যায়নি। Me › Downloads থেকে আবার চেষ্টা করুন।"
+                DownloadState.PAUSED -> "থেমে আছে · Me › Downloads থেকে চালু করুন"
+                else -> if (total > 0) "নামছে ${(fraction * 100).toInt()}% · ${mb(done)} / ${mb(total)}" else "নামা শুরু হচ্ছে…"
+            },
+            style = MaterialTheme.typography.labelSmall, color = TextSecondary, textAlign = TextAlign.Center
         )
     }
 }

@@ -316,6 +316,8 @@ fun DetailPlayerScreen(
         com.example.ui.components.CastSheet(
             title = (castDetail?.item ?: item).title,
             stream = state.selectedStream,
+            streams = state.streams,
+            captions = state.captions,
             onDismiss = { com.example.ui.components.CastState.open = false },
             onCasted = { if (PipState.videoPlaying) PipState.togglePlay?.invoke() }
         )

@@ -179,7 +179,14 @@ object DlnaCast {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CastSheet(title: String, stream: StreamOption?, onDismiss: () -> Unit, onCasted: () -> Unit = {}) {
+fun CastSheet(
+    title: String,
+    stream: StreamOption?,
+    onDismiss: () -> Unit,
+    onCasted: () -> Unit = {},
+    streams: List<StreamOption> = emptyList(),
+    captions: List<com.example.data.model.CaptionTrack> = emptyList()
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -189,10 +196,16 @@ fun CastSheet(title: String, stream: StreamOption?, onDismiss: () -> Unit, onCas
     var sendingTo by remember { mutableStateOf<String?>(null) }
     val castTvs = rememberGoogleCastTvs()
 
+    val cinedorTvs = remember { mutableStateListOf<CinedorTv>() }
     LaunchedEffect(scanTick) {
         scanning = true
         devices.clear()
-        devices.addAll(DlnaCast.discover(context))
+        cinedorTvs.clear()
+        // The Cinedor TV app and DLNA TVs are looked for at the same time.
+        kotlinx.coroutines.coroutineScope {
+            launch { cinedorTvs.addAll(CinedorTvCast.discover(context)) }
+            launch { devices.addAll(DlnaCast.discover(context)) }
+        }
         scanning = false
     }
 
@@ -214,6 +227,39 @@ fun CastSheet(title: String, stream: StreamOption?, onDismiss: () -> Unit, onCas
             Spacer(Modifier.height(16.dp))
             Text("Nearby Smart TVs & Receivers", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
+            // Cinedor TV app on the same Wi-Fi: the video plays in the TV app itself.
+            cinedorTvs.forEach { tv ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp).glassBubble(RoundedCornerShape(12.dp))
+                        .clickable(enabled = sendingTo == null) {
+                            val s = stream
+                            if (s == null || !CinedorTvCast.canSend(s) && streams.none { CinedorTvCast.canSend(it) }) {
+                                Toast.makeText(context, "This video can't be sent to the TV. Pick another quality.", Toast.LENGTH_LONG).show(); return@clickable
+                            }
+                            val pick = if (CinedorTvCast.canSend(s)) s else streams.first { CinedorTvCast.canSend(it) }
+                            sendingTo = "cd:" + tv.host
+                            scope.launch {
+                                val pos = PipState.position?.invoke() ?: 0L
+                                val ok = CinedorTvCast.send(tv, title, pick, streams, captions, pos)
+                                sendingTo = null
+                                if (ok) {
+                                    Toast.makeText(context, "Playing on ${tv.name}", Toast.LENGTH_SHORT).show()
+                                    onCasted(); onDismiss()
+                                } else Toast.makeText(context, "Couldn't reach ${tv.name}. Keep Cinedor TV open on the TV and try again.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Tv, null, tint = CinetorRed, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(tv.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Cinedor TV app", color = TextMuted, fontSize = 11.sp)
+                    }
+                    if (sendingTo == "cd:" + tv.host) CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                }
+            }
             // Google Cast TVs (Android TV, Google TV, Chromecast) show up here by themselves.
             castTvs.forEach { r ->
                 Row(
@@ -245,13 +291,14 @@ fun CastSheet(title: String, stream: StreamOption?, onDismiss: () -> Unit, onCas
                 }
             }
             when {
-                scanning && castTvs.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
+                scanning && castTvs.isEmpty() && cinedorTvs.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Text("Searching on this Wi-Fi…", color = TextMuted, fontSize = 13.sp)
                 }
-                devices.isEmpty() && castTvs.isEmpty() -> Text(
-                    "No TV found yet. Keep the phone and TV on the same Wi-Fi and turn the TV on. Android / Google TV: Chromecast must be on. Other smart TVs: turn on DLNA / Media sharing, then tap refresh.",
+                scanning -> {}
+                devices.isEmpty() && castTvs.isEmpty() && cinedorTvs.isEmpty() -> Text(
+                    "No TV found yet. Open the Cinedor TV app on your TV (phone and TV on the same Wi-Fi), then tap refresh. Other TVs: Chromecast or DLNA / Media sharing must be on.",
                     color = TextMuted, fontSize = 13.sp
                 )
                 else -> devices.forEach { d ->

@@ -390,6 +390,10 @@ private fun describePlaybackError(error: PlaybackException): Triple<String, Stri
     }
 }
 
+/** A Server 4 file link (download only: see [CinePulseVideoPlayer]). */
+internal fun isServer4File(s: StreamOption): Boolean =
+    QualityLadder.serverOf(s) == 4 && !s.format.equals(com.example.data.remote.Server4Client.FORMAT_PAGE, true)
+
 @OptIn(UnstableApi::class)
 @Composable
 fun CinePulseVideoPlayer(
@@ -421,6 +425,25 @@ fun CinePulseVideoPlayer(
         DownloadOnlyPlayer(title, stream, isFullscreen, onBack, onToggleFullscreen, modifier)
         return
     }
+    // Server 4's files can't be streamed (the video's index sits at the end of the file and the host
+    // doesn't allow reading from the middle): they are only for downloading. Another link in the same
+    // language plays instead; with none, the player offers the download.
+    if (isServer4File(stream)) {
+        val same = streams.firstOrNull { !isServer4File(it) && it.audioLanguage.equals(stream.audioLanguage, true) &&
+            !it.format.equals(com.example.data.remote.Server4Client.FORMAT_PAGE, true) }
+        if (same != null) {
+            LaunchedEffect(stream.url) { onSelectStream(same) }
+        } else {
+            DownloadOnlyPlayer(
+                title, stream, isFullscreen, onBack, onToggleFullscreen, modifier,
+                others = streams.filter { !isServer4File(it) && !it.format.equals(com.example.data.remote.Server4Client.FORMAT_PAGE, true) },
+                onSelectStream = onSelectStream
+            )
+        }
+        return
+    }
+    @Suppress("NAME_SHADOWING")
+    val streams = streams.filterNot { isServer4File(it) }
     // Server 3 links are the site's player page: they play in a web view (first seconds silent).
     if (stream.format.equals(com.example.data.remote.Server3Client.FORMAT_WEB, ignoreCase = true)) {
         WebPagePlayer(
@@ -887,6 +910,7 @@ fun CinePulseVideoPlayer(
             }
         }
         PipState.togglePlay = { runCatching { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() } }
+        PipState.position = { runCatching { exoPlayer.currentPosition }.getOrDefault(0L) }
 
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) {
@@ -935,6 +959,7 @@ fun CinePulseVideoPlayer(
             PipState.videoPlaying = false
             PipState.seekBy = null
             PipState.togglePlay = null
+            PipState.position = null
             exoPlayer.release()
         }
     }

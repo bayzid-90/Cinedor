@@ -322,6 +322,15 @@ fun SettingsScreen(
                 fontSize = 13.sp
             )
         }
+        item {
+            SettingGroup("Play from your phone") {
+                Text(
+                    "Keep this app open, with the phone on the same Wi-Fi. In the Cinedor phone app, tap Cast on a video and pick this TV.",
+                    color = TvColors.TextDim,
+                    fontSize = 13.sp
+                )
+            }
+        }
         item { Text("Cinedor TV $versionName", color = TvColors.TextDim, fontSize = 13.sp) }
     }
 }

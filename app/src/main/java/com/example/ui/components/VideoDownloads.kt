@@ -104,7 +104,15 @@ internal fun enqueueVideoDownloadFile(
     title: String,
     option: StreamOption,
     posterUrl: String = ""
-): String? {
+): String? = enqueueVideoDownloadRecord(context, title, option, posterUrl)?.filePath
+
+/** Same as [enqueueVideoDownload] but gives back the saved record (to follow its progress and play it). */
+internal fun enqueueVideoDownloadRecord(
+    context: Context,
+    title: String,
+    option: StreamOption,
+    posterUrl: String = ""
+): DownloadRecord? {
     return runCatching {
         val quality = option.quality.ifBlank { option.label }.ifBlank { "HD" }
         val fileName = "${safeFileName("$title [$quality]")}_${System.currentTimeMillis() % 100000}.${guessExtension(option)}"
@@ -114,18 +122,16 @@ internal fun enqueueVideoDownloadFile(
         option.headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) headers[k] = v }
         // Cinedor's own downloader: 4 parallel parts, pause / resume, single notification.
         val id = CinedorDownloader.create(context, option.url, headers, file.absolutePath)
-        DownloadStore.add(
-            context,
-            DownloadRecord(
-                id = id,
-                title = title,
-                quality = quality,
-                posterUrl = posterUrl,
-                filePath = java.io.File(dir, fileName).absolutePath,
-                createdAt = System.currentTimeMillis()
-            )
+        val record = DownloadRecord(
+            id = id,
+            title = title,
+            quality = quality,
+            posterUrl = posterUrl,
+            filePath = java.io.File(dir, fileName).absolutePath,
+            createdAt = System.currentTimeMillis()
         )
-        file.absolutePath
+        DownloadStore.add(context, record)
+        record
     }.getOrNull()
 }
 
