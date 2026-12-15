@@ -94,28 +94,37 @@
 </footer>
 
 
-<div class="player" id="player" hidden role="dialog" aria-modal="true" aria-label="Video player">
+<div class="player" id="player" hidden role="dialog" aria-label="Video player">
+  <video id="video" playsinline preload="auto" controlslist="nodownload noremoteplayback" x-webkit-airplay="deny"></video>
+  <div class="p-tap" id="pTap"></div>
+  <div class="p-flash" id="pFlash" hidden></div>
+  <div class="player-msg" id="pMsg" hidden></div>
+  <div class="p-center">
+    <button class="p-round" id="pBack10" type="button" aria-label="Back 10 seconds"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg><b>10</b></button>
+    <button class="p-round big" id="pBig" type="button" aria-label="Play"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></button>
+    <button class="p-round" id="pFwd10" type="button" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4"/></svg><b>10</b></button>
+  </div>
   <div class="player-bar">
-    <button class="icon-btn light" id="pClose" type="button" aria-label="Close">
-      <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
-    </button>
+    <button class="p-ic" id="pClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
     <div class="player-title" id="pTitle"></div>
-    <button class="p-chip" id="pQualBtn" type="button" aria-haspopup="menu" aria-expanded="false" hidden>
-      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
-      <span id="pQualText"></span>
-    </button>
-    <a class="p-chip" id="pDown" href="#" target="_blank" rel="noopener" download hidden>
-      <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 20h14"/></svg>
-      <span>Download</span>
-    </a>
-    <button class="p-chip" id="pNext" type="button" hidden>
-      <svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM18 5v14"/></svg>
-      <span>Next episode</span>
-    </button>
+    <button class="p-ic" id="pNext" type="button" aria-label="Next episode" hidden><svg viewBox="0 0 24 24"><path d="M6 5v14l9-7zM18 5v14"/></svg></button>
+  </div>
+  <div class="p-bottom">
+    <div class="p-seek"><div class="p-track"><i class="p-buf" id="pBuf"></i><i class="p-fill" id="pFill"></i></div><input type="range" id="pSeek" min="0" max="1000" step="1" value="0" aria-label="Seek"></div>
+    <div class="p-row">
+      <button class="p-ic" id="pPlay" type="button" aria-label="Play"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></button>
+      <button class="p-ic" id="pMute" type="button" aria-label="Mute"><svg class="i-vol" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><svg class="i-muted" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9l5 5M22 9l-5 5"/></svg></button>
+      <span class="p-time" id="pTime">0:00 / 0:00</span>
+      <span class="p-live" id="pLive" hidden>LIVE</span>
+      <span class="p-grow"></span>
+      <button class="p-chip" id="pSpeedBtn" type="button" aria-haspopup="menu">1x</button>
+      <button class="p-chip" id="pQualBtn" type="button" aria-haspopup="menu" aria-expanded="false" hidden><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span id="pQualText"></span></button>
+      <a class="p-ic" id="pDown" href="#" target="_blank" rel="noopener" download aria-label="Download" hidden><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 20h14"/></svg></a>
+      <button class="p-ic" id="pPip" type="button" aria-label="Picture in picture" hidden><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/></svg></button>
+      <button class="p-ic" id="pFull" type="button" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    </div>
   </div>
   <div class="p-menu" id="pMenu" role="menu" hidden></div>
-  <video id="video" controls playsinline preload="auto"></video>
-  <div class="player-msg" id="pMsg" hidden></div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

@@ -13,6 +13,10 @@ const pDown = document.getElementById("pDown");
 const pMsg = document.getElementById("pMsg");
 const pNext = document.getElementById("pNext");
 const pClose = document.getElementById("pClose");
+const $ = (id) => document.getElementById(id);
+const pTap = $("pTap"), pFlash = $("pFlash"), pBig = $("pBig"), pPlay = $("pPlay"), pMute = $("pMute"), pTime = $("pTime"), pLive = $("pLive");
+const pSeek = $("pSeek"), pFill = $("pFill"), pBuf = $("pBuf"), pSpeedBtn = $("pSpeedBtn"), pPip = $("pPip"), pFull = $("pFull");
+const pBack10 = $("pBack10"), pFwd10 = $("pFwd10");
 
 let hls = null;
 let now = null; // { key, options, at, live, onNext, onProgress }
@@ -40,26 +44,46 @@ function msg(text, err) {
 }
 
 // Which copy to try first: one the browser can show, best quality first; HLS (needs the relay) after.
+// Phones start at 720p (starts much faster than 1080p); a quality picked by hand is remembered.
+function target() {
+  const saved = Number(store.get("cd_q", 0));
+  return saved || (Math.min(screen.width, screen.height) < 700 || innerWidth < 900 ? 720 : 1080);
+}
 function rank(o) {
   if (now && now.live) return 0;
-  let r = qNum(o.label);
-  if (o.hls) r -= 5000;
-  if (isHevc(o.label) && !hevcOk) r -= 20000;
-  return -r;
+  const q = qNum(o.label), t = target();
+  let r = q === 9999 ? 400 : q <= t ? t - q : (q - t) * 2;
+  if (o.hls) r += 5000;
+  if (isHevc(o.label) && !hevcOk) r += 20000;
+  return r;
 }
 
-export function play(title, options, extra = {}) {
-  backTo = document.activeElement;
-  // On a title page the player sits inside the page; live TV opens full screen.
+/** Opens the player with a spinner while the copies are still being found. */
+export function preparePlayer(title, extra = {}) {
+  place(extra);
+  pTitle.textContent = title;
+  msg("Loading…");
+}
+function place(extra) {
   if (extra.inline) { extra.inline.appendChild(box); box.classList.add("inline"); }
   else { document.body.appendChild(box); box.classList.remove("inline"); document.body.style.overflow = "hidden"; }
   box.hidden = false;
+  showControls();
+}
+export function play(title, options, extra = {}) {
+  backTo = document.activeElement;
+  // On a title page the player sits inside the page; live TV opens full screen.
+  place(extra);
   pTitle.textContent = title;
+  box.classList.toggle("live", !!extra.live);
+  pLive.hidden = !extra.live;
+  video.playbackRate = 1;
+  pSpeedBtn.textContent = "1x";
   pNext.hidden = !extra.onNext;
   closeMenu();
   const seen = new Set();
   const list = options.filter((o) => o && o.url && !seen.has(o.url) && seen.add(o.url));
-  now = { key: extra.key, options: list, live: !!extra.live, onNext: extra.onNext, onProgress: extra.onProgress, cur: -1 };
+  now = { key: extra.key, dl: extra.dl || [], options: list, live: !!extra.live, onNext: extra.onNext, onProgress: extra.onProgress, cur: -1 };
   list.sort((a, b) => rank(a) - rank(b));
   if (!list.length) {
     pQualBtn.hidden = true; pDown.hidden = true;
@@ -71,30 +95,56 @@ export function play(title, options, extra = {}) {
   pClose.focus();
 }
 
+let menuKind = "";
 function drawMenu() {
   pQualBtn.hidden = !now || now.options.length < 2;
   const o = now && now.options[now.cur];
   pQualText.textContent = o ? o.label : "";
   // Download the copy that is playing (MP4 only; live TV and HLS cannot be saved as one file).
-  pDown.hidden = !o || o.hls || now.live;
-  if (o && !o.hls) pDown.href = o.url;
-  const opts = now ? now.options.map((x, i) => ({ x, i })).sort((a, b) => qNum(b.x.label) - qNum(a.x.label)) : [];
-  pMenu.innerHTML = '<p class="menu-title">Quality</p>' + opts.map(({ x, i }) =>
-    '<button type="button" role="menuitemradio" aria-checked="' + (i === now.cur) + '" data-i="' + i + '"' + (i === now.cur ? ' class="on"' : "") + ">" +
-    "<b>" + esc(x.label) + "</b>" +
-    "<span>" + esc([x.size, isHevc(x.label) && !hevcOk ? "May show no picture in this browser" : "", x.hls ? "Auto" : ""].filter(Boolean).join(" · ")) + "</span></button>").join("");
-  pMenu.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => {
-    closeMenu();
-    load(Number(b.dataset.i), video.currentTime || 0, 0, undefined, true);
-  }));
+  // A plain-named copy (Cinedor 3) of the nearest quality is used for the download when there is one.
+  const q = o ? qNum(o.label) : 0;
+  const alt = now && now.dl.length ? now.dl.slice().sort((a, b) => Math.abs(qNum(a.quality) - q) - Math.abs(qNum(b.quality) - q))[0] : null;
+  pDown.hidden = !o || now.live || (o.hls && !alt);
+  if (alt) pDown.href = alt.url; else if (o && !o.hls) pDown.href = o.url;
+  if (!pMenu.hidden && menuKind === "q") openMenu("q");
 }
-function closeMenu() { pMenu.hidden = true; pQualBtn.setAttribute("aria-expanded", "false"); }
-pQualBtn.addEventListener("click", () => {
-  const open = pMenu.hidden;
-  pMenu.hidden = !open;
-  pQualBtn.setAttribute("aria-expanded", String(open));
-  if (open) (pMenu.querySelector(".on") || pMenu.querySelector("button"))?.focus();
-});
+function openMenu(kind) {
+  menuKind = kind;
+  if (kind === "q") {
+    const opts = now ? now.options.map((x, i) => ({ x, i })).sort((a, b) => qNum(b.x.label) - qNum(a.x.label)) : [];
+    pMenu.innerHTML = '<p class="menu-title">Quality</p>' + opts.map(({ x, i }) =>
+      '<button type="button" role="menuitemradio" aria-checked="' + (i === now.cur) + '" data-i="' + i + '"' + (i === now.cur ? ' class="on"' : "") + ">" +
+      "<b>" + esc(x.label) + "</b>" +
+      "<span>" + esc([x.size, isHevc(x.label) && !hevcOk ? "May show no picture here" : "", x.hls ? "Auto" : ""].filter(Boolean).join(" · ")) + "</span></button>").join("");
+    pMenu.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => {
+      closeMenu();
+      const q = qNum(now.options[Number(b.dataset.i)].label);
+      if (q && q !== 9999) store.set("cd_q", q);
+      load(Number(b.dataset.i), video.currentTime || 0, 0, undefined, true);
+    }));
+  } else {
+    pMenu.innerHTML = '<p class="menu-title">Speed</p>' + [0.5, 0.75, 1, 1.25, 1.5, 2].map((r) =>
+      '<button type="button" role="menuitemradio" data-r="' + r + '"' + (video.playbackRate === r ? ' class="on"' : "") + "><b>" + (r === 1 ? "Normal" : r + "x") + "</b></button>").join("");
+    pMenu.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => {
+      video.playbackRate = Number(b.dataset.r);
+      pSpeedBtn.textContent = b.dataset.r + "x";
+      closeMenu();
+    }));
+  }
+  pMenu.hidden = false;
+  box.classList.add("menu-open");
+  (kind === "q" ? pQualBtn : pSpeedBtn).setAttribute("aria-expanded", "true");
+  (pMenu.querySelector(".on") || pMenu.querySelector("button"))?.focus();
+}
+function closeMenu() {
+  pMenu.hidden = true;
+  box.classList.remove("menu-open");
+  pQualBtn.setAttribute("aria-expanded", "false");
+  pSpeedBtn.setAttribute("aria-expanded", "false");
+  showControls();
+}
+pQualBtn.addEventListener("click", (e) => { e.stopPropagation(); pMenu.hidden || menuKind !== "q" ? openMenu("q") : closeMenu(); });
+pSpeedBtn.addEventListener("click", (e) => { e.stopPropagation(); pMenu.hidden || menuKind !== "s" ? openMenu("s") : closeMenu(); });
 
 function load(i, at, tries, direct, chosen) {
   const opt = now.options[i];
@@ -174,6 +224,7 @@ export function closePlayer() {
   if (box.hidden) return;
   const wasInline = box.classList.contains("inline");
   const holder = wasInline && box.parentElement ? box.parentElement.closest(".watch") : null;
+  if (fsEl()) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} }
   if (hls) { hls.destroy(); hls = null; }
   video.pause();
   video.onerror = null;
@@ -191,7 +242,7 @@ export function closePlayer() {
 }
 pClose.addEventListener("click", closePlayer);
 document.addEventListener("click", (e) => {
-  if (!pMenu.hidden && !pMenu.contains(e.target) && !pQualBtn.contains(e.target)) closeMenu();
+  if (!pMenu.hidden && !pMenu.contains(e.target) && !pQualBtn.contains(e.target) && !pSpeedBtn.contains(e.target)) closeMenu();
 });
 document.addEventListener("keydown", (e) => {
   if (box.hidden || (box.classList.contains("inline") && !box.contains(document.activeElement))) return;
@@ -204,5 +255,101 @@ document.addEventListener("keydown", (e) => {
     if (e.key === " " || e.key === "Enter") { e.preventDefault(); video.paused ? video.play() : video.pause(); }
     if (e.key === "ArrowRight") { e.preventDefault(); video.currentTime += 10; }
     if (e.key === "ArrowLeft") { e.preventDefault(); video.currentTime -= 10; }
+    if (e.key === "f") toggleFull();
+    if (e.key === "m") video.muted = !video.muted;
+    showControls();
   }
 });
+
+// ---------- own controls ----------
+const fmt = (t) => {
+  if (!Number.isFinite(t) || t < 0) t = 0;
+  const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = Math.floor(t % 60);
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
+};
+let seeking = false;
+function drawTime() {
+  const d = video.duration;
+  const t = seeking ? (Number(pSeek.value) / 1000) * (d || 0) : video.currentTime;
+  pTime.textContent = fmt(t) + " / " + fmt(d);
+  const pct = d ? (t / d) * 100 : 0;
+  pFill.style.width = pct + "%";
+  if (!seeking) pSeek.value = String(Math.round(pct * 10));
+  let end = 0;
+  for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= video.currentTime + 1) end = Math.max(end, video.buffered.end(i));
+  pBuf.style.width = d ? Math.min(100, (end / d) * 100) + "%" : "0";
+}
+["timeupdate", "durationchange", "progress", "loadedmetadata", "seeked"].forEach((ev) => video.addEventListener(ev, drawTime));
+pSeek.addEventListener("input", () => { seeking = true; drawTime(); showControls(); });
+pSeek.addEventListener("change", () => {
+  seeking = false;
+  if (video.duration) video.currentTime = (Number(pSeek.value) / 1000) * video.duration;
+});
+function drawPlay() {
+  box.classList.toggle("paused", video.paused);
+  const label = video.paused ? "Play" : "Pause";
+  pPlay.setAttribute("aria-label", label);
+  pBig.setAttribute("aria-label", label);
+}
+["play", "pause", "playing", "ended"].forEach((ev) => video.addEventListener(ev, () => { drawPlay(); showControls(); }));
+const toggle = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
+pPlay.onclick = toggle;
+pBig.onclick = (e) => { e.stopPropagation(); toggle(); };
+function jump(sec) {
+  if (!now || now.live) return;
+  video.currentTime = Math.max(0, Math.min((video.duration || 0) - 1, video.currentTime + sec));
+  pFlash.textContent = (sec > 0 ? "+" : "") + sec + "s";
+  pFlash.className = "p-flash " + (sec > 0 ? "right" : "left");
+  pFlash.hidden = false;
+  clearTimeout(jump.t);
+  jump.t = setTimeout(() => { pFlash.hidden = true; }, 600);
+}
+pBack10.onclick = (e) => { e.stopPropagation(); jump(-10); showControls(); };
+pFwd10.onclick = (e) => { e.stopPropagation(); jump(10); showControls(); };
+function drawMute() { box.classList.toggle("muted", video.muted); pMute.setAttribute("aria-label", video.muted ? "Unmute" : "Mute"); }
+video.addEventListener("volumechange", drawMute);
+pMute.onclick = () => { video.muted = !video.muted; if (!video.muted && autoMuted) autoMuted = false; };
+
+// Full screen on the whole player (keeps our controls); phones turn sideways when they can.
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function toggleFull() {
+  if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  const req = box.requestFullscreen || box.webkitRequestFullscreen;
+  if (req) {
+    Promise.resolve(req.call(box)).then(() => { try { screen.orientation.lock("landscape").catch(() => {}); } catch (e) {} }).catch(() => {});
+  } else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+}
+pFull.onclick = toggleFull;
+document.addEventListener("fullscreenchange", () => { box.classList.toggle("full", !!fsEl()); if (!fsEl()) { try { screen.orientation.unlock(); } catch (e) {} } });
+document.addEventListener("webkitfullscreenchange", () => box.classList.toggle("full", !!fsEl()));
+video.addEventListener("dblclick", toggleFull);
+
+pPip.hidden = !(document.pictureInPictureEnabled && video.requestPictureInPicture);
+pPip.onclick = () => { (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {}); };
+
+// Controls fade out while playing; a tap or mouse move brings them back.
+let hideT = 0;
+function showControls() {
+  box.classList.add("show");
+  clearTimeout(hideT);
+  hideT = setTimeout(() => { if (!video.paused && pMenu.hidden && !seeking) box.classList.remove("show"); }, 3200);
+}
+box.addEventListener("mousemove", showControls);
+box.addEventListener("keydown", showControls);
+// Tap: show or hide the controls. Double tap on the left or right side: back or forward 10 s.
+let lastTap = 0, tapT = 0;
+pTap.addEventListener("click", (e) => {
+  const t = Date.now();
+  const r = box.getBoundingClientRect();
+  const side = e.clientX - r.left < r.width / 3 ? -1 : e.clientX - r.left > (r.width * 2) / 3 ? 1 : 0;
+  if (t - lastTap < 300 && side) { clearTimeout(tapT); lastTap = 0; jump(side * 10); return; }
+  lastTap = t;
+  clearTimeout(tapT);
+  tapT = setTimeout(() => {
+    if (e.pointerType === "mouse" || !matchMedia("(hover: none)").matches) { toggle(); showControls(); return; }
+    if (box.classList.contains("show") && !video.paused) { box.classList.remove("show"); } else showControls();
+  }, side ? 260 : 0);
+});
+video.addEventListener("contextmenu", (e) => e.preventDefault());
+drawPlay();
+drawMute();

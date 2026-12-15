@@ -1,10 +1,10 @@
 // Cinedor website: pages and navigation (hash routes, so any static host works).
 import {
   cfg, loadConfig, sectionOn, store, enc, merge, s2Home, s2List, s2Search, s2Detail, s2Qualities,
-  s4List, s4Detail, findOnS2, isAdultTitle, searchAll, s1Home, s1Detail, s3List, s3Detail, channels, cleanName, yearOf, langOf, isDub, storyEdit,
+  s4List, s4Detail, findOnS2, findOnS3, isAdultTitle, searchAll, s1Home, s1Detail, s3List, s3Detail, channels, cleanName, yearOf, langOf, isDub, storyEdit,
   webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey,
 } from "./api.js";
-import { play, qNum, closePlayer } from "./player.js";
+import { play, qNum, closePlayer, preparePlayer } from "./player.js";
 
 const view = document.getElementById("view");
 const PHONE_APK = "/app.apk";
@@ -412,7 +412,7 @@ async function titlePage(src, path) {
     '<a class="btn glass" href="' + esc(appLink(it)) + '">' + icon.phone + " Open in App</a></div></div></div></article>" +
     '<section class="watch" id="watchBox" hidden><div id="inlineSlot"></div></section>' +
     (isSeries ? '<section class="box"><h3>Episodes</h3>' + (seasons.length > 1 ? '<div class="chips" id="seasons" style="margin-bottom:12px"></div>' : "") + '<div class="chips" id="eps"></div></section>' : "") +
-    (pd ? '<section class="box" id="files"><h3>Download</h3><div id="fileList"><p class="note">' + (isSeries ? "Pick an episode to see its files here." : "Finding files…") + "</p></div></section>" :
+    (pd ? '<section class="box" id="files"><h3>Download</h3><div id="cleanList"></div><div id="fileList"><p class="note">' + (isSeries ? "Pick an episode to see its files here." : "Finding files…") + "</p></div></section>" :
       "") +
     (s3files.length ? '<section class="box" id="s3box"><h3>Cinedor 3 · Download & Watch</h3><p class="note" style="margin-bottom:12px">Videos on this server don’t stream online. Download first, then watch in your phone or computer video player.</p><div class="files">' +
       s3files.map((f, i) => '<div class="file"><div><b>' + esc(f.quality) + "</b><br><span>" + esc([langBn(it.lang), f.size].filter(Boolean).join(" · ") || "MP4") + '</span></div><div class="file-btns">' +
@@ -471,6 +471,19 @@ async function titlePage(src, path) {
       : '<p class="note">No download files for this right now. The app may have more copies.</p>';
   }
   if (pd && !isSeries) filesFor(0, 0);
+  // Movies: a Cinedor 3 copy has a plain file name, so it is offered first.
+  let cleanFiles = [];
+  const cleanReady = pd && !isSeries ? findOnS3(it).then((c) => {
+    cleanFiles = (c && c.files) || [];
+    const box = document.getElementById("cleanList");
+    if (!box || !cleanFiles.length) return;
+    box.innerHTML = '<p class="note" style="margin-bottom:10px">Recommended</p><div class="files" style="margin-bottom:14px">' + cleanFiles.map((f) =>
+      '<div class="file"><div><b>' + esc(f.quality) + "</b><br><span>" + esc([langBn(c.lang), f.size].filter(Boolean).join(" · ") || "MP4") + "</span></div>" +
+      '<a class="btn primary" href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer" download>' + icon.down + " Download</a></div>").join("") +
+      '</div><p class="note" style="margin-bottom:10px">More copies</p>';
+  }).catch(() => {}) : Promise.resolve();
+  // Ask for the episode that would play next now, so Watch Now starts without waiting.
+  if (pd && isSeries) { const e0 = last && last.se === state.se ? last.ep : (epList(state.se)[0] || {}).episode; if (e0) s2Qualities(playable.path, state.se, e0); }
 
   function streamsFor(se, ep) {
     let raw = pd.streams || [];
@@ -482,6 +495,9 @@ async function titlePage(src, path) {
   async function start() {
     let se = state.se, ep = state.ep;
     if (isSeries && !ep) { ep = last && last.se === se ? last.ep : (epList(se)[0] || {}).episode; state.ep = ep; drawEps(); }
+    const title = it.name + (isSeries ? " · S" + se + " E" + ep : "");
+    const watch0 = document.getElementById("watchBox");
+    if (watch0) { watch0.hidden = false; preparePlayer(title, { inline: document.getElementById("inlineSlot") }); }
     const opts = streamsFor(se, ep);
     const more = await s2Qualities(playable.path, se, isSeries ? ep : 0);
     more.forEach((f) => f.url && opts.push({ url: f.url, label: f.quality || "HD", size: f.size || "", hls: false }));
@@ -500,7 +516,9 @@ async function titlePage(src, path) {
     if (!watch) return;
     watch.hidden = false;
     countView(it);
-    play(it.name + (isSeries ? " · S" + se + " E" + ep : ""), opts, {
+    await Promise.race([cleanReady, new Promise((r) => setTimeout(r, 1500))]);
+    play(title, opts, {
+      dl: cleanFiles,
       inline: document.getElementById("inlineSlot"),
       key: itemKey(it) + ":" + se + ":" + ep,
       onProgress: keep,

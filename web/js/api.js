@@ -407,8 +407,8 @@ function bdRead(o) {
     lang, dub: !!dubM, files,
   };
 }
-export async function s3List(page = 1, extra = "") {
-  if (!cfg.s3On) return [];
+export async function s3List(page = 1, extra = "", always = false) {
+  if (!cfg.s3On && !always) return [];
   return cached("s3l" + page + extra, 15, async () =>
     ((await bdFetch("per_page=24&page=" + page + "&categories_exclude=7,8,2163&_fields=" + BD_FIELDS + extra)) || []).map(bdRead).filter(Boolean)
   ).then((l) => clean(l || []));
@@ -444,6 +444,22 @@ export async function findOnS2(it) {
   const k = matchKey(it);
   return hits.find((h) => matchKey(h) === k)
     || hits.find((h) => keyOf(h.name) === keyOf(it.name) && (!h.year || !it.year || h.year === it.year) && seasonOf(h.title) === seasonOf(it.title))
+    || null;
+}
+
+// Looks for the same movie on Cinedor 3. Its files carry a plain name (no other site's name in it),
+// so the website offers them first for downloads. This does not follow the Admin's Cinedor 3 switch
+// (that switch also turns the server on in the app).
+export async function findOnS3(it) {
+  if (!it || !it.name) return null;
+  const name = keyOf(it.name);
+  // The site search trips on punctuation ("O.M: Operation Mole"), so plain words are sent.
+  const words = name.split(" ").filter((w) => w.length > 2).join(" ") || name;
+  const hits = await s3List(1, "&search=" + enc(words), true);
+  const same = (h) => (!h.year || !it.year || h.year === it.year) && seasonOf(h.title) === seasonOf(it.title || "");
+  const k = (h) => keyOf(h.name);
+  return hits.find((h) => same(h) && k(h) === name)
+    || hits.find((h) => same(h) && h.year && it.year && name.length >= 6 && k(h).length >= 6 && (name.endsWith(" " + k(h)) || k(h).endsWith(" " + name)))
     || null;
 }
 
