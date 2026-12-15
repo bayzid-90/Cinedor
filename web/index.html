@@ -13,6 +13,10 @@
 <meta property="og:image" content="/assets/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://wsrv.nl">
+<link rel="preconnect" href="https://img.rtally.xyz">
+<link rel="preconnect" href="https://pbcdnw.aoneroom.com">
+<link rel="dns-prefetch" href="https://img.movielinkapp.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/app.css">
 <script>
@@ -96,6 +100,7 @@
 
 <div class="player" id="player" hidden role="dialog" aria-label="Video player">
   <video id="video" playsinline preload="auto" controlslist="nodownload noremoteplayback" x-webkit-airplay="deny"></video>
+  <div class="p-sub" id="pSub" aria-live="off"></div>
   <div class="p-tap" id="pTap"></div>
   <div class="p-flash" id="pFlash" hidden></div>
   <div class="player-msg" id="pMsg" hidden></div>
@@ -109,6 +114,11 @@
     <div class="player-title" id="pTitle"></div>
     <button class="p-ic" id="pNext" type="button" aria-label="Next episode" hidden><svg viewBox="0 0 24 24"><path d="M6 5v14l9-7zM18 5v14"/></svg></button>
   </div>
+  <div class="p-chips" id="pChips">
+    <button class="p-tag" type="button" data-tab="q"><small>Quality</small><b id="pQText">Auto</b></button>
+    <button class="p-tag" type="button" data-tab="a"><small>Audio</small><b id="pAText">Original</b></button>
+    <button class="p-tag" type="button" data-tab="s"><small>Subs</small><b id="pSText">Off</b></button>
+  </div>
   <div class="p-bottom">
     <div class="p-seek"><div class="p-track"><i class="p-buf" id="pBuf"></i><i class="p-fill" id="pFill"></i></div><input type="range" id="pSeek" min="0" max="1000" step="1" value="0" aria-label="Seek"></div>
     <div class="p-row">
@@ -117,14 +127,27 @@
       <span class="p-time" id="pTime">0:00 / 0:00</span>
       <span class="p-live" id="pLive" hidden>LIVE</span>
       <span class="p-grow"></span>
-      <button class="p-chip" id="pSpeedBtn" type="button" aria-haspopup="menu">1x</button>
-      <button class="p-chip" id="pQualBtn" type="button" aria-haspopup="menu" aria-expanded="false" hidden><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span id="pQualText"></span></button>
+      <span class="p-rate" id="pRate" hidden></span>
+      <button class="p-ic" id="pCC" type="button" aria-label="Subtitles"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.2 2.2 0 1 0 0 3.6M17 10.2a2.2 2.2 0 1 0 0 3.6"/></svg></button>
       <a class="p-ic" id="pDown" href="#" target="_blank" rel="noopener" download aria-label="Download" hidden><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 20h14"/></svg></a>
-      <button class="p-ic" id="pPip" type="button" aria-label="Picture in picture" hidden><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/></svg></button>
+      <button class="p-ic" id="pGear" type="button" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <button class="p-ic" id="pFull" type="button" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
     </div>
   </div>
-  <div class="p-menu" id="pMenu" role="menu" hidden></div>
+  <button class="p-lock" id="pLock" type="button" aria-label="Unlock screen" hidden><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Tap to unlock</span></button>
+  <div class="p-sheet" id="pMenu" role="dialog" aria-label="Player settings" hidden>
+    <div class="p-sheet-head">
+      <div class="p-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="q">Quality</button>
+        <button type="button" role="tab" data-tab="a">Audio</button>
+        <button type="button" role="tab" data-tab="s">Subs</button>
+        <button type="button" role="tab" data-tab="m">More</button>
+      </div>
+      <button class="p-ic" id="pSheetX" type="button" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="p-sheet-body" id="pSheetBody"></div>
+  </div>
+  <input type="file" id="pSubFile" accept=".srt,.vtt,text/vtt" hidden>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

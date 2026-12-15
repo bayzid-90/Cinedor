@@ -1,25 +1,22 @@
 // Full-screen web player.
 // Films: MP4 copies play directly; HLS goes through the Cinedor 2 relay. Copies the browser cannot
 // show (HEVC on most desktop browsers plays sound with no picture) are tried last.
+// Settings sheet: Quality, Audio (tracks, dialogue boost, sound booster), Subs (tracks, own file,
+// sync delay, style) and More (speed, screen fit, lock screen, picture in picture).
 import { relay, cfg, store } from "./api.js";
 
-const box = document.getElementById("player");
-const video = document.getElementById("video");
-const pTitle = document.getElementById("pTitle");
-const pQualBtn = document.getElementById("pQualBtn");
-const pQualText = document.getElementById("pQualText");
-const pMenu = document.getElementById("pMenu");
-const pDown = document.getElementById("pDown");
-const pMsg = document.getElementById("pMsg");
-const pNext = document.getElementById("pNext");
-const pClose = document.getElementById("pClose");
 const $ = (id) => document.getElementById(id);
+const box = $("player");
+const video = $("video");
+const pTitle = $("pTitle"), pMenu = $("pMenu"), pBody = $("pSheetBody"), pDown = $("pDown"), pMsg = $("pMsg");
+const pNext = $("pNext"), pClose = $("pClose"), pGear = $("pGear"), pCC = $("pCC"), pLock = $("pLock");
+const pQText = $("pQText"), pAText = $("pAText"), pSText = $("pSText"), pSub = $("pSub"), pRate = $("pRate");
 const pTap = $("pTap"), pFlash = $("pFlash"), pBig = $("pBig"), pPlay = $("pPlay"), pMute = $("pMute"), pTime = $("pTime"), pLive = $("pLive");
-const pSeek = $("pSeek"), pFill = $("pFill"), pBuf = $("pBuf"), pSpeedBtn = $("pSpeedBtn"), pPip = $("pPip"), pFull = $("pFull");
-const pBack10 = $("pBack10"), pFwd10 = $("pFwd10");
+const pSeek = $("pSeek"), pFill = $("pFill"), pBuf = $("pBuf"), pFull = $("pFull");
+const pBack10 = $("pBack10"), pFwd10 = $("pFwd10"), pSubFile = $("pSubFile");
 
 let hls = null;
-let now = null; // { key, options, at, live, onNext, onProgress }
+let now = null; // { key, options, cur, live, lang, dl, onNext, onProgress }
 let lastSave = 0;
 let backTo = null;
 
@@ -77,16 +74,18 @@ export function play(title, options, extra = {}) {
   pTitle.textContent = title;
   box.classList.toggle("live", !!extra.live);
   pLive.hidden = !extra.live;
-  video.playbackRate = 1;
-  pSpeedBtn.textContent = "1x";
+  setRate(1);
   pNext.hidden = !extra.onNext;
   closeMenu();
+  setLock(false);
+  custom = null;
+  subPick = store.get("cd_sub_on", false) ? "auto" : "off";
   const seen = new Set();
   const list = options.filter((o) => o && o.url && !seen.has(o.url) && seen.add(o.url));
-  now = { key: extra.key, dl: extra.dl || [], options: list, live: !!extra.live, onNext: extra.onNext, onProgress: extra.onProgress, cur: -1 };
+  now = { key: extra.key, dl: extra.dl || [], options: list, live: !!extra.live, lang: extra.lang || langIn(title), onNext: extra.onNext, onProgress: extra.onProgress, cur: -1 };
   list.sort((a, b) => rank(a) - rank(b));
   if (!list.length) {
-    pQualBtn.hidden = true; pDown.hidden = true;
+    pDown.hidden = true;
     msg("This video isn’t available right now. Try again later or watch in the app.", true);
     return;
   }
@@ -95,56 +94,372 @@ export function play(title, options, extra = {}) {
   pClose.focus();
 }
 
-let menuKind = "";
-function drawMenu() {
-  pQualBtn.hidden = !now || now.options.length < 2;
+// ---------- names ----------
+const LANGS = ["Bangla", "Hindi", "English", "Tamil", "Telugu", "Malayalam", "Kannada", "Urdu", "Korean", "Japanese", "Chinese", "Spanish", "French", "Arabic", "Turkish", "Punjabi", "Marathi"];
+const LANG_CODES = { bn: "Bangla", ben: "Bangla", hi: "Hindi", hin: "Hindi", en: "English", eng: "English", ta: "Tamil", tam: "Tamil", te: "Telugu", tel: "Telugu", ml: "Malayalam", mal: "Malayalam", kn: "Kannada", kan: "Kannada", ur: "Urdu", urd: "Urdu", ko: "Korean", kor: "Korean", ja: "Japanese", jpn: "Japanese", zh: "Chinese", chi: "Chinese", zho: "Chinese", es: "Spanish", spa: "Spanish", fr: "French", fre: "French", fra: "French", ar: "Arabic", ara: "Arabic", tr: "Turkish", tur: "Turkish" };
+function langIn(t) {
+  t = String(t || "");
+  if (/bengali|bangla/i.test(t)) return "Bangla";
+  return LANGS.find((l) => new RegExp("\\b" + l + "\\b", "i").test(t)) || "";
+}
+function trackName(t, n) {
+  const name = String((t && (t.name || t.label)) || "").trim();
+  const code = String((t && (t.lang || t.language)) || "").toLowerCase().split("-")[0];
+  if (name && !/^(und|track ?\d*|audio ?\d*|subtitle ?\d*)$/i.test(name)) return name;
+  return LANG_CODES[code] || (code && code !== "und" ? code.toUpperCase() : "Track " + (n + 1));
+}
+const shortQ = (label) => { const q = qNum(label); return q && q !== 9999 ? q + "p" : String(label || "").slice(0, 14); };
+
+// ---------- top chips ----------
+function hlsLevelText() {
+  if (!hls || !hls.levels || !hls.levels.length) return "";
+  const lv = hls.levels[hls.currentLevel >= 0 ? hls.currentLevel : hls.nextLoadLevel] || null;
+  return lv && lv.height ? lv.height + "p" : "";
+}
+function drawChips() {
   const o = now && now.options[now.cur];
-  pQualText.textContent = o ? o.label : "";
+  if (!o) { pQText.textContent = "—"; } else if (o.hls) {
+    const h = hlsLevelText();
+    pQText.textContent = hls && hls.autoLevelEnabled === false ? h || "Auto" : "Auto" + (h ? " (" + h + ")" : "");
+  } else pQText.textContent = shortQ(o.label);
+  const a = audioList();
+  pAText.textContent = (a.find((x) => x.on) || a[0] || { name: "Original" }).name;
+  const s = subList().find((x) => x.on);
+  pSText.textContent = s ? s.name : "Off";
+  pCC.classList.toggle("on", !!s);
+}
+function drawDown() {
+  const o = now && now.options[now.cur];
   // A plain-named copy (Cinedor 3) of the nearest quality is used for the download when there is one.
   const q = o ? qNum(o.label) : 0;
   const alt = now && now.dl.length ? now.dl.slice().sort((a, b) => Math.abs(qNum(a.quality) - q) - Math.abs(qNum(b.quality) - q))[0] : null;
   // Only a Recommended (plain-name) file downloads from the player; other copies are in the app.
   pDown.hidden = !o || now.live || !alt;
   if (alt) pDown.href = alt.url;
-  if (!pMenu.hidden && menuKind === "q") openMenu("q");
 }
-function openMenu(kind) {
-  menuKind = kind;
-  if (kind === "q") {
-    const opts = now ? now.options.map((x, i) => ({ x, i })).sort((a, b) => qNum(b.x.label) - qNum(a.x.label)) : [];
-    pMenu.innerHTML = '<p class="menu-title">Quality</p>' + opts.map(({ x, i }) =>
-      '<button type="button" role="menuitemradio" aria-checked="' + (i === now.cur) + '" data-i="' + i + '"' + (i === now.cur ? ' class="on"' : "") + ">" +
-      "<b>" + esc(x.label) + "</b>" +
-      "<span>" + esc([x.size, isHevc(x.label) && !hevcOk ? "May show no picture here" : "", x.hls ? "Auto" : ""].filter(Boolean).join(" · ")) + "</span></button>").join("");
-    pMenu.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => {
-      closeMenu();
-      const q = qNum(now.options[Number(b.dataset.i)].label);
-      if (q && q !== 9999) store.set("cd_q", q);
-      load(Number(b.dataset.i), video.currentTime || 0, 0, undefined, true);
-    }));
-  } else {
-    pMenu.innerHTML = '<p class="menu-title">Speed</p>' + [0.5, 0.75, 1, 1.25, 1.5, 2].map((r) =>
-      '<button type="button" role="menuitemradio" data-r="' + r + '"' + (video.playbackRate === r ? ' class="on"' : "") + "><b>" + (r === 1 ? "Normal" : r + "x") + "</b></button>").join("");
-    pMenu.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => {
-      video.playbackRate = Number(b.dataset.r);
-      pSpeedBtn.textContent = b.dataset.r + "x";
-      closeMenu();
-    }));
+function drawMenu() {
+  drawChips();
+  drawDown();
+  if (!pMenu.hidden) drawTab();
+}
+
+// ---------- audio: tracks, dialogue boost, sound booster ----------
+function audioList() {
+  if (hls && hls.audioTracks && hls.audioTracks.length > 1) {
+    return hls.audioTracks.map((t, i) => ({ name: trackName(t, i), on: i === hls.audioTrack, pick: () => { hls.audioTrack = i; } }));
   }
+  const at = video.audioTracks;
+  if (at && at.length > 1) {
+    return Array.from(at).map((t, i) => ({ name: trackName(t, i), on: t.enabled, pick: () => { Array.from(at).forEach((x, n) => (x.enabled = n === i)); } }));
+  }
+  return [{ name: (now && now.lang) || "Original", on: true, pick: () => {} }];
+}
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const AC = window.AudioContext || window.webkitAudioContext;
+let fx = null; // the Web Audio chain, built the first time a boost is turned on
+let boost = 1, dialog = false;
+function fxOk() {
+  const o = now && now.options[now.cur];
+  return !!AC && !IOS && !!o && !now.live && !o.noCors;
+}
+function fxBuild() {
+  if (fx) return fx;
+  const ctx = new AC();
+  const src = ctx.createMediaElementSource(video);
+  const low = ctx.createBiquadFilter(); low.type = "lowshelf"; low.frequency.value = 180;
+  const voice = ctx.createBiquadFilter(); voice.type = "peaking"; voice.frequency.value = 2600; voice.Q.value = 0.9;
+  const air = ctx.createBiquadFilter(); air.type = "peaking"; air.frequency.value = 900; air.Q.value = 1.2;
+  const gain = ctx.createGain();
+  const comp = ctx.createDynamicsCompressor();
+  src.connect(low); low.connect(air); air.connect(voice); voice.connect(gain); gain.connect(comp); comp.connect(ctx.destination);
+  fx = { ctx, low, voice, air, gain, comp };
+  return fx;
+}
+function fxApply() {
+  if (!fx && boost === 1 && !dialog) return;
+  const f = fxBuild();
+  if (f.ctx.state === "suspended") f.ctx.resume().catch(() => {});
+  const t = f.ctx.currentTime;
+  // Dialogue boost: lift the voice range, calm the bass.
+  f.low.gain.setTargetAtTime(dialog ? -7 : 0, t, 0.05);
+  f.voice.gain.setTargetAtTime(dialog ? 6 : 0, t, 0.05);
+  f.air.gain.setTargetAtTime(dialog ? 2.5 : 0, t, 0.05);
+  f.gain.gain.setTargetAtTime(boost, t, 0.05);
+  // The compressor keeps loud parts from cracking when sound is raised.
+  const on = boost > 1 || dialog;
+  f.comp.threshold.value = on ? -16 : 0;
+  f.comp.ratio.value = on ? 6 : 1;
+  f.comp.knee.value = on ? 12 : 0;
+  f.comp.attack.value = 0.004;
+  f.comp.release.value = 0.2;
+}
+
+// ---------- subtitles ----------
+// Cues are drawn by the player itself, so they can be moved in time (sync) and styled.
+let custom = null; // { name, cues: [{ s, e, t }] } from a file on the device
+let subPick = "off"; // "off" | "custom" | "auto" (first track) | track index
+let subDelay = 0;
+let subStyle = store.get("cd_sub_style", { size: "m", bg: true });
+function textTracks() {
+  return Array.from(video.textTracks || []).filter((t) => t.kind === "subtitles" || t.kind === "captions");
+}
+function subList() {
+  const list = [];
+  if (hls && hls.subtitleTracks && hls.subtitleTracks.length) {
+    hls.subtitleTracks.forEach((t, i) => list.push({ id: "h" + i, name: trackName(t, i), on: subPick !== "off" && subPick !== "custom" && hls.subtitleTrack === i, pick: () => { hls.subtitleTrack = i; } }));
+  } else {
+    textTracks().forEach((t, i) => list.push({ id: "t" + i, name: trackName(t, i), on: subPick !== "off" && subPick !== "custom" && t.mode !== "disabled", pick: () => { textTracks().forEach((x, n) => (x.mode = n === i ? "hidden" : "disabled")); } }));
+  }
+  if (custom) list.push({ id: "c", name: custom.name, on: subPick === "custom", custom: true, pick: () => {} });
+  return list;
+}
+function subsOff() {
+  if (hls) hls.subtitleTrack = -1;
+  textTracks().forEach((x) => (x.mode = "disabled"));
+}
+function pickSub(id) {
+  const s = subList().find((x) => x.id === id);
+  if (!s) { subPick = "off"; subsOff(); store.set("cd_sub_on", false); }
+  else {
+    if (!s.custom) { subPick = id; s.pick(); } else { subsOff(); subPick = "custom"; }
+    store.set("cd_sub_on", true);
+  }
+  drawSub();
+  drawMenu();
+}
+// A new copy loaded: keep subtitles on if they were on.
+function subAuto() {
+  if (subPick === "custom") return;
+  const l = subList().filter((x) => !x.custom);
+  if (subPick === "off" || !l.length) { subsOff(); return; }
+  const want = store.get("cd_sub_lang", "English");
+  const s = l.find((x) => x.name.toLowerCase().indexOf(want.toLowerCase()) >= 0) || l[0];
+  subPick = s.id; s.pick();
+}
+function liveCues() {
+  if (subPick === "off") return null;
+  if (subPick === "custom") return custom ? custom.cues : null;
+  const t = textTracks().find((x) => x.mode !== "disabled");
+  if (!t || !t.cues) return null;
+  if (t.mode === "showing") t.mode = "hidden"; // the player draws them itself
+  return Array.from(t.cues).map((c) => ({ s: c.startTime, e: c.endTime, t: c.text }));
+}
+let lastSubHtml = "";
+function drawSub() {
+  const cues = liveCues();
+  let html = "";
+  if (cues) {
+    const t = video.currentTime - subDelay;
+    const on = cues.filter((c) => c.s <= t && t < c.e);
+    html = on.map((c) => esc(String(c.t).replace(/<[^>]+>/g, "")).replace(/\n/g, "<br>")).join("<br>");
+  }
+  if (html !== lastSubHtml) { pSub.innerHTML = html ? "<span>" + html + "</span>" : ""; lastSubHtml = html; }
+  pSub.className = "p-sub size-" + subStyle.size + (subStyle.bg ? " bg" : "");
+}
+["timeupdate", "seeked"].forEach((ev) => video.addEventListener(ev, drawSub));
+setInterval(() => { if (!box.hidden && !video.paused && subPick !== "off") drawSub(); }, 150);
+
+const toSec = (h, m, s, ms) => Number(h || 0) * 3600 + Number(m) * 60 + Number(s) + Number(String(ms || 0).padEnd(3, "0").slice(0, 3)) / 1000;
+function parseSubs(text) {
+  const cues = [];
+  const re = /(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})[^\n]*\n([\s\S]*?)(?=\n\s*\n|$)/g;
+  const src = String(text).replace(/\r/g, "").replace(/^﻿/, "");
+  let m;
+  while ((m = re.exec(src))) {
+    const t = m[9].trim();
+    if (t) cues.push({ s: toSec(m[1], m[2], m[3], m[4]), e: toSec(m[5], m[6], m[7], m[8]), t });
+  }
+  return cues;
+}
+pSubFile.addEventListener("change", () => {
+  const f = pSubFile.files && pSubFile.files[0];
+  if (!f) return;
+  f.text().then((txt) => {
+    const cues = parseSubs(txt);
+    pSubFile.value = "";
+    if (!cues.length) { flash("No subtitles found in that file"); return; }
+    custom = { name: f.name.replace(/\.(srt|vtt)$/i, "").slice(0, 28) || "My subtitles", cues };
+    pickSub("c");
+  });
+});
+
+// ---------- speed, screen fit, lock ----------
+function setRate(r) {
+  video.playbackRate = r;
+  pRate.hidden = r === 1;
+  pRate.textContent = r + "×";
+}
+const FITS = { fit: "contain", fill: "cover", stretch: "fill" };
+function setFit(k) {
+  if (!FITS[k]) k = "fit";
+  video.style.objectFit = FITS[k];
+  store.set("cd_fit", k);
+}
+setFit(store.get("cd_fit", "fit"));
+let lockT = 0;
+function setLock(on) {
+  box.classList.toggle("locked", on);
+  pLock.hidden = !on;
+  if (on) { closeMenu(); box.classList.remove("show"); peekLock(); }
+  else { showControls(); }
+}
+function peekLock() {
+  box.classList.add("lock-peek");
+  clearTimeout(lockT);
+  lockT = setTimeout(() => box.classList.remove("lock-peek"), 2600);
+}
+pLock.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (!box.classList.contains("lock-peek")) { peekLock(); return; }
+  setLock(false);
+});
+function flash(text) {
+  pFlash.textContent = text;
+  pFlash.className = "p-flash mid";
+  pFlash.hidden = false;
+  clearTimeout(jump.t);
+  jump.t = setTimeout(() => { pFlash.hidden = true; }, 1400);
+}
+
+// ---------- settings sheet ----------
+let tab = "q";
+const row = (attrs, main, sub, on) =>
+  '<button type="button" class="p-opt' + (on ? " on" : "") + '" ' + attrs + ' aria-pressed="' + !!on + '"><b>' + esc(main) + "</b>" + (sub ? "<span>" + esc(sub) + "</span>" : "") + '<i class="tick"></i></button>';
+const chip = (attrs, text, on) => '<button type="button" class="p-pill' + (on ? " on" : "") + '" ' + attrs + ' aria-pressed="' + !!on + '">' + esc(text) + "</button>";
+const kbps = (b) => (b >= 1e6 ? (b / 1e6).toFixed(1) + " Mbps" : Math.round(b / 1e3) + " kbps");
+
+function drawTab() {
+  pMenu.querySelectorAll("[role=tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+  let h = "";
+  const o = now && now.options[now.cur];
+  if (tab === "q") {
+    if (o && o.hls && hls && hls.levels && hls.levels.length > 1) {
+      const auto = hls.autoLevelEnabled;
+      h += '<p class="p-group">This stream</p>';
+      h += row('data-lv="-1"', "Auto", "Picks the best for your internet" + (auto && hlsLevelText() ? " · now " + hlsLevelText() : ""), auto);
+      hls.levels.map((l, i) => ({ l, i })).sort((a, b) => (b.l.height || 0) - (a.l.height || 0)).forEach(({ l, i }) => {
+        h += row('data-lv="' + i + '"', (l.height ? l.height + "p" : "Level " + (i + 1)), l.bitrate ? kbps(l.bitrate) : "", !auto && hls.currentLevel === i);
+      });
+    }
+    const opts = now ? now.options.map((x, i) => ({ x, i })).sort((a, b) => qNum(b.x.label) - qNum(a.x.label)) : [];
+    if (opts.length > 1 || !(o && o.hls)) {
+      if (h) h += '<p class="p-group">Other copies</p>';
+      opts.forEach(({ x, i }) => {
+        const name = x.hls ? "Auto" + (i === now.cur && hlsLevelText() ? " (" + hlsLevelText() + ")" : "") : shortQ(x.label);
+        const sub = [x.size, x.hls ? "Adjusts to your internet" : "", isHevc(x.label) && !hevcOk ? "May show no picture here" : ""].filter(Boolean).join(" · ");
+        h += row('data-i="' + i + '"', name, sub, i === now.cur);
+      });
+    }
+    if (!h) h = '<p class="p-note">Only one quality for this video.</p>';
+    if (now && !now.live && !now.options.some((x) => qNum(x.label) >= 1080 && qNum(x.label) !== 9999)) h += '<p class="p-note">Want Full HD 1080p? Every quality is in the Cinedor app.</p>';
+  } else if (tab === "a") {
+    const a = audioList();
+    h += '<p class="p-group">Language</p>' + a.map((x, i) => row('data-at="' + i + '"', x.name, "", x.on)).join("");
+    if (a.length < 2 && now && !now.live) h += '<p class="p-note">This copy has one language. Other dubs are in the Cinedor app.</p>';
+    if (fxOk()) {
+      h += '<p class="p-group">Sound</p>';
+      h += '<button type="button" class="p-switch' + (dialog ? " on" : "") + '" data-dialog aria-pressed="' + dialog + '"><span><b>Dialogue Boost</b><small>Clearer voices, softer bass</small></span><i></i></button>';
+      h += '<div class="p-line"><span><b>Sound Booster</b><small>Louder than the device limit</small></span></div><div class="p-pills">' +
+        [1, 1.5, 2.5].map((v) => chip('data-boost="' + v + '"', Math.round(v * 100) + "%", boost === v)).join("") + "</div>";
+    } else if (now && !now.live) {
+      h += '<p class="p-note">Dialogue Boost and Sound Booster aren’t available for this video in this browser.</p>';
+    }
+  } else if (tab === "s") {
+    const l = subList();
+    h += row('data-sub="off"', "Off", "", !l.some((x) => x.on));
+    l.forEach((x) => (h += row('data-sub="' + x.id + '"', x.name, x.custom ? "From your device" : "", x.on)));
+    h += '<button type="button" class="p-opt add" data-subfile><b>Add from device</b><span>.srt or .vtt file</span></button>';
+    if (!l.length) h += '<p class="p-note">This video has no subtitles of its own. You can add a subtitle file from your device.</p>';
+    h += '<p class="p-group">Sync</p><div class="p-step"><button type="button" data-delay="-0.5" aria-label="Show earlier">−</button><b>' +
+      (subDelay > 0 ? "+" : "") + subDelay.toFixed(1) + ' s</b><button type="button" data-delay="0.5" aria-label="Show later">+</button>' +
+      (subDelay ? '<button type="button" class="p-reset" data-delay="0">Reset</button>' : "") + "</div>";
+    h += '<p class="p-group">Style</p><div class="p-pills">' +
+      [["s", "Small"], ["m", "Medium"], ["l", "Large"]].map(([k, n]) => chip('data-size="' + k + '"', n, subStyle.size === k)).join("") +
+      chip("data-subbg", "Shade", subStyle.bg) + "</div>";
+  } else {
+    h += '<p class="p-group">Speed</p><div class="p-pills">' +
+      [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((r) => chip('data-rate="' + r + '"', r === 1 ? "Normal" : r + "×", video.playbackRate === r)).join("") + "</div>";
+    const fit = store.get("cd_fit", "fit");
+    h += '<p class="p-group">Screen fit</p><div class="p-pills">' +
+      [["fit", "Fit"], ["fill", "Fill screen"], ["stretch", "Stretch"]].map(([k, n]) => chip('data-fit="' + k + '"', n, fit === k)).join("") + "</div>";
+    h += '<p class="p-group">Screen</p>';
+    h += '<button type="button" class="p-opt" data-lock><b>Lock screen</b><span>Stops taps while you watch</span></button>';
+    if (document.pictureInPictureEnabled && video.requestPictureInPicture)
+      h += '<button type="button" class="p-opt" data-pip><b>Picture in picture</b><span>Keep watching in a small window</span></button>';
+  }
+  pBody.innerHTML = h;
+}
+
+pBody.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || !now) return;
+  e.stopPropagation();
+  const d = b.dataset;
+  if (d.lv !== undefined) {
+    const i = Number(d.lv);
+    if (hls) { if (i < 0) hls.currentLevel = -1; else hls.currentLevel = i; }
+    setTimeout(drawMenu, 50);
+  } else if (d.i !== undefined) {
+    const i = Number(d.i);
+    const q = qNum(now.options[i].label);
+    if (q && q !== 9999) store.set("cd_q", q);
+    closeMenu();
+    if (i !== now.cur) load(i, video.currentTime || 0, 0, undefined, true);
+  } else if (d.at !== undefined) {
+    const a = audioList()[Number(d.at)];
+    if (a) a.pick();
+    setTimeout(drawMenu, 50);
+  } else if (d.dialog !== undefined) {
+    dialog = !dialog; fxApply(); drawTab();
+  } else if (d.boost) {
+    boost = Number(d.boost); fxApply(); drawTab();
+  } else if (d.sub) {
+    if (d.sub !== "off") { const s = subList().find((x) => x.id === d.sub); if (s && !s.custom) store.set("cd_sub_lang", s.name); }
+    pickSub(d.sub === "off" ? "" : d.sub);
+  } else if (d.subfile !== undefined) {
+    pSubFile.click();
+  } else if (d.delay !== undefined) {
+    subDelay = Number(d.delay) === 0 ? 0 : Math.round((subDelay + Number(d.delay)) * 10) / 10;
+    drawSub(); drawTab();
+  } else if (d.size) {
+    subStyle = { ...subStyle, size: d.size }; store.set("cd_sub_style", subStyle); drawSub(); drawTab();
+  } else if (d.subbg !== undefined) {
+    subStyle = { ...subStyle, bg: !subStyle.bg }; store.set("cd_sub_style", subStyle); drawSub(); drawTab();
+  } else if (d.rate) {
+    setRate(Number(d.rate)); drawTab();
+  } else if (d.fit) {
+    setFit(d.fit); drawTab();
+  } else if (d.lock !== undefined) {
+    setLock(true);
+  } else if (d.pip !== undefined) {
+    closeMenu();
+    (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {});
+  }
+});
+
+function openMenu(kind) {
+  tab = kind || tab;
   pMenu.hidden = false;
   box.classList.add("menu-open");
-  (kind === "q" ? pQualBtn : pSpeedBtn).setAttribute("aria-expanded", "true");
-  (pMenu.querySelector(".on") || pMenu.querySelector("button"))?.focus();
+  pGear.setAttribute("aria-expanded", "true");
+  drawTab();
+  showControls();
+  (pMenu.querySelector('[role=tab][aria-selected="true"]') || pMenu.querySelector("button"))?.focus({ preventScroll: true });
 }
 function closeMenu() {
   pMenu.hidden = true;
   box.classList.remove("menu-open");
-  pQualBtn.setAttribute("aria-expanded", "false");
-  pSpeedBtn.setAttribute("aria-expanded", "false");
+  pGear.setAttribute("aria-expanded", "false");
   showControls();
 }
-pQualBtn.addEventListener("click", (e) => { e.stopPropagation(); pMenu.hidden || menuKind !== "q" ? openMenu("q") : closeMenu(); });
-pSpeedBtn.addEventListener("click", (e) => { e.stopPropagation(); pMenu.hidden || menuKind !== "s" ? openMenu("s") : closeMenu(); });
+pMenu.querySelectorAll("[role=tab]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tab = b.dataset.tab; drawTab(); }));
+$("pSheetX").addEventListener("click", (e) => { e.stopPropagation(); closeMenu(); });
+box.querySelectorAll(".p-tag").forEach((b) => b.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (!pMenu.hidden && tab === b.dataset.tab) closeMenu(); else openMenu(b.dataset.tab);
+}));
+pGear.addEventListener("click", (e) => { e.stopPropagation(); pMenu.hidden ? openMenu(tab === "s" ? "q" : tab) : closeMenu(); });
+pCC.addEventListener("click", (e) => { e.stopPropagation(); !pMenu.hidden && tab === "s" ? closeMenu() : openMenu("s"); });
 
 function load(i, at, tries, direct, chosen) {
   const opt = now.options[i];
@@ -155,8 +470,14 @@ function load(i, at, tries, direct, chosen) {
   video.onerror = null;
   video.onloadedmetadata = null;
   video.removeAttribute("src");
+  // Films load with CORS so Dialogue Boost and Sound Booster can work; live channels as they are.
+  if (now.live || opt.noCors) video.removeAttribute("crossorigin"); else video.crossOrigin = "anonymous";
+  lastSubHtml = "";
+  pSub.innerHTML = "";
   const fail = () => {
     if (!now || now.cur !== i) return;
+    // A copy that refuses CORS: try it once more without (sound boost then stays off for it).
+    if (!opt.hls && !opt.noCors && !now.live && !fx) { opt.noCors = true; load(i, at, tries, direct, chosen); return; }
     if (opt.hls && direct === false && window.Hls && Hls.isSupported()) { load(i, at, tries, true, chosen); return; }
     // A copy the person picked that fails: say so instead of jumping elsewhere.
     if (!chosen && i + 1 < now.options.length && tries < 6) { load(i + 1, video.currentTime || at, tries + 1); return; }
@@ -167,6 +488,8 @@ function load(i, at, tries, direct, chosen) {
     // Sound but no picture: this browser cannot show this copy.
     if (!now.live && video.videoWidth === 0 && video.videoHeight === 0 && !opt.hls) { fail(); return; }
     msg("");
+    subAuto();
+    drawMenu();
     if (at > 5 && !now.live) { try { video.currentTime = at; } catch (e) {} }
     video.play().catch(() => {});
   };
@@ -178,6 +501,9 @@ function load(i, at, tries, direct, chosen) {
       manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1,
       xhrSetup(xhr, url) { if (!direct && url.indexOf(cfg.s2) !== 0) xhr.open("GET", relay(url, opt.ref), true); },
     });
+    hls.subtitleDisplay = false; // the player draws subtitles itself
+    [Hls.Events.LEVEL_SWITCHED, Hls.Events.AUDIO_TRACK_SWITCHED, Hls.Events.AUDIO_TRACKS_UPDATED, Hls.Events.SUBTITLE_TRACK_SWITCH].forEach((ev) => hls.on(ev, drawMenu));
+    hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => { subAuto(); drawMenu(); });
     hls.on(Hls.Events.ERROR, (_, e) => { if (e.fatal) fail(); });
     hls.on(Hls.Events.MANIFEST_PARSED, ready);
     hls.loadSource(opt.url);
@@ -236,21 +562,26 @@ export function closePlayer() {
   document.body.appendChild(box);
   if (holder) holder.hidden = true;
   closeMenu();
+  setLock(false);
+  pSub.innerHTML = "";
+  lastSubHtml = "";
   document.body.style.overflow = "";
   now = null;
   if (!wasInline && backTo && backTo.focus) backTo.focus();
 }
 pClose.addEventListener("click", closePlayer);
 document.addEventListener("click", (e) => {
-  if (!pMenu.hidden && !pMenu.contains(e.target) && !pQualBtn.contains(e.target) && !pSpeedBtn.contains(e.target)) closeMenu();
+  if (!pMenu.hidden && !pMenu.contains(e.target) && !pGear.contains(e.target) && !pCC.contains(e.target) && !e.target.closest(".p-tag")) closeMenu();
 });
 document.addEventListener("keydown", (e) => {
   if (box.hidden || (box.classList.contains("inline") && !box.contains(document.activeElement))) return;
   if (e.key === "Escape" || e.key === "Backspace" || e.key === "GoBack") {
     e.preventDefault();
-    if (!pMenu.hidden) { closeMenu(); pQualBtn.focus(); } else closePlayer();
+    if (box.classList.contains("locked")) { peekLock(); return; }
+    if (!pMenu.hidden) { closeMenu(); pGear.focus(); } else closePlayer();
     return;
   }
+  if (box.classList.contains("locked")) { peekLock(); return; }
   if (document.activeElement === video || document.activeElement === document.body) {
     if (e.key === " " || e.key === "Enter") { e.preventDefault(); video.paused ? video.play() : video.pause(); }
     if (e.key === "ArrowRight") { e.preventDefault(); video.currentTime += 10; }
@@ -296,7 +627,7 @@ const toggle = () => { if (video.paused) video.play().catch(() => {}); else vide
 pPlay.onclick = toggle;
 pBig.onclick = (e) => { e.stopPropagation(); toggle(); };
 function jump(sec) {
-  if (!now || now.live) return;
+  if (!now || now.live || box.classList.contains("locked")) return;
   video.currentTime = Math.max(0, Math.min((video.duration || 0) - 1, video.currentTime + sec));
   pFlash.textContent = (sec > 0 ? "+" : "") + sec + "s";
   pFlash.className = "p-flash " + (sec > 0 ? "right" : "left");
@@ -322,10 +653,8 @@ function toggleFull() {
 pFull.onclick = toggleFull;
 document.addEventListener("fullscreenchange", () => { box.classList.toggle("full", !!fsEl()); if (!fsEl()) { try { screen.orientation.unlock(); } catch (e) {} } });
 document.addEventListener("webkitfullscreenchange", () => box.classList.toggle("full", !!fsEl()));
-video.addEventListener("dblclick", toggleFull);
+video.addEventListener("dblclick", () => { if (!box.classList.contains("locked")) toggleFull(); });
 
-pPip.hidden = !(document.pictureInPictureEnabled && video.requestPictureInPicture);
-pPip.onclick = () => { (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {}); };
 
 // Controls fade out while playing; a tap or mouse move brings them back.
 let hideT = 0;
@@ -333,12 +662,15 @@ function showControls() {
   box.classList.add("show");
   clearTimeout(hideT);
   hideT = setTimeout(() => { if (!video.paused && pMenu.hidden && !seeking) box.classList.remove("show"); }, 3200);
+  if (box.classList.contains("locked")) box.classList.remove("show");
 }
 box.addEventListener("mousemove", showControls);
 box.addEventListener("keydown", showControls);
 // Tap: show or hide the controls. Double tap on the left or right side: back or forward 10 s.
 let lastTap = 0, tapT = 0;
 pTap.addEventListener("click", (e) => {
+  if (box.classList.contains("locked")) { peekLock(); return; }
+  if (!pMenu.hidden) { closeMenu(); return; }
   const t = Date.now();
   const r = box.getBoundingClientRect();
   const side = e.clientX - r.left < r.width / 3 ? -1 : e.clientX - r.left > (r.width * 2) / 3 ? 1 : 0;
@@ -353,3 +685,5 @@ pTap.addEventListener("click", (e) => {
 video.addEventListener("contextmenu", (e) => e.preventDefault());
 drawPlay();
 drawMute();
+if (video.textTracks) video.textTracks.addEventListener("addtrack", () => { if (!hls) { subAuto(); drawMenu(); } });
+if (video.audioTracks && video.audioTracks.addEventListener) video.audioTracks.addEventListener("addtrack", () => drawMenu());

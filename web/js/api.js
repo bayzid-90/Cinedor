@@ -237,7 +237,7 @@ export async function s2List(page) {
   return cached("s2list" + page, 15, async () => {
     const j = await getJson(cfg.s2 + "/list?page=" + page);
     // total: a safe lower count of all titles (every full page before the last one).
-    return j ? { items: (j.items || []).map(fromS2), more: (j.maxPage || 0) > page, total: Math.max(0, ((j.maxPage || 1) - 1) * (j.items || []).length) } : null;
+    return j ? { items: (j.items || []).map(fromS2), more: (j.maxPage || 0) > page, maxPage: j.maxPage || 0, total: Math.max(0, ((j.maxPage || 1) - 1) * (j.items || []).length) } : null;
   }).then((r) => (r ? { ...r, items: clean(r.items) } : { items: [], more: false }));
 }
 export async function s2Search(q) {
@@ -544,6 +544,67 @@ export async function rtFor(it) {
   }
   return null;
 }
+
+// A post on the embed server as it is, for its own title page (no search needed).
+export function rtFromPost(o) {
+  if (!o) return null;
+  const series = rtIsSeries(o);
+  const se = series ? seasonOf(String(o.title || "")) || Number((String(o.title || "").match(/season\s*(\d{1,2})/i) || [])[1]) || 1 : 0;
+  return { post: o, series, season: se, episodes: series ? Math.max(rtEpisodes(o), 1) : 0 };
+}
+const rtSlugs = (o, k) => ((o && o[k]) || []).map((x) => (x && x.slug && x.slug.current) || "").filter(Boolean);
+const rtTitles = (o, k) => ((o && o[k]) || []).map((x) => (x && x.title) || "").filter(Boolean);
+const rtIsSeries = (o) => rtSlugs(o, "type").includes("web-series") || rtTitles(o, "type").some((t) => /web series/i.test(t)) || /\bseason\s*\d/i.test(String(o.title || ""));
+export function rtImg(ref, w = 500) {
+  const m = String(ref || "").trim().match(/^image-([a-f0-9]+)-(\d+x\d+)-([a-z0-9]+)$/);
+  return m ? "https://img.rtally.xyz/" + m[1] + "-" + m[2] + "." + m[3] + "?w=" + w + "&q=70&auto=format" : "";
+}
+const RT_SEASON = /[\s:–-]*\(?\s*season\s*(\d{1,2})(?:\s*[-–&]\s*(\d{1,2}))?\s*\)?.*$/i;
+export function rtItem(o) {
+  const slug = (o.slug && o.slug.current) || o.slug || "";
+  const raw = String(o.title || "").trim();
+  if (!slug || !raw || rtAdult(raw, o)) return null;
+  const series = rtIsSeries(o);
+  const show = series ? raw.replace(RT_SEASON, "").trim() || raw : raw;
+  const langs = rtTitles(o, "language").join(" ");
+  const se = series ? Number((raw.match(/season\s*(\d{1,2})/i) || [])[1]) || 1 : 0;
+  const year = rtTitles(o, "year")[0] || "";
+  return {
+    src: "rt", id: slug, path: slug, title: series ? show + " S" + String(se).padStart(2, "0") + (year ? " (" + year + ")" : "") : raw + (year ? " (" + year + ")" : ""),
+    name: cleanName(show) || show, year, poster: rtImg(o.mainImage && o.mainImage.asset && o.mainImage.asset._ref),
+    kind: series ? "series" : rtSlugs(o, "genres").includes("animation") ? "anime" : "movie",
+    lang: langOf(langs) || langOf(slug.replace(/-/g, " ")), dub: /dubb/i.test(slug + " " + langs),
+    rating: o.rating && o.rating !== "0" ? String(o.rating) : "", story: o.description || "",
+  };
+}
+// One page of a list on the embed server (16 titles a page) and how many pages it has.
+export async function rtList(path, page = 1) {
+  const r = await cached("rtl" + path + page, 20, async () => {
+    try {
+      const res = await fetch(RT + path + (page > 1 ? "?page=" + page : ""));
+      if (!res.ok) return null;
+      const h = await res.text();
+      let data = "";
+      for (const m of h.matchAll(/self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g)) { try { data += JSON.parse('"' + m[1] + '"'); } catch (e) {} }
+      const i = data.indexOf('"posts":[');
+      if (i < 0) return null;
+      let depth = 0, inStr = false, k = i + 8;
+      for (; k < data.length; k++) {
+        const ch = data[k];
+        if (inStr) { if (ch === "\\") k++; else if (ch === '"') inStr = false; continue; }
+        if (ch === '"') inStr = true; else if (ch === "[" || ch === "{") depth++; else if ((ch === "]" || ch === "}") && --depth === 0) break;
+      }
+      const posts = JSON.parse(data.slice(i + 8, k + 1));
+      const tail = data.slice(k, k + 200);
+      const total = Number((tail.match(/"total":(\d+)/) || [])[1]) || 0;
+      const limit = Number((tail.match(/"limit":(\d+)/) || [])[1]) || 16;
+      return { posts: posts.filter((o) => o && o.hasAvailableLink !== false), pages: total ? Math.ceil(total / limit) : 0 };
+    } catch (e) { return null; }
+  });
+  if (!r) return { items: [], pages: 0 };
+  return { items: clean(r.posts.map(rtItem).filter(Boolean)), pages: r.pages };
+}
+export async function rtTitle(slug) { const o = await rtPost(slug); return o && !rtAdult(String(o.title || ""), o) ? { item: rtItem(o), rt: rtFromPost(o), post: o } : null; }
 
 // ---------- merge: one poster per title ----------
 // Cinedor 2 copies come first (they play on the web); a Google thumbnail poster takes a better one.
