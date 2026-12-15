@@ -1,8 +1,9 @@
 // Cinedor website: pages and navigation (hash routes, so any static host works).
+{ const fy = document.getElementById("footYear"); if (fy) fy.textContent = String(new Date().getFullYear()); }
 import {
   cfg, loadConfig, sectionOn, store, enc, merge, s2Home, s2List, s2Search, s2Detail, s2Qualities,
   s4List, s4Detail, findOnS2, findOnS3, isAdultTitle, searchAll, s1Home, s1Detail, s3List, s3Detail, channels, cleanName, yearOf, langOf, isDub, storyEdit,
-  webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey, infoFor, ratingFor, rtFor, rtLinks, rtList, rtTitle,
+  webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey, infoFor, ratingFor, rtFor, rtLinks, rtList, rtTitle, s1Genre,
 } from "./api.js";
 import { play, qNum, closePlayer, preparePlayer } from "./player.js";
 
@@ -299,6 +300,16 @@ let lastMax = store.get("cd_maxpage", 650);
 // or for Latest / Movies / Series a page of the Cinedor 2 list.
 async function catPageN(key, n, onPart) {
   const c = CATS[key];
+  // Anime: MovieBox's anime series (most watched first) and anime films (newest), then the embed server's.
+  if (key === "anime") {
+    const [a, f, r] = await Promise.all([s1Genre(2, "Anime", "Hottest", n), s1Genre(1, "Anime", "Latest", n), rtList(c.rt, n)]);
+    const items = merge(a.items, f.items, r.items).map((it) => ({ ...it, kind: "anime" }));
+    items.forEach((it) => known.set(it.src + ":" + it.path, it));
+    let total = Math.max(store.get("cd_animepages", 1), r.pages || 0, n + (a.more || f.more ? 1 : 0));
+    if (total > store.get("cd_animepages", 1)) store.set("cd_animepages", total);
+    if (onPart) onPart(items, total, true);
+    if (items.length) return { items, total };
+  }
   const r0 = c.rt ? await rtList(c.rt, n) : null;
   // The embed server is down or empty: the Cinedor 2 list instead.
   if (r0 && r0.items.length) {
@@ -450,6 +461,24 @@ function audioLine(it) {
   return lang ? chip(lang) + '<span class="note">This video plays in ' + esc(lang) + ".</span>" : chip("Original Audio") + '<span class="note">This video plays in its original language.</span>';
 }
 
+// "Tokyo Revengers S04" + episode 1 reads "Tokyo Revengers · S4 E1" (the name's own season wins).
+function epTitle(it, series, se, ep) {
+  if (!series) return it.name;
+  const m = String(it.name).match(/\s*\b(?:S|Season\s*)0*(\d{1,2})\b.*$/i);
+  const base = m ? it.name.slice(0, m.index).trim() || it.name : it.name;
+  return base + " · S" + (m ? Number(m[1]) : se || 1) + " E" + ep;
+}
+// While watching, the player takes the poster's place at the top: one picture, not two.
+function watchMode() {
+  const watch = document.getElementById("watchBox");
+  const art = view.querySelector("article.detail");
+  if (!watch || !art) return;
+  if (!view.classList.contains("watching")) {
+    view.classList.add("watching");
+    art.before(watch);
+  }
+  requestAnimationFrame(() => watch.scrollIntoView({ behavior: "smooth", block: "start" }));
+}
 async function titlePage(src, path) {
   setNav("");
   const base = known.get(src + ":" + path) || store.get("cd_list", []).concat(store.get("cd_cont", [])).find((x) => x.src === src && x.path === path);
@@ -654,9 +683,9 @@ async function titlePage(src, path) {
   async function start() {
     let se = state.se, ep = state.ep;
     if (isSeries && !ep) { ep = last && last.se === se ? last.ep : (epList(se)[0] || {}).episode; state.ep = ep; drawEps(); }
-    const title = it.name + (isSeries ? " · S" + se + " E" + ep : "");
+    const title = epTitle(it, isSeries, se, ep);
     const watch0 = document.getElementById("watchBox");
-    if (watch0) { watch0.hidden = false; preparePlayer(title, { inline: document.getElementById("inlineSlot") }); }
+    if (watch0) { watch0.hidden = false; watchMode(); preparePlayer(title, { inline: document.getElementById("inlineSlot") }); }
     const opts = streamsFor(se, ep);
     const more = await s2Qualities(playable.path, se, isSeries ? ep : 0);
     more.forEach((f) => f.url && opts.push({ url: f.url, label: f.quality || "HD", size: f.size || "", hls: false }));
@@ -686,7 +715,7 @@ async function titlePage(src, path) {
     });
   }
   const pb = document.getElementById("playBtn");
-  if (pb) pb.onclick = () => { start(); document.getElementById("watchBox").scrollIntoView({ behavior: "smooth", block: "center" }); };
+  if (pb) pb.onclick = () => { start(); };
 
   // More like this: same kind and language.
   const key = it.lang === "Bangla" ? "bangla" : it.kind === "series" ? "series" : it.kind === "anime" ? "anime" : it.lang === "Hindi" ? "hindi" : it.lang === "Korean" ? "korean" : "movies";
@@ -779,8 +808,8 @@ function embedSetup(it, rt) {
     const links = rtLinks(rt.post, state.ep);
     if (!links.length) { toast("This episode isn’t available yet"); return; }
     if (state.srv >= links.length) state.srv = 0;
-    const title = it.name + (rt.series ? " · S" + (rt.season || 1) + " E" + state.ep : "");
-    watch.hidden = false;
+    const title = epTitle(it, rt.series, rt.season || 1, state.ep);
+    watch.hidden = false; watchMode();
     watch.innerHTML = '<div class="embed-box"><div class="embed-bar"><b>' + esc(title) + '</b><button class="p-ic" type="button" id="embedClose" aria-label="Close">' +
       '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>' +
       '<div class="embed"><iframe src="' + esc(links[state.srv].url) + '" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="origin" title="' + esc(title) + '"></iframe></div>' +
@@ -930,6 +959,8 @@ function maintenance(m) {
 
 // ---------- router ----------
 const route = { token: 0, cleanup: null };
+let navDepth = 0;
+document.getElementById("backBtn").onclick = () => { if (navDepth > 1 && history.length > 1) history.back(); else location.hash = "#/"; };
 function router() {
   route.token += 1;
   if (route.cleanup) { route.cleanup(); route.cleanup = null; }
@@ -939,6 +970,9 @@ function router() {
   const [p, qs] = h.split("?");
   const q = new URLSearchParams(qs || "");
   const parts = p.split("/").filter(Boolean);
+  view.classList.remove("watching");
+  document.getElementById("backBtn").hidden = !parts.length;
+  navDepth += 1;
   const m = cfg.raw.maintenance;
   if (m && m.enabled) { maintenance(m); return; }
   scrollTo(0, 0);

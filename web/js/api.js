@@ -340,6 +340,16 @@ export async function s1Home() {
       .filter((r, i, a) => a.findIndex((x) => x.title.toLowerCase() === r.title.toLowerCase()) === i);
   }).then((rows) => (rows || []).map((r) => ({ ...r, items: clean(r.items) })));
 }
+// MovieBox lists by genre: series (channel 2) or movies (channel 1), one page of 24.
+export async function s1Genre(channelId, genre, sort, page) {
+  if (!cfg.s1On) return { items: [], more: false };
+  const r = await cached("s1g" + channelId + genre + sort + page, 30, async () => {
+    await mbSession();
+    const d = await mbFetch("/wefeed-h5api-bff/subject/filter", { channelId, page, perPage: 24, sort, genre });
+    return d ? { items: (d.items || []).filter((x) => x.subjectType === 1 || x.subjectType === 2).map(fromMB).filter((i) => i.path && mbSafe(i)), more: !!(d.pager && d.pager.hasMore) } : null;
+  });
+  return r ? { items: clean(r.items), more: r.more } : { items: [], more: false };
+}
 export async function s1Search(q) {
   if (!cfg.s1On) return [];
   return cached("s1q" + q, 10, async () => {

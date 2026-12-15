@@ -970,3 +970,195 @@ body::before {
   .grid:not(.big) .card .b-row { gap: 3px; }
 }
 .card .pic span.b-lang:not(.dub) { background: rgba(12, 12, 20, 0.58) !important; }
+
+/* ---------- player v4: smaller top chips, volume, brightness ---------- */
+.player .p-chips { top: calc(10px + env(safe-area-inset-top)); right: 60px; gap: 6px; }
+.player.inline .p-chips { top: 10px; }
+.player .p-tag { flex-direction: row; align-items: center; gap: 5px; min-width: 0; padding: 6px 10px; border-radius: 999px; }
+.player .p-tag small { font-size: 10px; letter-spacing: 0.04em; }
+.player .p-tag b { font-size: 12.5px; max-width: 90px; }
+.player .player-title { padding-right: 290px; }
+.player.inline:not(.full) .p-chips { display: none; } /* small player: the gear and CC hold the same settings */
+.player.inline:not(.full) .player-title { padding-right: 0; }
+@media (max-width: 600px) { .player.full .player-title { padding-right: 230px; } .player.full .p-tag small { display: none; } }
+
+.player .p-vol { display: inline-flex; align-items: center; width: 0; overflow: hidden; transition: width 0.2s ease; }
+.player .p-row:hover .p-vol, .player .p-vol:focus-within { width: 86px; }
+@media (hover: none) { .player .p-vol { display: none; } }
+.player .p-vol input, .player .p-slide input { -webkit-appearance: none; appearance: none; width: 80px; height: 4px; margin: 0 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.3); accent-color: #e50914; }
+.player .p-vol input::-webkit-slider-thumb, .player .p-slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.player .p-vol input::-moz-range-thumb, .player .p-slide input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
+.player .p-slide { display: flex; align-items: center; gap: 10px; padding: 6px 12px; }
+.player .p-slide svg { width: 20px; height: 20px; flex: none; }
+.player .p-slide input { flex: 1; width: auto; height: 6px; }
+.player .p-slide b { width: 46px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.player .p-level { position: absolute; z-index: 4; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 10px; border-radius: 18px; background: rgba(10, 10, 18, 0.7); color: #fff; pointer-events: none; }
+.player .p-level[hidden] { display: none; }
+.player .p-level.sun { left: 8%; }
+.player .p-level.vol { right: 8%; }
+.player .p-level svg { width: 22px; height: 22px; display: none; }
+.player .p-level.sun .lv-sun, .player .p-level.vol .lv-vol { display: block; }
+.player .p-level .lv-bar { position: relative; width: 6px; height: 90px; border-radius: 6px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
+.player .p-level .lv-bar i { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 6px; }
+.player .p-level b { font-size: 12px; font-variant-numeric: tabular-nums; }
+.player .p-tap { touch-action: pan-x pinch-zoom; }
+
+/* ---------- back button ---------- */
+.back-btn { display: grid; place-items: center; width: 38px; height: 38px; margin-right: 4px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; flex: none; }
+.back-btn[hidden] { display: none; }
+.back-btn svg { width: 20px; height: 20px; }
+@media (max-width: 600px) { .back-btn { width: 34px; height: 34px; border-radius: 10px; } }
+
+/* ---------- watching: the player in the poster's place ---------- */
+#view.watching .detail-in .poster, .watching .detail-in .poster { display: none; }
+.watching .detail-in { grid-template-columns: 1fr; }
+.watching .watch { margin-top: 0; }
+.watch { scroll-margin-top: 76px; }
+
+/* ---------- phones: lighter drawing (no blur on every badge, fewer shadows) ---------- */
+@media (hover: none), (max-width: 760px) {
+  .card *, .card, .pill, .chip, .tag, .box, .btn, .cat, .feature, .slide *, .detail *, .pg-go, .file, .channel {
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  .card .pic span[class^="b-"] { box-shadow: none !important; }
+  .card .pic::after { display: none !important; }
+  .row, .grid .card { content-visibility: auto; contain-intrinsic-size: auto 260px; }
+}
+.player .p-bottom, .player .player-bar, .player .p-center { touch-action: pan-x pinch-zoom; }
+
+/* ---------- footer v2 ---------- */
+.foot { border-top: 0 !important; background: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; margin-top: 36px; padding: 0 16px 40px; }
+.foot-card { position: relative; max-width: 1320px; margin: 0 auto; padding: 26px; border-radius: 28px; overflow: hidden; color: #fff;
+  background: radial-gradient(120% 90% at 0% 0%, rgba(229, 9, 20, 0.35), transparent 55%), radial-gradient(120% 120% at 100% 100%, rgba(61, 139, 253, 0.32), transparent 55%), linear-gradient(160deg, #1d1830, #0f0d1a);
+  box-shadow: 0 24px 60px rgba(40, 20, 110, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+.foot-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid rgba(255, 255, 255, 0.1); pointer-events: none; }
+.foot-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 22px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.foot-brand { display: flex; align-items: center; gap: 14px; color: #fff; text-decoration: none; }
+.foot-brand img { width: 52px; height: 52px; border-radius: 15px; background: rgba(255, 255, 255, 0.95); padding: 6px; box-shadow: 0 8px 22px rgba(229, 9, 20, 0.35); }
+.foot-brand b { font-size: 18px; letter-spacing: 0.28em; }
+.foot-brand p { margin: 5px 0 0; font-size: 13.5px; color: rgba(255, 255, 255, 0.68); line-height: 1.45; max-width: 300px; }
+.foot-get { display: flex; flex-wrap: wrap; gap: 10px; }
+.foot-app { display: flex; align-items: center; gap: 10px; padding: 9px 16px 9px 12px; border-radius: 14px; color: #fff; text-decoration: none; background: linear-gradient(180deg, #ff2a36, #c70710); box-shadow: 0 8px 22px rgba(229, 9, 20, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+.foot-app.tv { background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+.foot-app svg { width: 22px; height: 22px; }
+.foot-app span { display: flex; flex-direction: column; line-height: 1.15; }
+.foot-app small { font-size: 10.5px; opacity: 0.8; }
+.foot-app b { font-size: 14.5px; }
+.foot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding-top: 22px; }
+.foot-col h4 { margin: 0 0 10px; font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255, 255, 255, 0.5); }
+.foot-col > a { display: flex; align-items: center; gap: 10px; padding: 7px 0; color: rgba(255, 255, 255, 0.86); font-size: 14.5px; font-weight: 600; text-decoration: none; }
+.foot-col > a svg { width: 18px; height: 18px; padding: 6px; box-sizing: content-box; border-radius: 10px; background: rgba(255, 255, 255, 0.08); color: #ff6b74; }
+.foot-col > a:hover { color: #fff; }
+.foot-col > a:hover svg { background: rgba(229, 9, 20, 0.3); color: #fff; }
+.foot-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.foot-tags a { padding: 7px 13px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #fff; text-decoration: none; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); }
+.foot-tags a:hover { background: rgba(255, 255, 255, 0.16); }
+.foot-bottom { max-width: 1320px; margin: 16px auto 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; color: var(--muted); font-size: 12.5px; text-align: center; }
+.foot-dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+@media (max-width: 760px) {
+  .foot { padding: 0 12px 28px; }
+  .foot-card { padding: 20px 18px; border-radius: 22px; }
+  .foot-top { flex-direction: column; align-items: stretch; text-align: left; }
+  .foot-get { display: grid; grid-template-columns: 1fr 1fr; }
+  .foot-app { justify-content: center; padding: 10px; }
+  .foot-grid { grid-template-columns: 1fr 1fr; gap: 18px 14px; }
+  .foot-col:nth-child(2) { grid-column: 1 / -1; order: -1; }
+  .foot-bottom .foot-dot { display: none; }
+  .foot-bottom { flex-direction: column; }
+}
+
+/* =====================================================================
+   ONE THEME: every surface one colour, every button the brand red.
+   (Kept last so it wins over the older colour rules above.)
+   ===================================================================== */
+:root {
+  --bg1: #f3f3f5; --bg2: #f3f3f5; --surface: #ffffff; --surface-solid: #ffffff; --card: #ffffff; --chip: #ffffff;
+  --border: rgba(20, 20, 30, 0.09); --text: #15161a; --text2: #5a5e68; --muted: #8b8f99;
+  --accent: #e50914; --accent-soft: #fde7e8; --btn: #e50914; --btn-hover: #c8070f;
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.06); --shadow-lg: 0 12px 34px rgba(0, 0, 0, 0.1); --glass-rim: rgba(20, 20, 30, 0.09);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg1: #0e0f12; --bg2: #0e0f12; --surface: #17191e; --surface-solid: #17191e; --card: #17191e; --chip: #17191e;
+    --border: rgba(255, 255, 255, 0.09); --text: #f4f5f7; --text2: #a7abb4; --muted: #757a85;
+    --accent: #e50914; --accent-soft: rgba(229, 9, 20, 0.16); --glass-rim: rgba(255, 255, 255, 0.09);
+    --shadow: 0 4px 16px rgba(0, 0, 0, 0.35); --shadow-lg: 0 12px 34px rgba(0, 0, 0, 0.5);
+  }
+}
+:root[data-theme="dark"] {
+  --bg1: #0e0f12; --bg2: #0e0f12; --surface: #17191e; --surface-solid: #17191e; --card: #17191e; --chip: #17191e;
+  --border: rgba(255, 255, 255, 0.09); --text: #f4f5f7; --text2: #a7abb4; --muted: #757a85;
+  --accent: #e50914; --accent-soft: rgba(229, 9, 20, 0.16); --glass-rim: rgba(255, 255, 255, 0.09);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.35); --shadow-lg: 0 12px 34px rgba(0, 0, 0, 0.5);
+}
+
+/* one plain background, no coloured glows */
+body { background: var(--bg1) !important; }
+body::before, body::after { display: none !important; }
+
+/* every surface: the same card colour */
+.top-in, .box, .feature, .channel, .notice, .find, .find-m, .pg-go, .file, .detail, .foot-card, .card .pic, .shot, .embed-box, .app-hd {
+  background: var(--card) !important; color: var(--text); border-color: var(--border) !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+.top-in::before, .box::before, .feature::before, .detail::before, .foot-card::before, .foot-card::after { display: none !important; }
+.card .pic { background: var(--bg1) !important; }
+
+/* title page: same card, normal text */
+.detail { box-shadow: var(--shadow) !important; border: 1px solid var(--border); }
+.detail .bg { display: none; }
+.detail .tag, .tag { background: var(--bg1) !important; color: var(--text2) !important; border: 1px solid var(--border) !important; box-shadow: none !important; backdrop-filter: none !important; }
+.detail .tag.imdb { color: var(--text) !important; }
+.detail .story { color: var(--text2) !important; }
+.detail h1 { color: var(--text); }
+
+/* BUTTONS: all the same red */
+.btn.primary, .btn.red, .get-app, .pill.on, .chip.on, .links a.on, .tabs a.on, .tabs a.live.on, .pg-btn.on, .pg-field button,
+.find button, .find-m button, .foot-app, .foot-app.tv, .file .file-btns .btn.primary, .file .btn.primary, .srv.on, .embed-box .srv.on {
+  background: var(--btn) !important; border-color: var(--btn) !important; color: #fff !important;
+  box-shadow: 0 6px 16px rgba(229, 9, 20, 0.22) !important; backdrop-filter: none !important;
+}
+.btn.primary:hover, .btn.red:hover, .get-app:hover, .pg-field button:hover, .find button:hover, .foot-app:hover { background: var(--btn-hover) !important; }
+/* other buttons: plain card colour with a red icon */
+.btn.glass, .pill, .chip, .pg-btn, .cat, .icon-btn, .back-btn, .row-head a, .tabs a.live {
+  background: var(--card) !important; color: var(--text) !important; border: 1px solid var(--border) !important;
+  box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+.btn.glass svg, .back-btn svg { color: var(--accent); }
+.row-head a { color: var(--accent) !important; }
+.cat { --c: var(--accent) !important; }
+.tabs a.live i, .cat.live i { background: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-soft) !important; }
+.pg-btn.on { box-shadow: 0 6px 16px rgba(229, 9, 20, 0.22) !important; }
+.pg-field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* poster badges: all one dark colour */
+.card .pic span.b-lang, .card .pic span.b-lang.dub, .card .pic span.b-kind, .card .pic span.b-q, .card .pic span.b-pin, .card .pic span.b-rate {
+  background: rgba(10, 10, 14, 0.72) !important; color: #fff !important; border-color: rgba(255, 255, 255, 0.16) !important; box-shadow: none !important;
+}
+.card .pic span.b-rate svg { fill: #ffd35a; }
+
+/* footer: the same card and buttons */
+.foot-card { color: var(--text) !important; box-shadow: var(--shadow) !important; border: 1px solid var(--border); }
+.foot-brand { color: var(--text); }
+.foot-brand img { background: var(--bg1); box-shadow: none; }
+.foot-brand p, .foot-col > a { color: var(--text2) !important; }
+.foot-col > a:hover { color: var(--text) !important; }
+.foot-col h4 { color: var(--muted); }
+.foot-col > a svg { background: var(--accent-soft) !important; color: var(--accent) !important; }
+.foot-top { border-bottom-color: var(--border); }
+.foot-tags a { background: var(--card) !important; color: var(--text) !important; border-color: var(--border) !important; }
+.foot-tags a:hover { border-color: var(--accent) !important; }
+
+/* video player: dark (it sits on the video), buttons in the same red */
+.player .p-round.big, .player .p-tabs button[aria-selected="true"], .player .p-pill.on, .player #pCC.on { background: var(--btn) !important; box-shadow: 0 6px 16px rgba(229, 9, 20, 0.3) !important; }
+.player .p-fill { background: var(--btn); }
+.player .p-sheet { background: #17191e !important; }
+.player .p-tag { background: rgba(10, 10, 14, 0.62) !important; }
+/* the last odd colours: section bars, counters, audio chips, download buttons */
+.row-head h3::before { background: var(--accent) !important; }
+.row-head .count, .shots-head .count { background: var(--accent-soft) !important; color: var(--accent) !important; border-color: transparent !important; }
+.a-chip, .a-chip.dub { background: var(--accent-soft) !important; color: var(--accent) !important; box-shadow: none !important; }
+.dl-btn, .dl-btn.tv, .find-m button { background: var(--btn) !important; box-shadow: 0 6px 16px rgba(229, 9, 20, 0.22) !important; }
+.app-hd { background: var(--bg1) !important; border: 1px solid var(--border) !important; }
+.card .kind { background: rgba(10, 10, 14, 0.72) !important; color: #fff !important; }

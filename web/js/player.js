@@ -321,6 +321,55 @@ function flash(text) {
   jump.t = setTimeout(() => { pFlash.hidden = true; }, 1400);
 }
 
+// ---------- volume and brightness ----------
+// Volume: the video's own volume (phones keep their side buttons too). Brightness: the picture only.
+const pVol = $("pVol"), pLevel = $("pLevel"), pLevelFill = $("pLevelFill"), pLevelText = $("pLevelText");
+let bright = 1;
+function setBright(v, quiet) {
+  bright = Math.max(0.2, Math.min(1.5, v));
+  video.style.filter = bright === 1 ? "" : "brightness(" + bright.toFixed(2) + ")";
+  if (!quiet) level("sun", (bright - 0.2) / 1.3, Math.round(bright * 100) + "%");
+}
+function setVol(v, quiet) {
+  v = Math.max(0, Math.min(1, v));
+  video.volume = v;
+  video.muted = v === 0;
+  if (autoMuted && v > 0) autoMuted = false;
+  if (!quiet) level("vol", v, Math.round(v * 100) + "%");
+}
+let levelT = 0;
+function level(kind, frac, text) {
+  pLevel.className = "p-level " + kind;
+  pLevel.hidden = false;
+  pLevelFill.style.height = Math.round(Math.max(0, Math.min(1, frac)) * 100) + "%";
+  pLevelText.textContent = text;
+  clearTimeout(levelT);
+  levelT = setTimeout(() => { pLevel.hidden = true; }, 900);
+}
+pVol.addEventListener("input", () => setVol(Number(pVol.value) / 100, true));
+video.addEventListener("volumechange", () => { pVol.value = String(Math.round((video.muted ? 0 : video.volume) * 100)); pVol.style.setProperty("--v", pVol.value + "%"); });
+// Swipe up or down: left side brightness, right side volume.
+let sw = null;
+box.addEventListener("touchstart", (e) => {
+  if (e.touches.length !== 1 || box.classList.contains("locked") || !pMenu.hidden || e.target.closest("button, a, input, .p-sheet, .p-seek")) { sw = null; return; }
+  const t = e.touches[0], r = box.getBoundingClientRect();
+  sw = { x: t.clientX, y: t.clientY, h: r.height, left: t.clientX - r.left < r.width / 2, on: false, b: bright, v: video.muted ? 0 : video.volume };
+}, { passive: true });
+box.addEventListener("touchmove", (e) => {
+  if (!sw) return;
+  const t = e.touches[0], dy = sw.y - t.clientY, dx = Math.abs(t.clientX - sw.x);
+  if (!sw.on) {
+    if (Math.abs(dy) < 12 || dx > Math.abs(dy)) { if (dx > 24) sw = null; return; }
+    if (!sw.left && IOS) { sw = null; return; } // iPhones do not let a page set the volume
+    sw.on = true;
+  }
+  e.preventDefault();
+  const d = dy / Math.max(140, sw.h * 0.8);
+  if (sw.left) setBright(sw.b + d * 1.3); else setVol(sw.v + d);
+}, { passive: false });
+box.addEventListener("touchend", () => { if (sw && sw.on) { sw.swiped = Date.now(); lastSwipe = Date.now(); } sw = null; });
+let lastSwipe = 0;
+
 // ---------- settings sheet ----------
 let tab = "q";
 const row = (attrs, main, sub, on) =>
@@ -379,6 +428,8 @@ function drawTab() {
   } else {
     h += '<p class="p-group">Speed</p><div class="p-pills">' +
       [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((r) => chip('data-rate="' + r + '"', r === 1 ? "Normal" : r + "×", video.playbackRate === r)).join("") + "</div>";
+    h += '<p class="p-group">Brightness</p><div class="p-slide"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v1M12 20v1M3 12h1M20 12h1"/></svg><input type="range" min="20" max="150" step="1" value="' + Math.round(bright * 100) + '" data-bright aria-label="Brightness"><b>' + Math.round(bright * 100) + '%</b></div>';
+    if (!IOS) h += '<p class="p-group">Volume</p><div class="p-slide"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/></svg><input type="range" min="0" max="100" step="1" value="' + Math.round((video.muted ? 0 : video.volume) * 100) + '" data-volume aria-label="Volume"><b>' + Math.round((video.muted ? 0 : video.volume) * 100) + '%</b></div>';
     const fit = store.get("cd_fit", "fit");
     h += '<p class="p-group">Screen fit</p><div class="p-pills">' +
       [["fit", "Fit"], ["fill", "Fill screen"], ["stretch", "Stretch"]].map(([k, n]) => chip('data-fit="' + k + '"', n, fit === k)).join("") + "</div>";
@@ -390,6 +441,13 @@ function drawTab() {
   pBody.innerHTML = h;
 }
 
+pBody.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.dataset.bright !== undefined) setBright(Number(t.value) / 100, true);
+  if (t.dataset.volume !== undefined) setVol(Number(t.value) / 100, true);
+  const out = t.parentElement && t.parentElement.querySelector("b");
+  if (out) out.textContent = t.value + "%";
+});
 pBody.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b || !now) return;
@@ -588,6 +646,8 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft") { e.preventDefault(); video.currentTime -= 10; }
     if (e.key === "f") toggleFull();
     if (e.key === "m") video.muted = !video.muted;
+    if (e.key === "ArrowUp") { e.preventDefault(); setVol((video.muted ? 0 : video.volume) + 0.1); }
+    if (e.key === "ArrowDown") { e.preventDefault(); setVol((video.muted ? 0 : video.volume) - 0.1); }
     showControls();
   }
 });
@@ -671,6 +731,7 @@ let lastTap = 0, tapT = 0;
 pTap.addEventListener("click", (e) => {
   if (box.classList.contains("locked")) { peekLock(); return; }
   if (!pMenu.hidden) { closeMenu(); return; }
+  if (Date.now() - lastSwipe < 400) return;
   const t = Date.now();
   const r = box.getBoundingClientRect();
   const side = e.clientX - r.left < r.width / 3 ? -1 : e.clientX - r.left > (r.width * 2) / 3 ? 1 : 0;
