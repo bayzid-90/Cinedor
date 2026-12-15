@@ -685,7 +685,9 @@ fun HomeScreen(
                                 val list = if (lang.value == "bangla")
                                     (homeState.banglaLatest + byLanguage[lang.value].orEmpty()).distinctBy { it.title.lowercase().trim() }
                                 else byLanguage[lang.value].orEmpty()
-                                if (list.size >= 4) {
+                                // The Admin panel can hide the "Latest Bangla & Dubbed" row.
+                                val shown = lang.value != "bangla" || com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.BANGLA)
+                                if (shown && list.size >= 4) {
                                     item(key = "lang_row_" + lang.value) {
                                         SectionHeaderRow(
                                             title = lang.label,

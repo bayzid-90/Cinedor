@@ -60,7 +60,8 @@ object Server5Client {
     @Volatile private var addresses: List<String> = DEFAULT_URLS
     @Volatile private var working: String? = null
 
-    @Volatile var allowed: Boolean = true
+    /** Off unless the Admin panel turns it on ("serversOn" › "server5" in the app config). */
+    @Volatile var allowed: Boolean = false
     val enabled: Boolean get() = allowed
 
     fun isServer5(item: MediaItem): Boolean = item.source.equals(SOURCE, ignoreCase = true)
@@ -73,6 +74,7 @@ object Server5Client {
     private const val LIST_TTL = 10 * 60_000L
 
     private fun fetch(path: String, ttl: Long = LIST_TTL, accept: (String) -> Boolean): String? {
+        if (!enabled) return null
         pageCache[path]?.let { if (System.currentTimeMillis() - it.at < ttl) return it.body }
         val order = (listOfNotNull(working) + addresses).distinct()
         for (base in order) {

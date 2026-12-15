@@ -26,9 +26,10 @@ const DEFAULTS = {
   SERVER3_URL: "https://serverofficial3.cinedor.workers.dev",
   // Cinedor 1: your own Cinedor API (the PHP one) link; empty = Cinedor 1 is left out.
   SERVER1_URL: "",
-  // Cinedor 3 and Cinedor 5: the sites themselves (first address that answers is used).
-  SERVER_C3_URLS: "https://bdhdmusic23.hair,https://bdhdmusic23.casa,https://bdhdmusic23.com",
-  SERVER_C5_URLS: "https://rtally.site,https://rtally.lol,https://rtally.link",
+  // Cinedor 3 and Cinedor 5 are switched off in the app, so the bot leaves them out too.
+  // To bring one back, put its site addresses here (comma separated).
+  SERVER_C3_URLS: "",
+  SERVER_C5_URLS: "",
   APP_DOWNLOAD: "https://github.com/bayzid-90/Cinedor/releases/latest/download/Cinedor.apk",
   TV_DOWNLOAD: "https://github.com/bayzid-90/Cinedor/releases/download/tv-latest/CinedorTV.apk",
   WEBSITE: "https://cinedor.vercel.app",
@@ -40,7 +41,7 @@ const DEFAULTS = {
 const APP_FACTS = `Cinedor is a free movie and TV streaming app for Android phones and Android TV (made in Bangladesh).
 - Movies, web series, dramas (Korean, Chinese, Turkish, Indian), anime and cartoons. Bangla, Hindi, English, Tamil, Telugu, Korean and more.
 - Bangla dubbed and Hindi dubbed copies: open a title and pick the language under Audio. Home has a "Latest Bangla & Dubbed" row.
-- Five servers named Cinedor 1 to Cinedor 5. "All Servers" (the default) mixes them; one poster per title, every copy inside.
+- Servers: Cinedor 1, Cinedor 2 and Cinedor 4 (Cinedor 3 and Cinedor 5 are switched off). "All Servers" (the default) mixes them; one poster per title, every copy inside.
   If a video does not start, open the quality/server menu in the player and pick another server.
 - Download: the Download button on a title saves it in the phone; watch it later without internet from Me > Downloads.
   Some copies can only be downloaded, not streamed: the app then shows "Download করে দেখুন".
@@ -81,6 +82,130 @@ Rules: titles only when they want something to watch (up to 5, most likely first
 original title). For app questions titles is []. Never invent links, prices or features that are not in the facts.
 Never help with adult (18+) titles: say you can't help with that and give empty titles.
 If the message is not about the app or about movies/series/anime/cartoons/sports, say politely what you help with.`;
+
+// What the screens of the app, the TV app and the website show, and what to do about each.
+const TROUBLE = `Known screens and problems of Cinedor (phone app, TV app, website) and what to do:
+- A web page "অ্যাপ খোলা গেল না" with buttons "Cinedor অ্যাপে দেখুন / অ্যাপ ডাউনলোড করুন": the phone has no Cinedor app or an old one. Install the newest app (phone app link below), then tap the poster again.
+- Video stays black, keeps loading or stops: open the player's Quality/Server menu and pick another server or a lower quality (720p or 480p); check the internet.
+- A Cinedor 4 video shows a web page or a Play button in the middle: tap the Play in the middle; if it does not start, pick another server.
+- "No playable stream" / "No playable stream found for S1 E2": try another episode or another server, or later.
+- "This language isn't available right now": that dub has no video now; the video keeps playing in the language it was.
+- Video plays but no sound: pick another Audio language or another server from the player.
+- The app says offline / no internet while the internet works: close the app fully and open it again; update to the newest app.
+- A poster shows the wrong picture or a title shows twice: update to the newest app (fixed there); if it is still wrong, tell the Cinedor team the title.
+- A download does not move or fails: keep enough free phone storage, keep the app open on WiFi, delete it in Me > Downloads and download again.
+- A downloaded video plays silent for the first seconds: that is normal for some servers, the sound comes after 3 to 4 seconds.
+- Cast: TV not in the list: open the Cinedor TV app on the TV and keep phone and TV on the same WiFi.
+- TV app: the remote's arrow keys move; OK opens; Back goes back. If the TV app shows nothing, check the TV's internet and update the TV app.
+- Website: if a page or video does not load, refresh the page; for the best experience use the phone app.
+- App crashes or closes by itself: update to the newest app; if it still happens, send the Cinedor team a screenshot and what you tapped.
+- Anything not covered here: say honestly you can't tell the exact cause from the picture and give the general steps (other server, update the app, restart the app), and that the Cinedor team can check.`;
+
+const VISION_PROMPT = `Look at this picture and answer with ONLY a JSON object, no other text:
+{"kind": "poster" | "screenshot" | "other",
+ "title": "<for a movie/series poster or a frame from one: the title written on it, in Latin letters as it is officially known; else empty>",
+ "year": "<year if written, else empty>",
+ "text": "<for a screenshot: every message, error, button and title text you can read on it, word by word, in the original language>",
+ "what": "<one or two English sentences: what the picture shows, which screen of an app or website, and what seems wrong>"}
+A "poster" is a movie, series, drama or anime poster, cover or still. A "screenshot" is a phone, TV or computer screen of an app or a website.
+If the poster has no readable title, leave title empty. Never guess a title you can't read.`;
+
+const VISION_MODELS = [
+  { id: "@cf/meta/llama-4-scout-17b-16e-instruct", style: "url" },
+  { id: "@cf/meta/llama-3.2-11b-vision-instruct", style: "bytes", license: true },
+  { id: "@cf/llava-hf/llava-1.5-7b-hf", style: "llava" },
+];
+
+function toBase64(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** The picture of a Telegram photo (or image file) as bytes, at a size the AI can read. */
+async function photoBytes(env, msg) {
+  const sizes = Array.isArray(msg.photo) ? msg.photo : [];
+  const pick = sizes.filter((p) => (p.width || 0) <= 1280).pop() || sizes[sizes.length - 1] ||
+    (msg.document && /^image\//.test(msg.document.mime_type || "") ? msg.document : null);
+  if (!pick?.file_id || (pick.file_size || 0) > 8_000_000) return null;
+  const f = await tg(env, "getFile", { file_id: pick.file_id });
+  const path = f?.result?.file_path;
+  if (!path) return null;
+  const r = await withTimeout(fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_TOKEN}/${path}`), 15000);
+  if (!r || !r.ok) return null;
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+/** What is in the picture: a poster (with its title) or a screenshot (with its text), or null without the AI. */
+async function seePicture(env, bytes, caption) {
+  if (!env.AI || !bytes) return null;
+  const prompt = VISION_PROMPT + (caption ? `\nThe person wrote with it: "${String(caption).slice(0, 300)}"` : "");
+  for (const m of VISION_MODELS) {
+    try {
+      let out;
+      if (m.style === "url") {
+        out = await env.AI.run(m.id, {
+          messages: [{ role: "user", content: [
+            { type: "text", text: prompt },
+            { type: "image_url", image_url: { url: "data:image/jpeg;base64," + toBase64(bytes) } },
+          ] }],
+          max_tokens: 500, temperature: 0.1,
+        });
+      } else if (m.style === "bytes") {
+        const run = () => env.AI.run(m.id, { messages: [{ role: "user", content: prompt }], image: [...bytes], max_tokens: 500, temperature: 0.1 });
+        try { out = await run(); } catch (e) {
+          // This model asks once for its licence to be accepted.
+          if (m.license && /agree|licen/i.test(String(e?.message || e))) { await env.AI.run(m.id, { prompt: "agree" }).catch(() => {}); out = await run(); }
+          else throw e;
+        }
+      } else {
+        out = await env.AI.run(m.id, { image: [...bytes], prompt, max_tokens: 400 });
+      }
+      const raw = typeof out === "string" ? out : (out && (out.response ?? out.description ?? out.result?.response)) || "";
+      const j = (typeof raw === "object" && raw) ? raw : parseAiJson(raw);
+      if (j && j.kind) {
+        return {
+          kind: String(j.kind).toLowerCase(),
+          title: String(j.title || "").trim().slice(0, 120),
+          year: String(j.year || "").match(/(19|20)\d{2}/)?.[0] || "",
+          text: String(j.text || "").slice(0, 1500),
+          what: String(j.what || "").slice(0, 600),
+        };
+      }
+      if (typeof raw === "string" && raw.trim()) return { kind: "other", title: "", year: "", text: "", what: raw.trim().slice(0, 600) };
+    } catch (e) { /* next model */ }
+  }
+  return null;
+}
+
+const HELP_SYSTEM = `You are "Cinedor Bot", the Telegram helper of the Cinedor streaming app.
+Someone sent a screenshot of the Cinedor phone app, TV app or website, maybe with a question.
+You get what can be read and seen on the screenshot. Tell them, short and friendly, what the problem is and what to do,
+using ONLY these facts:
+${APP_FACTS}
+
+${TROUBLE}
+
+Reply in Bangla (Bangla script) unless their own words are in English or Banglish, then use their language.
+At most 6 short lines; steps as a short numbered list when there are steps. If nothing looks wrong, say so and ask what is not working.
+Never invent features, links or causes you can't see. Plain text only.`;
+
+async function explainScreenshot(env, seen, caption) {
+  const facts = `Text on the screenshot: ${seen.text || "(none)"}\nWhat it shows: ${seen.what || "(unknown)"}\nTheir words: ${caption || "(none)"}`;
+  if (env.AI) {
+    for (const model of AI_MODELS) {
+      try {
+        const out = await env.AI.run(model, {
+          messages: [{ role: "system", content: HELP_SYSTEM }, { role: "user", content: facts }],
+          max_tokens: 500, temperature: 0.2,
+        });
+        const raw = typeof out === "string" ? out : (out && (out.response ?? out.result?.response)) || "";
+        if (typeof raw === "string" && raw.trim()) return raw.trim().slice(0, 1500);
+      } catch (e) { /* next model */ }
+    }
+  }
+  return null;
+}
 
 // ---------------------------------------------------------------- helpers
 
@@ -675,7 +800,7 @@ function faq(text, env) {
   if (has("cast", "tv te", "tv তে", "টিভি", "কাস্ট"))
     return "TV তে দেখতে: Android TV তে Cinedor TV অ্যাপ নামান, ফোন আর TV একই WiFi তে রাখুন, তারপর প্লেয়ারে Cast চাপুন।\nTV অ্যাপ: " + env.TV_DOWNLOAD;
   if (has("play hoy na", "play hocche na", "চলে না", "চলছে না", "load", "লোড", "buffer", "not playing"))
-    return "ভিডিও না চললে প্লেয়ারের Quality/Server মেনু থেকে অন্য Server (Cinedor 1–5) বেছে নিন। তাতেও না হলে ওয়েবসাইট থেকে অ্যাপের নতুন ভার্সন নামিয়ে নিন: " + env.WEBSITE;
+    return "ভিডিও না চললে প্লেয়ারের Quality/Server মেনু থেকে অন্য Server বেছে নিন। তাতেও না হলে ওয়েবসাইট থেকে অ্যাপের নতুন ভার্সন নামিয়ে নিন: " + env.WEBSITE;
   if (has("subtitle", "সাবটাইটেল"))
     return "প্লেয়ারে Subtitles চাপুন। ইংরেজি সাবটাইটেলকে AI Translate দিয়ে বাংলা করা যায়।";
   if (has("premium", "প্রিমিয়াম", "ad ", "ads", "বিজ্ঞাপন"))
@@ -683,7 +808,7 @@ function faq(text, env) {
   if (has("live tv", "লাইভ", "khela", "খেলা", "sports"))
     return "অ্যাপের Live TV ট্যাবে বাংলাদেশি ও অন্যান্য চ্যানেল আর খেলা দেখা যায়।";
   if (has("server", "সার্ভার"))
-    return "অ্যাপে ৫টা Server আছে: Cinedor 1 থেকে 5। All Servers বেছে রাখলে সব Server-এর ভিডিও একসাথে আসে।";
+    return "অ্যাপে এখন Cinedor 1, Cinedor 2 আর Cinedor 4 চালু আছে। All Servers বেছে রাখলে সব Server-এর ভিডিও একসাথে আসে।";
   return null;
 }
 
@@ -704,13 +829,16 @@ const HELLO = (name) => `আসসালামু আলাইকুম${name ? 
 - গল্প বললেও খুঁজে দিবো: "একটা মুভি যেখানে ছেলেটা টাইম ট্রাভেল করে..."
 - "একটা ভালো হরর মুভি বলো" লিখলে সাজেশন দিবো।
 - অ্যাপের যেকোনো প্রশ্ন: ডাউনলোড, TV তে দেখা, সাবটাইটেল, Server...
+- মুভির পোস্টারের ছবি পাঠালে সেই মুভি খুঁজে দিবো।
+- অ্যাপ, TV অ্যাপ বা ওয়েবসাইটে সমস্যা হলে স্ক্রিনশট পাঠান, কী হয়েছে আর কী করতে হবে বলে দিবো।
 
 উদাহরণ: <code>Toofan</code>, <code>KGF 2 বাংলা</code>, <code>ekta bhalo korean drama bolo</code>`;
 
 async function handleMessage(env, origin, msg) {
   const chatId = msg.chat?.id;
   const text = String(msg.text || msg.caption || "").trim();
-  if (!chatId || !text) return;
+  const hasPicture = (Array.isArray(msg.photo) && msg.photo.length > 0) || /^image\//.test(msg.document?.mime_type || "");
+  if (!chatId || (!text && !hasPicture)) return;
   const isPrivate = msg.chat.type === "private";
 
   // Groups: only commands, @mentions of the bot, or replies to the bot.
@@ -720,6 +848,7 @@ async function handleMessage(env, origin, msg) {
     const mentioned = me && text.toLowerCase().includes("@" + me);
     const replied = msg.reply_to_message?.from?.is_bot && (!me || (msg.reply_to_message.from.username || "").toLowerCase() === me);
     if (!text.startsWith("/") && !mentioned && !replied) return;
+    if (hasPicture && !text && !replied) return;
     if (me) body = text.replace(new RegExp("@" + me, "ig"), "").trim();
   }
 
@@ -736,6 +865,10 @@ async function handleMessage(env, origin, msg) {
   }
   if (cmd && cmd !== "/find" && cmd !== "/movie") {
     await sendText(env, chatId, "এই কমান্ড চিনি না। মুভির নাম লিখুন, অথবা /help দেখুন।");
+    return;
+  }
+  if (hasPicture && !cmd) {
+    await handlePicture(env, origin, msg, arg);
     return;
   }
   const query = arg;
@@ -774,6 +907,11 @@ async function handleMessage(env, origin, msg) {
     return;
   }
 
+  await sendTitles(env, origin, chatId, msg, titles, query);
+}
+
+/** Looks the wanted titles up on the servers and sends a poster for each one found (at most 3). */
+async function sendTitles(env, origin, chatId, msg, titles, query) {
   tg(env, "sendChatAction", { chat_id: chatId, action: "upload_photo" });
   const found = await Promise.all(titles.slice(0, 4).map(async (w) => {
     const name = String(w).replace(/\((19|20)\d{2}\)/, "").trim();
@@ -801,6 +939,39 @@ async function handleMessage(env, origin, msg) {
       { reply_markup: searchInAppButton(origin, first) }
     );
   }
+}
+
+/** A picture: a poster is looked up like a typed title; a screenshot gets an answer about what is wrong. */
+async function handlePicture(env, origin, msg, caption) {
+  const chatId = msg.chat.id;
+  const replyTo = { reply_to_message_id: msg.message_id, allow_sending_without_reply: true };
+  tg(env, "sendChatAction", { chat_id: chatId, action: "typing" });
+  const bytes = await photoBytes(env, msg).catch(() => null);
+  const seen = bytes ? await withTimeout(seePicture(env, bytes, caption), 30000) : null;
+  if (!seen) {
+    await sendText(env, chatId, "ছবিটা এখন পড়তে পারছি না। মুভির নাম বা সমস্যাটা লিখে পাঠান।", replyTo);
+    return;
+  }
+  if (seen.kind === "poster" || (seen.kind !== "screenshot" && seen.title)) {
+    if (!seen.title) {
+      await sendText(env, chatId, "পোস্টারে নাম পড়তে পারছি না। মুভি বা সিরিজের নামটা লিখে দিন।", replyTo);
+      return;
+    }
+    if (ADULT.test(seen.title)) {
+      await sendText(env, chatId, "দুঃখিত, এই ধরনের কনটেন্টে সাহায্য করতে পারি না।", replyTo);
+      return;
+    }
+    const wanted = seen.year ? `${seen.title} (${seen.year})` : seen.title;
+    await sendText(env, chatId, `পোস্টারে লেখা: <b>${esc(seen.title)}</b>${seen.year ? " (" + esc(seen.year) + ")" : ""}। খুঁজে দেখছি...`, replyTo);
+    await sendTitles(env, origin, chatId, msg, [wanted], caption || seen.title);
+    return;
+  }
+  if (seen.kind === "screenshot") {
+    const answer = await withTimeout(explainScreenshot(env, seen, caption), 25000);
+    await sendText(env, chatId, esc(answer || "স্ক্রিনশট থেকে সমস্যাটা ঠিক বুঝতে পারছি না। কোথায় কী চাপলে কী হচ্ছে, একটু লিখে পাঠান।"), replyTo);
+    return;
+  }
+  await sendText(env, chatId, "এটা মুভির পোস্টার বা Cinedor-এর স্ক্রিনশট মনে হচ্ছে না। মুভির পোস্টার বা অ্যাপের সমস্যার স্ক্রিনশট পাঠান, অথবা লিখে জানান।", replyTo);
 }
 
 // ---------------------------------------------------------------- worker entry

@@ -106,6 +106,7 @@ object AppSections {
     const val NEW_UPLOADS = "newUploads"
     const val PICKS = "picks"
     const val CONTINUE = "continueWatching"
+    const val BANGLA = "banglaLatest"
 }
 
 /** A title pinned from the Admin app, with its own caption line. [link] is a cinedor://item link. */
@@ -251,6 +252,12 @@ object ConsoleSource {
         Server3Client.baseUrl = root.optString("server3Url", "").trim()
         root.optString("server4Url", "").trim().takeIf { it.isNotEmpty() }?.let { Server4Client.baseUrl = it }
         root.optString("server5Url", "").trim().takeIf { it.isNotEmpty() }?.let { Server5Client.baseUrl = it }
+        // Servers switched on / off from the Admin panel ("serversOn"). Cinedor 4 is on unless turned off;
+        // Cinedor 3 (Server 4) and Cinedor 5 stay off until the Admin panel turns them on.
+        val on = root.optJSONObject("serversOn")
+        Server3Client.allowed = on?.optBoolean("server3", true) ?: true
+        Server4Client.allowed = on?.optBoolean("server4", false) ?: false
+        Server5Client.allowed = on?.optBoolean("server5", false) ?: false
         CinePulseApiClient.adminBases = root.optString("server1Url", "").split(',')
             .map { it.trim().trimEnd('/') }.filter { it.startsWith("https://") }
         CinePulseApiClient.adminKey = root.optString("server1Key", "").trim()

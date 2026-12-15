@@ -50,10 +50,9 @@ object Server4Client {
     /** The address that answered last: tried first next time. */
     @Volatile private var working: String? = null
 
-    /** Server 4 is switched off for now: nothing of this site reaches the app (set to true to bring it back). */
-    const val SWITCHED_ON = false
-    @Volatile var allowed: Boolean = SWITCHED_ON
-    val enabled: Boolean get() = SWITCHED_ON && allowed
+    /** Off unless the Admin panel turns it on ("serversOn" › "server4" in the app config). */
+    @Volatile var allowed: Boolean = false
+    val enabled: Boolean get() = allowed
 
     fun isServer4(item: MediaItem): Boolean = item.source.equals(SOURCE, ignoreCase = true)
 

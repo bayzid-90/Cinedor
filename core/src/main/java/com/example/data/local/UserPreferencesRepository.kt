@@ -45,9 +45,13 @@ class UserPreferencesRepository(context: Context) {
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
         UserPreferences(
-            // Cinedor 3 (Server 4) is switched off: a phone that had picked it gets All Servers.
+            // Cinedor 3 (Server 4) and Cinedor 5 are switched off: a phone that had picked one gets All Servers.
             source = ContentSource.fromApi(prefs[Keys.SOURCE]).let {
-                if (it == ContentSource.BDHD && !com.example.data.remote.Server4Client.enabled) ContentSource.ALL else it
+                when {
+                    it == ContentSource.BDHD && !com.example.data.remote.Server4Client.enabled -> ContentSource.ALL
+                    it == ContentSource.RTALLY && !com.example.data.remote.Server5Client.enabled -> ContentSource.ALL
+                    else -> it
+                }
             },
             language = ContentLanguage.fromCode(prefs[Keys.LANGUAGE]),
             safeMode = prefs[Keys.SAFE_MODE] ?: true,

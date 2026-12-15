@@ -1074,7 +1074,8 @@ internal fun CinedorPlayerControlsOverlay(
                                 testTag = "player_lock_button"
                             )
                         }
-                        if (onSetResize != null) {
+                        // Every player has Resize (web-page videos change it through onCycleResize).
+                        run {
                             TopOverlayActionItem(
                                 icon = Icons.Rounded.AspectRatio,
                                 label = "Resize · " + resizeOption.label,
@@ -1083,7 +1084,7 @@ internal fun CinedorPlayerControlsOverlay(
                                     // One tap changes the picture right away (no list to pick from).
                                     interactionTick++
                                     val next = resizeOption.next()
-                                    onSetResize(next)
+                                    if (onSetResize != null) onSetResize(next) else onCycleResize()
                                     resizeToastText = "Display: ${next.label}"
                                     resizeToastTick++
                                 },

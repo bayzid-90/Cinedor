@@ -148,13 +148,38 @@ object Server3Client {
         }
     }
 
+    // Some of the site's posters are Google image-search thumbnails that often show another film.
+    // For those, the same title's own poster on Server 2 (or MovieBox) is used instead.
+    private val betterPoster = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val posterSearch by lazy { MovieBoxDirectClient() }
+    private fun isGuessPoster(url: String) = url.contains("encrypted-tbn", true) || url.contains("gstatic.com/images", true)
+
+    private suspend fun findPoster(m: MediaItem): String {
+        val name = Server2Client.matchName(m.title)
+        if (name.length < 2) return ""
+        fun fits(h: MediaItem) = Server2Client.matchName(h.title) == name && h.posterUrl.isNotBlank() && !isGuessPoster(h.posterUrl) &&
+            (m.year.isBlank() || h.year.isBlank() || h.year == m.year)
+        if (Server2Client.enabled) runCatching { Server2Client.search(m.title) }.getOrNull()?.firstOrNull(::fits)?.let { return it.posterUrl }
+        return runCatching { posterSearch.search(m.title, 1, "en", safeMode = true) }.getOrNull()?.firstOrNull(::fits)?.posterUrl.orEmpty()
+    }
+
+    private suspend fun fixPosters(list: List<MediaItem>): List<MediaItem> {
+        val need = list.filter { isGuessPoster(it.posterUrl) && !betterPoster.containsKey(slugOf(it)) }.distinctBy { slugOf(it) }
+        if (need.isNotEmpty()) kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+            kotlinx.coroutines.coroutineScope {
+                need.map { m -> async(Dispatchers.IO) { betterPoster[slugOf(m)] = findPoster(m) } }.forEach { it.await() }
+            }
+        }
+        return list.map { m -> betterPoster[slugOf(m)]?.takeIf { it.isNotBlank() }?.let { m.copy(posterUrl = it) } ?: m }
+    }
+
     /** Leaves out the site's 18+ titles (and any whose name says 18+). */
     private suspend fun noAdult(list: List<MediaItem>): List<MediaItem> {
         if (list.isEmpty()) return list
         // Never wait for the 18+ list here: use what is cached and fill it in the background.
         val adult = adultSet?.second ?: run { warmAdult(); emptySet() }
         if (adultSet != null && System.currentTimeMillis() - adultSet!!.first > 6 * 3600_000L) warmAdult()
-        return list.filter { slugOf(it) !in adult && !CinePulseJsonParser.isAdult(it) }
+        return fixPosters(list.filter { slugOf(it) !in adult && !CinePulseJsonParser.isAdult(it) })
     }
 
     private fun asAdult(list: List<MediaItem>) = list.map { it.copy(genres = (it.genres + "Adult").distinct()) }
