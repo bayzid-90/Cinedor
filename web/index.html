@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cinedor — মুভি, সিরিজ, অ্যানিমে ও লাইভ টিভি</title>
+<meta name="description" content="Cinedor: নতুন মুভি, সিরিজ, অ্যানিমে, বাংলা ডাবড ও লাইভ টিভি এক জায়গায়। ওয়েবে দেখুন অথবা Cinedor অ্যাপ নিন।">
+<meta name="theme-color" content="#f1edfb">
+<link rel="icon" type="image/png" href="/assets/favicon.png">
+<link rel="apple-touch-icon" href="/assets/logo.png">
+<meta property="og:title" content="Cinedor">
+<meta property="og:description" content="মুভি, সিরিজ, অ্যানিমে ও লাইভ টিভি — এক অ্যাপে।">
+<meta property="og:image" content="/assets/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/app.css">
+<script>
+  // Theme before first paint, so the page never flashes the wrong colours.
+  try { var t = localStorage.getItem("cd_theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+<a class="skip" href="#view">মূল অংশে যান</a>
+
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#/" aria-label="Cinedor হোম">
+      <img src="/assets/logo.png" alt="" width="34" height="34">
+      <span>CINEDOR</span>
+    </a>
+    <nav class="links" aria-label="মেনু">
+      <a href="#/" data-nav="home">হোম</a>
+      <a href="#/movies" data-nav="movies">মুভি</a>
+      <a href="#/series" data-nav="series">সিরিজ</a>
+      <a href="#/anime" data-nav="anime">অ্যানিমে</a>
+      <a href="#/bangla" data-nav="bangla">বাংলা</a>
+      <a href="#/tv" data-nav="tv">লাইভ টিভি</a>
+      <a href="#/list" data-nav="list">আমার লিস্ট</a>
+    </nav>
+    <form class="find" id="findForm" role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="findInput" type="search" placeholder="মুভি, সিরিজ খুঁজুন…" autocomplete="off" aria-label="খুঁজুন">
+    </form>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="থিম বদলান">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+    <a class="get-app" href="#/app">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 19h14"/></svg>
+      <span>অ্যাপ নিন</span>
+    </a>
+  </div>
+</header>
+
+<div class="notice" id="notice" hidden></div>
+
+<main id="view" tabindex="-1"></main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <div class="foot-brand">
+      <img src="/assets/logo.png" alt="" width="40" height="40">
+      <div>
+        <b>CINEDOR</b>
+        <p>মুভি, সিরিজ, অ্যানিমে ও লাইভ টিভি — সব এক জায়গায়।</p>
+      </div>
+    </div>
+    <div class="foot-cols">
+      <div>
+        <h4>দেখুন</h4>
+        <a href="#/movies">মুভি</a><a href="#/series">সিরিজ</a><a href="#/anime">অ্যানিমে</a><a href="#/bangla">বাংলা ও ডাবড</a>
+      </div>
+      <div>
+        <h4>আরও</h4>
+        <a href="#/tv">লাইভ টিভি</a><a href="#/list">আমার লিস্ট</a><a href="#/app">অ্যাপ ডাউনলোড</a><a href="#/about">আমাদের কথা</a>
+      </div>
+    </div>
+  </div>
+  <p class="foot-note">Cinedor নিজে কোনো ভিডিও রাখে না; ভিডিও আসে অন্য সাইট থেকে।</p>
+</footer>
+
+<nav class="dock" aria-label="নিচের মেনু">
+  <a href="#/" data-nav="home"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>হোম</span></a>
+  <a href="#/search" data-nav="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>খুঁজুন</span></a>
+  <a href="#/tv" data-nav="tv"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="m8 2 4 4 4-4"/></svg><span>লাইভ</span></a>
+  <a href="#/list" data-nav="list"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>লিস্ট</span></a>
+  <a href="#/app" data-nav="app"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span>অ্যাপ</span></a>
+</nav>
+
+<div class="player" id="player" hidden role="dialog" aria-modal="true" aria-label="ভিডিও প্লেয়ার">
+  <div class="player-bar">
+    <button class="icon-btn light" id="pClose" type="button" aria-label="বন্ধ করুন">
+      <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+    </button>
+    <div class="player-title" id="pTitle"></div>
+    <select id="pQuality" aria-label="কোয়ালিটি"></select>
+    <button class="icon-btn light" id="pNext" type="button" aria-label="পরের এপিসোড" hidden>
+      <svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM18 5v14"/></svg>
+    </button>
+  </div>
+  <video id="video" controls playsinline preload="auto"></video>
+  <div class="player-msg" id="pMsg" hidden></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js" defer></script>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>
