@@ -47,7 +47,7 @@ async function cached(key, minutes, fn) {
 }
 
 // ---------- config ----------
-export const cfg = { s2: OVERRIDE.s2 || DEFAULT_S2, s4: OVERRIDE.s4 || DEFAULT_S4, s4On: true, raw: {} };
+export const cfg = { s2: OVERRIDE.s2 || DEFAULT_S2, s4: OVERRIDE.s4 || DEFAULT_S4, s1On: true, s3On: false, s4On: true, raw: {} };
 
 export async function loadConfig() {
   const saved = store.get("cd_cfg", null);
@@ -67,7 +67,12 @@ function apply(raw) {
   if (!OVERRIDE.s2 && clean(raw.server2Url).startsWith("http")) cfg.s2 = clean(raw.server2Url);
   if (!OVERRIDE.s4 && clean(raw.server3Url).startsWith("http")) cfg.s4 = clean(raw.server3Url);
   const on = raw.serversOn || {};
+  // Admin panel switches: server1 = Cinedor 1 (MovieBox), server3 = Cinedor 4 (MovieNestBD),
+  // server4 = Cinedor 3 (bdhdmusic23, off unless turned on).
+  cfg.s1On = on.server1 !== false;
   cfg.s4On = on.server3 !== false;
+  cfg.s3On = on.server4 === true || OVERRIDE.s3On === true;
+  cfg.s3Urls = String(raw.server4Url || "").split(/[\s,;]+/).map((u) => u.replace(/\/+$/, "")).filter((u) => u.startsWith("https://"));
 }
 
 export function sectionOn(name) {
@@ -127,27 +132,87 @@ function withEdits(list) {
     return [{ ...it, name: e.title ? e.title : it.name, poster: link(e.poster) || it.poster, story: e.overview || "", caption: e.caption || "" }];
   });
 }
+// ---------- website look and stats (Admin app: System -> Website) ----------
+// cfg.raw.web: { statsUrl, views, dates, rating, quality, badges, pinBadge, caption } (each true unless turned off)
+export function webOpt(name) { const w = (cfg.raw && cfg.raw.web) || {}; return w[name] !== false; }
+const DEFAULT_STATS = "https://fragrant-dust-19c9.khanbhai19u.workers.dev";
+function statsBase() {
+  const w = (cfg.raw && cfg.raw.web) || {};
+  const u = String(OVERRIDE.stats || w.statsUrl || DEFAULT_STATS).trim().replace(/\/+$/, "");
+  return u.startsWith("https://") || u.startsWith("http://127.") ? u : "";
+}
+export const viewKey = (it) => keyOf(cleanName(it.title || it.name)).slice(0, 100);
+let statsP = null;
+/** View counts and "added" dates for titles, from the Admin worker (refreshed every 5 minutes). */
+export function webStats() {
+  if (!statsP) {
+    const base = statsBase();
+    statsP = !base ? Promise.resolve({ views: {}, seen: {} }) : cached("webstats", 5, () => getJson(base + "/web/stats", 8000)).then((j) => j || { views: {}, seen: {} });
+    setTimeout(() => { statsP = null; }, 5 * 60000);
+  }
+  return statsP;
+}
+/** One view when someone starts a video here. */
+export function countView(it) {
+  const base = statsBase();
+  const k = viewKey(it);
+  if (!base || !k) return;
+  const day = "cd_v:" + k;
+  try { if (Date.now() - Number(localStorage.getItem(day) || 0) < 6 * 3600000) return; localStorage.setItem(day, String(Date.now())); } catch (e) {}
+  fetch(base + "/web/view", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ k, name: it.name || "" }), keepalive: true }).catch(() => {});
+}
+/** Tells the worker which titles are on the first page of new uploads, so each gets an "added" date. */
+export function reportSeen(items) {
+  const base = statsBase();
+  if (!base || !items.length) return;
+  try { if (Date.now() - Number(sessionStorage.getItem("cd_seen_at") || 0) < 30 * 60000) return; sessionStorage.setItem("cd_seen_at", String(Date.now())); } catch (e) {}
+  const keys = [...new Set(items.map(viewKey).filter(Boolean))].slice(0, 60);
+  fetch(base + "/web/seen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keys }) }).catch(() => {});
+}
+/** The Admin's pin for this title (same "pinned" list the app uses), with its caption. */
+export function pinOf(it) {
+  const raw = keyOf(it.title || it.name), k = viewKey(it);
+  return ((cfg.raw && cfg.raw.pinned) || []).find((p) => p && (p.key === raw || p.key === k || keyOf(cleanName(p.title || "")) === k)) || null;
+}
+/** WEB-DL, HDRip, 4K… from the file name. */
+export function qualityTag(title) {
+  const m = String(title || "").match(/\b(web[- ]?dl|web[- ]?rip|hd[- ]?rip|blu[- ]?ray|br[- ]?rip|hdtc|hdts|hd[- ]?cam|cam[- ]?rip|dvd[- ]?rip|hdtv|4k|2160p)\b/i);
+  if (!m) return "";
+  const v = m[1].toLowerCase().replace(/[- ]/g, "");
+  return { webdl: "WEB-DL", webrip: "WEBRip", hdrip: "HDRip", bluray: "BluRay", brrip: "BluRay", hdtc: "HDTC", hdts: "HDTS", hdcam: "CAM", camrip: "CAM", dvdrip: "DVDRip", hdtv: "HDTV", "4k": "4K", "2160p": "4K" }[v] || m[1].toUpperCase();
+}
+
 export function storyEdit(title) { const e = editFor(title); return (e && e.overview) || ""; }
 
 // ---------- 18+ filter ----------
-const ADULT_WORDS = /\b(18\+|adult|short\s*films?|uncut|hot\s+(web|short)|ullu|kooku|primeplay|xprime|hunters|rabbit\s+movies|bindastimes|nueflicks|nuefliks|besharams|fugi|moodx|navarasa)\b/i;
+const ADULT_WORDS = /\b(18\+|adults?|sex|sexy|sexual|bdsm|fetish|milf|nsfw|jav|r-?18|softcore|hardcore|lust|hentai|ecchi|xxx|porn\w*|erotic\w*|short\s*films?|uncut|hot\s+(web|short)|ullu|kooku|primeplay|xprime|hunters|rabbit\s+movies|bindastimes|nueflicks|nuefliks|besharams|fugi|moodx|navarasa)\b/i;
+const ADULT_POSTER = /hentai|\.xxx\b|porn|xvideo|xnxx/i;
+// Cinedor 4's 18+ list (kept 6 hours). The first visit waits for it (a few seconds at most),
+// so its titles never show up, not even once.
 let adult = null;
+let adultLoading = null;
 async function adultSet() {
-  if (adult) return adult;
+  if (adult && !adultLoading) return adult;
+  if (adultLoading) return adultLoading;
   const saved = store.get("cd_adult", null);
-  if (saved && Date.now() - saved.at < 6 * 3600000) { adult = new Set(saved.ids); return adult; }
   adult = new Set(saved ? saved.ids : []);
-  if (cfg.s4On) {
-    getJson(cfg.s4 + "/all?path=" + enc("/adult") + "&pages=20", 30000).then((j) => {
-      const ids = ((j && j.items) || []).map((x) => x.id || x.path).filter(Boolean);
-      if (ids.length) { ids.forEach((i) => adult.add(i)); store.set("cd_adult", { at: Date.now(), ids }); }
-    });
-  }
-  return adult;
+  if (saved && Date.now() - saved.at < 6 * 3600000) return adult;
+  if (!cfg.s4On) return adult;
+  const fetchIt = getJson(cfg.s4 + "/all?path=" + enc("/adult") + "&pages=20", 30000).then((j) => {
+    const ids = ((j && j.items) || []).map((x) => x.id || x.path).filter(Boolean);
+    if (ids.length) { ids.forEach((i) => adult.add(i)); store.set("cd_adult", { at: Date.now(), ids: [...adult] }); }
+    return adult;
+  });
+  adultLoading = Promise.race([fetchIt, new Promise((ok) => setTimeout(() => ok(adult), saved ? 1500 : 9000))])
+    .finally(() => { adultLoading = null; });
+  return adultLoading;
 }
+export function isAdult(it) {
+  return ADULT_WORDS.test(it.title || "") || ADULT_POSTER.test(it.poster || "") || (it.src === "s4" && !!adult && adult.has(it.id));
+}
+export async function isAdultTitle(it) { await adultSet(); return isAdult(it); }
 function clean(list) {
-  const a = adult || new Set();
-  return withEdits(list.filter((it) => !ADULT_WORDS.test(it.title) && !(it.src === "s4" && a.has(it.id))));
+  return withEdits(list.filter((it) => !isAdult(it)));
 }
 
 // ---------- Cinedor 2 ----------
@@ -166,7 +231,8 @@ export async function s2Home() {
 export async function s2List(page) {
   return cached("s2list" + page, 15, async () => {
     const j = await getJson(cfg.s2 + "/list?page=" + page);
-    return j ? { items: (j.items || []).map(fromS2), more: (j.maxPage || 0) > page } : null;
+    // total: a safe lower count of all titles (every full page before the last one).
+    return j ? { items: (j.items || []).map(fromS2), more: (j.maxPage || 0) > page, total: Math.max(0, ((j.maxPage || 1) - 1) * (j.items || []).length) } : null;
   }).then((r) => (r ? { ...r, items: clean(r.items) } : { items: [], more: false }));
 }
 export async function s2Search(q) {
@@ -191,8 +257,12 @@ function fromS4(x) {
     lang: langOf(t), dub: isDub(t),
   };
 }
+// Cinedor 4 (MovieNestBD) videos cannot play on this website: its player host blocks other
+// sites (frame block and a Cloudflare bot wall). So its titles are not listed here for now.
+// Its 18+ list is still read, to keep those titles off the site. Set to true to list them again.
+export const WEB_S4 = false;
 export async function s4List(path, page = 1) {
-  if (!cfg.s4On) return { items: [], more: false };
+  if (!cfg.s4On || !WEB_S4) return { items: [], more: false };
   await adultSet();
   const r = await cached("s4" + path + page, 15, async () => {
     const j = await getJson(cfg.s4 + (path === "/home" ? "/home?page=" + page : "/list?path=" + enc(path) + "&page=" + page), 20000);
@@ -201,12 +271,154 @@ export async function s4List(path, page = 1) {
   return r ? { items: clean(r.items), more: r.more } : { items: [], more: false };
 }
 export async function s4Search(q) {
-  if (!cfg.s4On) return [];
+  if (!cfg.s4On || !WEB_S4) return [];
   await adultSet();
   return cached("s4q" + q, 10, async () => ((await getJson(cfg.s4 + "/search?q=" + enc(q), 20000)) || {}).items?.map(fromS4) || []).then(clean);
 }
 export async function s4Detail(path) {
+  if (!cfg.s4On) return null;
+  await adultSet();
   return cached("s4d" + path, 20, () => getJson(cfg.s4 + "/detail?path=" + enc(path), 25000));
+}
+
+// ---------- Cinedor 1 (MovieBox) ----------
+// Its catalog is open to web pages. Its videos only come with MovieBox's own page as the referrer,
+// which a web page cannot send, so its titles play through the same title on Cinedor 2 / 4 here.
+const MB_HOSTS = ["https://h5-api.aoneroom.com", "https://moviebox01.com"];
+let mbHost = MB_HOSTS[0];
+let mbBearer = "";
+async function mbFetch(path, body) {
+  for (const h of [mbHost].concat(MB_HOSTS.filter((x) => x !== mbHost))) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 12000);
+    try {
+      const headers = { Accept: "application/json" };
+      if (body) headers["Content-Type"] = "application/json";
+      if (mbBearer) headers.Authorization = "Bearer " + mbBearer;
+      const r = await fetch(h + path, { method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
+      const xu = r.headers.get("x-user");
+      if (xu) { try { const tok = JSON.parse(xu).token; if (tok) mbBearer = tok; } catch (e) {} }
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (j && j.code === 0) { mbHost = h; return j.data || {}; }
+    } catch (e) {
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  return null;
+}
+async function mbSession() { if (!mbBearer) await mbFetch("/wefeed-h5api-bff/subject/everyone-search"); }
+
+function fromMB(x) {
+  const t = x.title || "";
+  const genre = x.genre || "";
+  const lang = langOf(t) || "";
+  return {
+    src: "s1", id: String(x.subjectId || ""), path: x.detailPath || "", title: t, name: cleanName(t) || t,
+    year: String(x.releaseDate || "").slice(0, 4), poster: (x.cover && x.cover.url) || "",
+    kind: /anime/i.test(genre) ? "anime" : x.subjectType === 2 ? "series" : "movie",
+    lang, dub: /\[(hindi|bengali|bangla|tamil|telugu)\]/i.test(t), rating: x.imdbRatingValue || "", genre,
+  };
+}
+const mbSafe = (it) => !ADULT_WORDS.test(it.title + " " + it.genre + " " + it.path);
+export async function s1Home() {
+  if (!cfg.s1On) return [];
+  return cached("s1home", 30, async () => {
+    const d = await mbFetch("/wefeed-h5api-bff/home?host=moviebox.ph");
+    if (!d) return null;
+    return (d.operatingList || [])
+      .filter((op) => op.type === "SUBJECTS_MOVIE" && (op.subjects || []).length && !ADULT_WORDS.test(op.title || ""))
+      .map((op) => ({ title: String(op.title || "").replace(/[^\p{L}\p{N}\s:&'-]/gu, "").trim(), items: op.subjects.map(fromMB).filter((i) => i.path && mbSafe(i)) }))
+      .filter((r) => r.items.length);
+  }).then((rows) => (rows || []).map((r) => ({ ...r, items: clean(r.items) })));
+}
+export async function s1Search(q) {
+  if (!cfg.s1On) return [];
+  return cached("s1q" + q, 10, async () => {
+    await mbSession();
+    const d = await mbFetch("/wefeed-h5api-bff/subject/search", { keyword: q, page: 1, perPage: 24, subjectType: 0 });
+    return ((d && d.items) || []).filter((x) => x.subjectType === 1 || x.subjectType === 2).map(fromMB).filter((i) => i.path && mbSafe(i));
+  }).then((l) => {
+    // MovieBox also returns loosely related films; keep only names that contain the words searched.
+    const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
+    return clean(l || []).filter((i) => { const n = (i.name || "").toLowerCase(); return words.every((w) => n.includes(w)); });
+  });
+}
+export async function s1Detail(path) {
+  return cached("s1d" + path, 30, async () => {
+    const d = await mbFetch("/wefeed-h5api-bff/detail?detailPath=" + enc(path));
+    if (!d || !d.subject) return null;
+    const it = fromMB(d.subject);
+    if (!mbSafe(it)) return null;
+    return { item: it, synopsis: d.subject.description || "", country: d.subject.countryName || "", seasons: ((d.resource && d.resource.seasons) || []).filter((x) => x.se > 0).length };
+  });
+}
+
+// ---------- Cinedor 3 (bdhdmusic23): download-only ----------
+// Its pages give a "1 Click" link per quality that is the MP4 file itself. Off unless the Admin
+// panel turns it on. 18+ categories, ad-step pages and .zip packs are never used.
+const BD_DEFAULT = ["https://bdhdmusic23.hair", "https://bdhdmusic23.casa"];
+const BD_FIELDS = "id,slug,title,date,categories,content";
+let bdWorking = "";
+async function bdFetch(query) {
+  const bases = [bdWorking].concat(cfg.s3Urls || [], BD_DEFAULT).filter((b, i, a) => b && a.indexOf(b) === i);
+  for (const b of bases) {
+    const j = await getJson(b + "/wp-json/wp/v2/posts?" + query, 15000);
+    if (Array.isArray(j)) { bdWorking = b; return j; }
+  }
+  return null;
+}
+const decode = (h) => { const el = document.createElement("textarea"); el.innerHTML = h; return el.value; };
+function bdRead(o) {
+  const raw = decode((o.title && o.title.rendered) || "").replace(/\s+/g, " ").trim();
+  if (!raw || /zip/i.test(raw)) return null;
+  if ((o.categories || []).some((c) => c === 7 || c === 8 || c === 2163) || ADULT_WORDS.test(raw)) return null;
+  const html = (o.content && o.content.rendered) || "";
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const m = raw.match(/^(.*?)[\s(\[]*\b((?:19|20)\d\d)\b/);
+  const name = ((m && m[1]) || raw.replace(/\b(full\s+)?(movie|web\s*series|\d{3,4}p|web-?dl|org|1\s*click|download)\b.*$/i, "")).replace(/[\s\-–:|([]+$/, "").trim() || raw;
+  const dubM = raw.match(/\b(hindi|bengali|bangla|tamil|telugu|english)\s+dubbed\b/i);
+  const lang = dubM ? (/beng|bangla/i.test(dubM[1]) ? "Bangla" : dubM[1][0].toUpperCase() + dubM[1].slice(1).toLowerCase()) : langOf(raw);
+  const files = [];
+  let quality = "HD", size = "";
+  doc.querySelectorAll("h1,h2,h3,h4,h5,h6").forEach((h) => {
+    const text = h.textContent.replace(/\s+/g, " ").trim();
+    const links = [...h.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
+    if (!links.length) {
+      if (/download link/i.test(text)) {
+        const q = (text.match(/\b(2160p|4k|1080p|720p|480p|360p)\b/i) || [])[1] || "HD";
+        quality = /4k/i.test(q) ? "2160p" : q.toLowerCase() === "hd" ? "HD" : q.toLowerCase();
+        size = ((text.split(q)[1] || text).match(/(\d+(?:\.\d+)?)\s*(gb|mb)/i) || []).slice(1, 3).join(" ").toUpperCase();
+      }
+      return;
+    }
+    for (const u of links) {
+      const low = String(u || "").toLowerCase();
+      const isFile = low.startsWith("https://") && !low.includes(".zip") && (low.includes("instant.xdl.") || (/1\s*click/i.test(text) && !low.includes("new.xdl.")));
+      if (isFile && !files.some((f) => f.url === u)) files.push({ quality, size, url: u });
+    }
+  });
+  if (!files.length) return null;
+  const img = doc.querySelector("img[src]");
+  return {
+    src: "s3", id: String(o.id), path: String(o.id), title: raw, name: cleanName(name) || name, year: m ? m[2] : "",
+    poster: img ? img.getAttribute("src") : "", kind: /\b(web\s*series|season|s\d{1,2}\b)/i.test(raw) ? "series" : "movie",
+    lang, dub: !!dubM, files,
+  };
+}
+export async function s3List(page = 1, extra = "") {
+  if (!cfg.s3On) return [];
+  return cached("s3l" + page + extra, 15, async () =>
+    ((await bdFetch("per_page=24&page=" + page + "&categories_exclude=7,8,2163&_fields=" + BD_FIELDS + extra)) || []).map(bdRead).filter(Boolean)
+  ).then((l) => clean(l || []));
+}
+export async function s3Search(q) { return q ? s3List(1, "&search=" + enc(q)) : []; }
+export async function s3Detail(id) {
+  if (!cfg.s3On || !/^\d+$/.test(id)) return null;
+  const j = await bdFetch("include=" + id + "&_fields=" + BD_FIELDS);
+  const it = j && j[0] ? bdRead(j[0]) : null;
+  return it && clean([it]).length ? it : null;
 }
 
 // ---------- merge: one poster per title ----------
@@ -235,9 +447,21 @@ export async function findOnS2(it) {
     || null;
 }
 
+// Looks for the same title on Cinedor 4 (MovieNestBD). Its names often add the actor
+// ("Toofan Shakib Khan"), so a name that starts with ours and has the same year counts too.
+export async function findOnS4(it) {
+  if (!cfg.s4On) return null;
+  const hits = await s4Search(it.name);
+  const k = matchKey(it), name = keyOf(it.name);
+  return hits.find((h) => matchKey(h) === k)
+    || hits.find((h) => keyOf(h.name) === name && (!h.year || !it.year || h.year === it.year) && seasonOf(h.title) === seasonOf(it.title))
+    || hits.find((h) => name.length >= 4 && h.year && it.year && h.year === it.year && keyOf(h.name).startsWith(name + " "))
+    || null;
+}
+
 export async function searchAll(q) {
-  const [a, b] = await Promise.all([s2Search(q), s4Search(q)]);
-  const all = merge(a, b);
+  const [a, b, c, d] = await Promise.all([s2Search(q), s4Search(q), s1Search(q), s3Search(q)]);
+  const all = merge(a, b, d, c);
   const words = keyOf(q).split(" ").filter(Boolean);
   const score = (it) => {
     const k = keyOf(it.name);
@@ -272,14 +496,14 @@ export function parseM3u(text, group) {
 
 export async function channels() {
   return cached("tv", 60, async () => {
-    const files = [["tv/tv_channels.m3u", "বাংলাদেশ"], ["tv/tv_bdxi.m3u", "আরও চ্যানেল"], ["tv/tv_more.m3u", "আন্তর্জাতিক"]];
-    const extra = cfg.raw.tvPlaylistUrl ? [[cfg.raw.tvPlaylistUrl, "আরও চ্যানেল"]] : [];
+    const files = [["tv/tv_channels.m3u", "Bangladesh"], ["tv/tv_bdxi.m3u", "More Channels"], ["tv/tv_more.m3u", "International"]];
+    const extra = cfg.raw.tvPlaylistUrl ? [[cfg.raw.tvPlaylistUrl, "More Channels"]] : [];
     const logos = await fetch("tv/logos.json").then((r) => r.json()).catch(() => ({}));
     const texts = await Promise.all(files.concat(extra).map(async ([u, g]) => {
       try { const r = await fetch(u); return r.ok ? parseM3u(await r.text(), g) : []; } catch (e) { return []; }
     }));
     const admin = (cfg.raw.tvChannels || []).filter((c) => c && c.url && !c.hidden).map((c) => ({
-      name: c.name || "Channel", url: c.url, logo: c.logo || "", group: c.group || "বাংলাদেশ", referer: c.referer || "",
+      name: c.name || "Channel", url: c.url, logo: c.logo || "", group: c.group || "Bangladesh", referer: c.referer || "",
     }));
     // One entry per channel name (the first, usually best, copy), extra copies kept as backups.
     const byName = new Map();

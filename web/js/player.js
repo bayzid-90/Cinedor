@@ -50,8 +50,10 @@ function rank(o) {
 
 export function play(title, options, extra = {}) {
   backTo = document.activeElement;
+  // On a title page the player sits inside the page; live TV opens full screen.
+  if (extra.inline) { extra.inline.appendChild(box); box.classList.add("inline"); }
+  else { document.body.appendChild(box); box.classList.remove("inline"); document.body.style.overflow = "hidden"; }
   box.hidden = false;
-  document.body.style.overflow = "hidden";
   pTitle.textContent = title;
   pNext.hidden = !extra.onNext;
   closeMenu();
@@ -61,7 +63,7 @@ export function play(title, options, extra = {}) {
   list.sort((a, b) => rank(a) - rank(b));
   if (!list.length) {
     pQualBtn.hidden = true; pDown.hidden = true;
-    msg("এই ভিডিওটি এখন পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করুন বা অ্যাপে দেখুন।", true);
+    msg("This video isn’t available right now. Try again later or watch in the app.", true);
     return;
   }
   const at = extra.key ? (store.get("cd_pos", {})[extra.key] || 0) : 0;
@@ -77,10 +79,10 @@ function drawMenu() {
   pDown.hidden = !o || o.hls || now.live;
   if (o && !o.hls) pDown.href = o.url;
   const opts = now ? now.options.map((x, i) => ({ x, i })).sort((a, b) => qNum(b.x.label) - qNum(a.x.label)) : [];
-  pMenu.innerHTML = '<p class="menu-title">কোয়ালিটি</p>' + opts.map(({ x, i }) =>
+  pMenu.innerHTML = '<p class="menu-title">Quality</p>' + opts.map(({ x, i }) =>
     '<button type="button" role="menuitemradio" aria-checked="' + (i === now.cur) + '" data-i="' + i + '"' + (i === now.cur ? ' class="on"' : "") + ">" +
     "<b>" + esc(x.label) + "</b>" +
-    "<span>" + esc([x.size, isHevc(x.label) && !hevcOk ? "এই ব্রাউজারে ছবি নাও আসতে পারে" : "", x.hls ? "অটো" : ""].filter(Boolean).join(" · ")) + "</span></button>").join("");
+    "<span>" + esc([x.size, isHevc(x.label) && !hevcOk ? "May show no picture in this browser" : "", x.hls ? "Auto" : ""].filter(Boolean).join(" · ")) + "</span></button>").join("");
   pMenu.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => {
     closeMenu();
     load(Number(b.dataset.i), video.currentTime || 0, 0, undefined, true);
@@ -98,7 +100,7 @@ function load(i, at, tries, direct, chosen) {
   const opt = now.options[i];
   now.cur = i;
   drawMenu();
-  msg("লোড হচ্ছে…");
+  msg("Loading…");
   if (hls) { hls.destroy(); hls = null; }
   video.onerror = null;
   video.onloadedmetadata = null;
@@ -108,7 +110,7 @@ function load(i, at, tries, direct, chosen) {
     if (opt.hls && direct === false && window.Hls && Hls.isSupported()) { load(i, at, tries, true, chosen); return; }
     // A copy the person picked that fails: say so instead of jumping elsewhere.
     if (!chosen && i + 1 < now.options.length && tries < 6) { load(i + 1, video.currentTime || at, tries + 1); return; }
-    msg("ভিডিওটি এখন চলছে না। উপরের কোয়ালিটি থেকে অন্যটা বেছে নিন, অথবা Cinedor অ্যাপে দেখুন।", true);
+    msg("This video isn’t playing. Pick another quality above, or watch in the Cinedor app.", true);
   };
   const ready = () => {
     if (!now || now.cur !== i) return;
@@ -137,6 +139,22 @@ function load(i, at, tries, direct, chosen) {
   }
 }
 
+// Silent start: the first 3.5 seconds of a film play without sound (the source's voice line
+// sits there), also after a jump back to the start. A video the viewer muted stays muted.
+const SILENT_SECONDS = 3.5;
+let autoMuted = false;
+function silentStart() {
+  if (!now || now.live) { if (autoMuted) { video.muted = false; autoMuted = false; } return; }
+  if (video.currentTime < SILENT_SECONDS) {
+    if (!video.muted) { video.muted = true; autoMuted = true; }
+  } else if (autoMuted) {
+    video.muted = false;
+    autoMuted = false;
+  }
+}
+["play", "playing", "seeking", "seeked", "timeupdate", "loadedmetadata"].forEach((ev) => video.addEventListener(ev, silentStart));
+video.addEventListener("volumechange", () => { if (autoMuted && !video.muted) autoMuted = false; });
+
 video.addEventListener("timeupdate", () => {
   if (!now || now.live || !now.key || !video.duration) return;
   const t = Date.now();
@@ -147,13 +165,15 @@ video.addEventListener("timeupdate", () => {
   store.set("cd_pos", pos);
   if (now.onProgress) now.onProgress(video.currentTime / video.duration);
 });
-video.addEventListener("waiting", () => { if (now && !pMsg.classList.contains("err")) msg("লোড হচ্ছে…"); });
+video.addEventListener("waiting", () => { if (now && !pMsg.classList.contains("err")) msg("Loading…"); });
 video.addEventListener("playing", () => { if (!pMsg.classList.contains("err")) msg(""); });
 video.addEventListener("ended", () => { if (now && now.onNext) now.onNext(); });
 pNext.addEventListener("click", () => { if (now && now.onNext) now.onNext(); });
 
 export function closePlayer() {
   if (box.hidden) return;
+  const wasInline = box.classList.contains("inline");
+  const holder = wasInline && box.parentElement ? box.parentElement.closest(".watch") : null;
   if (hls) { hls.destroy(); hls = null; }
   video.pause();
   video.onerror = null;
@@ -161,17 +181,20 @@ export function closePlayer() {
   video.removeAttribute("src");
   video.load();
   box.hidden = true;
+  box.classList.remove("inline");
+  document.body.appendChild(box);
+  if (holder) holder.hidden = true;
   closeMenu();
   document.body.style.overflow = "";
   now = null;
-  if (backTo && backTo.focus) backTo.focus();
+  if (!wasInline && backTo && backTo.focus) backTo.focus();
 }
 pClose.addEventListener("click", closePlayer);
 document.addEventListener("click", (e) => {
   if (!pMenu.hidden && !pMenu.contains(e.target) && !pQualBtn.contains(e.target)) closeMenu();
 });
 document.addEventListener("keydown", (e) => {
-  if (box.hidden) return;
+  if (box.hidden || (box.classList.contains("inline") && !box.contains(document.activeElement))) return;
   if (e.key === "Escape" || e.key === "Backspace" || e.key === "GoBack") {
     e.preventDefault();
     if (!pMenu.hidden) { closeMenu(); pQualBtn.focus(); } else closePlayer();
