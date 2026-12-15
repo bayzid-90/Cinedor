@@ -93,11 +93,20 @@
       <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
     </button>
     <div class="player-title" id="pTitle"></div>
-    <select id="pQuality" aria-label="কোয়ালিটি"></select>
-    <button class="icon-btn light" id="pNext" type="button" aria-label="পরের এপিসোড" hidden>
+    <button class="p-chip" id="pQualBtn" type="button" aria-haspopup="menu" aria-expanded="false" hidden>
+      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      <span id="pQualText"></span>
+    </button>
+    <a class="p-chip" id="pDown" href="#" target="_blank" rel="noopener" download hidden>
+      <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+      <span>ডাউনলোড</span>
+    </a>
+    <button class="p-chip" id="pNext" type="button" hidden>
       <svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM18 5v14"/></svg>
+      <span>পরের পর্ব</span>
     </button>
   </div>
+  <div class="p-menu" id="pMenu" role="menu" hidden></div>
   <video id="video" controls playsinline preload="auto"></video>
   <div class="player-msg" id="pMsg" hidden></div>
 </div>

@@ -157,7 +157,9 @@ function hero(list) {
     "<h2>" + esc(it.name) + "</h2><p>" + esc([it.year, it.dub ? (langBn(it.lang) + " ডাবড").trim() : langBn(it.lang), kindLabel[it.kind]].filter(Boolean).join(" · ")) + "</p>" +
     '<div class="actions"><a class="btn red" href="' + titleHref(it) + '">' + icon.play + ' এখনই দেখুন</a>' +
     '<button class="btn glass" type="button" data-add="' + i + '">' + icon.plus + " আমার লিস্ট</button></div></div></div>").join("") +
-    '<div class="dots">' + list.map((_, i) => '<button type="button" aria-label="স্লাইড ' + (i + 1) + '"' + (i ? "" : ' class="on"') + "></button>").join("") + "</div>";
+    '<div class="dots">' + list.map((_, i) => '<button type="button" aria-label="স্লাইড ' + (i + 1) + '"' + (i ? "" : ' class="on"') + "></button>").join("") + "</div>" +
+    '<button class="hero-arrow prev" type="button" aria-label="আগের">' + '<svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>' +
+    '<button class="hero-arrow next" type="button" aria-label="পরের">' + icon.right + "</button>";
   let at = 0;
   const go = (n) => {
     const s = el.querySelectorAll(".slide"), d = el.querySelectorAll(".dots button");
@@ -166,6 +168,17 @@ function hero(list) {
     s[at].classList.add("on"); d[at].classList.add("on");
   };
   el.querySelectorAll(".dots button").forEach((b, i) => (b.onclick = () => { go(i); restart(); }));
+  el.querySelector(".hero-arrow.prev").onclick = () => { go(at - 1); restart(); };
+  el.querySelector(".hero-arrow.next").onclick = () => { go(at + 1); restart(); };
+  // Swipe left / right on phones.
+  let x0 = null;
+  el.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  el.addEventListener("touchend", (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    x0 = null;
+    if (Math.abs(dx) > 40) { go(at + (dx < 0 ? 1 : -1)); restart(); }
+  }, { passive: true });
   el.querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => toggleList(list[Number(b.dataset.add)])));
   const restart = () => { clearInterval(heroTimer); heroTimer = setInterval(() => document.getElementById("hero") ? go(at + 1) : clearInterval(heroTimer), 6000); };
   restart();
@@ -315,6 +328,7 @@ async function titlePage(src, path) {
     '<div class="actions">' +
     (pd ? '<button class="btn red" id="playBtn" type="button">' + icon.play + (last && isSeries ? " চালিয়ে যান S" + last.se + " E" + last.ep : " এখনই দেখুন") + "</button>" : "") +
     '<button class="btn glass" id="listBtn" type="button">' + (inList(it) ? icon.check + " লিস্টে আছে" : icon.plus + " আমার লিস্ট") + "</button>" +
+    (pd ? '<a class="btn glass" href="#files" id="dlJump">' + icon.down + " ডাউনলোড</a>" : "") +
     '<button class="btn glass" id="shareBtn" type="button">' + icon.share + " শেয়ার</button>" +
     '<a class="btn glass" href="' + esc(appLink(it)) + '">' + icon.phone + " অ্যাপে খুলুন</a></div></div></div></article>" +
     (isSeries ? '<section class="box"><h3>পর্ব</h3>' + (seasons.length > 1 ? '<div class="chips" id="seasons" style="margin-bottom:12px"></div>' : "") + '<div class="chips" id="eps"></div></section>' : "") +
@@ -326,6 +340,12 @@ async function titlePage(src, path) {
   document.getElementById("listBtn").onclick = (e) => {
     const on = toggleList(it);
     e.currentTarget.innerHTML = on ? icon.check + " লিস্টে আছে" : icon.plus + " আমার লিস্ট";
+  };
+  const dlJump = document.getElementById("dlJump");
+  if (dlJump) dlJump.onclick = (e) => {
+    e.preventDefault();
+    if (isSeries && !state.ep) { state.ep = (last && last.se === state.se ? last.ep : (epList(state.se)[0] || {}).episode) || 0; drawEps(); filesFor(state.se, state.ep); }
+    document.getElementById("files").scrollIntoView({ behavior: "smooth", block: "start" });
   };
   document.getElementById("shareBtn").onclick = async () => {
     const url = location.href;
@@ -375,7 +395,7 @@ async function titlePage(src, path) {
     if (isSeries && !ep) { ep = last && last.se === se ? last.ep : (epList(se)[0] || {}).episode; state.ep = ep; drawEps(); }
     const opts = streamsFor(se, ep);
     const more = await s2Qualities(playable.path, se, isSeries ? ep : 0);
-    more.forEach((f) => f.url && opts.push({ url: f.url, label: f.quality || "HD", hls: false }));
+    more.forEach((f) => f.url && opts.push({ url: f.url, label: f.quality || "HD", size: f.size || "", hls: false }));
     if (isSeries) {
       store.set(lastKey, { se, ep });
       if (!seen.includes(se + ":" + ep)) { seen.push(se + ":" + ep); store.set("cd_seen:" + itemKey(it), seen.slice(-500)); }
