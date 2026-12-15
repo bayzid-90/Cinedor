@@ -369,6 +369,24 @@ box.addEventListener("touchmove", (e) => {
 }, { passive: false });
 box.addEventListener("touchend", () => { if (sw && sw.on) { sw.swiped = Date.now(); lastSwipe = Date.now(); } sw = null; });
 let lastSwipe = 0;
+// Two fingers inside the player: spread apart -> Fit, Zoom, Stretch; pinch together -> back the other way.
+let pinch = 0;
+const fingers = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+const FIT_ORDER = ["fit", "fill", "stretch"];
+const FIT_SAY = { fit: "Fit", fill: "Zoom", stretch: "Stretch" };
+box.addEventListener("touchstart", (e) => { if (e.touches.length === 2) { pinch = fingers(e); sw = null; } }, { passive: true });
+box.addEventListener("touchmove", (e) => {
+  if (e.touches.length !== 2 || !pinch) return;
+  e.preventDefault();
+  const d = fingers(e) - pinch;
+  if (Math.abs(d) < 40) return;
+  const at = Math.max(0, FIT_ORDER.indexOf(store.get("cd_fit", "fit")));
+  const k = FIT_ORDER[Math.max(0, Math.min(2, at + (d > 0 ? 1 : -1)))];
+  setFit(k);
+  flash(FIT_SAY[k]);
+  pinch = 0; // one step per gesture
+}, { passive: false });
+box.addEventListener("touchend", (e) => { if (e.touches.length < 2) pinch = 0; });
 
 // ---------- settings sheet ----------
 let tab = "q";
@@ -432,7 +450,7 @@ function drawTab() {
     if (!IOS) h += '<p class="p-group">Volume</p><div class="p-slide"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/></svg><input type="range" min="0" max="100" step="1" value="' + Math.round((video.muted ? 0 : video.volume) * 100) + '" data-volume aria-label="Volume"><b>' + Math.round((video.muted ? 0 : video.volume) * 100) + '%</b></div>';
     const fit = store.get("cd_fit", "fit");
     h += '<p class="p-group">Screen fit</p><div class="p-pills">' +
-      [["fit", "Fit"], ["fill", "Fill screen"], ["stretch", "Stretch"]].map(([k, n]) => chip('data-fit="' + k + '"', n, fit === k)).join("") + "</div>";
+      [["fit", "Fit"], ["fill", "Zoom"], ["stretch", "Stretch"]].map(([k, n]) => chip('data-fit="' + k + '"', n, fit === k)).join("") + "</div>";
     h += '<p class="p-group">Screen</p>';
     h += '<button type="button" class="p-opt" data-lock><b>Lock screen</b><span>Stops taps while you watch</span></button>';
     if (document.pictureInPictureEnabled && video.requestPictureInPicture)
@@ -671,6 +689,7 @@ function drawTime() {
   pBuf.style.width = d ? Math.min(100, (end / d) * 100) + "%" : "0";
 }
 ["timeupdate", "durationchange", "progress", "loadedmetadata", "seeked"].forEach((ev) => video.addEventListener(ev, drawTime));
+// The small player takes the video's own shape, so the picture fills it (no black bars).
 pSeek.addEventListener("input", () => { seeking = true; drawTime(); showControls(); });
 pSeek.addEventListener("change", () => {
   seeking = false;
@@ -744,6 +763,9 @@ pTap.addEventListener("click", (e) => {
   }, side ? 260 : 0);
 });
 video.addEventListener("contextmenu", (e) => e.preventDefault());
+// No "save video" / "copy video address" menu anywhere on the player (long press or right click).
+box.addEventListener("contextmenu", (e) => { if (!e.target.closest("input")) e.preventDefault(); });
+box.addEventListener("dragstart", (e) => e.preventDefault());
 drawPlay();
 drawMute();
 if (video.textTracks) video.textTracks.addEventListener("addtrack", () => { if (!hls) { subAuto(); drawMenu(); } });

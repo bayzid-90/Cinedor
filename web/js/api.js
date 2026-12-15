@@ -94,6 +94,7 @@ export const unEntity = (t) => String(t || "").replace(/&(#\d+|#x[0-9a-f]+|[a-z]
 export function cleanName(t) {
   return unEntity(t)
     .replace(/\[[^\]]*\]|\{[^}]*\}/g, " ")
+    .replace(/[\s–-]+(hindi|bangla|tamil|telugu|english)\s+not\s+available\b/gi, " ")
     .replace(/\b(org\s+)?(bangla|bengali|hindi|tamil|telugu|english|korean)\s+(dubbed|dub)\b.*$/i, " ")
     .replace(/\((19|20)\d{2}\)/g, " ")
     .replace(/\b(full\s*hd|hdtc|hdts|hdcam|hdrip|web-?dl|web-?rip|bluray|brrip|dvdrip|hevc|x26[45]|10bit|1080p|720p|480p|4k|uhd|org|dual audio|multi audio|esub|a special look|best quality.*|new)\b/gi, " ")
@@ -101,7 +102,8 @@ export function cleanName(t) {
     .replace(/\s{2,}/g, " ")
     .trim()
     .replace(/[\s,&+|:–-]+$/, "")
-    .replace(/(\S)\s+(bangla|bengali|hindi|english|tamil|telugu)$/i, "$1");
+    .replace(/(\S)\s+(bangla|bengali|hindi|english|tamil|telugu)$/i, "$1")
+    .replace(/[\s,&+|:–-]+$/, "");
 }
 
 export function yearOf(t) { const m = String(t || "").match(/\b(19|20)\d{2}\b/); return m ? m[0] : ""; }
@@ -202,7 +204,6 @@ async function adultSet() {
   const saved = store.get("cd_adult", null);
   adult = new Set(saved ? saved.ids : []);
   if (saved && Date.now() - saved.at < 6 * 3600000) return adult;
-  if (!cfg.s4On) return adult;
   const fetchIt = getJson(cfg.s4 + "/all?path=" + enc("/adult") + "&pages=20", 30000).then((j) => {
     const ids = ((j && j.items) || []).map((x) => x.id || x.path).filter(Boolean);
     if (ids.length) { ids.forEach((i) => adult.add(i)); store.set("cd_adult", { at: Date.now(), ids: [...adult] }); }
@@ -216,8 +217,18 @@ export function isAdult(it) {
   return ADULT_WORDS.test(it.title || "") || ADULT_POSTER.test(it.poster || "") || (it.src === "s4" && !!adult && adult.has(it.id));
 }
 export async function isAdultTitle(it) { await adultSet(); return isAdult(it); }
+// 18+ titles stay in the lists, marked: their posters are blurred and they open only after
+// the visitor says they are 18 or older. Home never shows them.
+// Never on the site at all: hentai and porn-site titles.
+const NEVER = /hentai|\.xxx\b|porn|xvideo|xnxx|\bjav\b|loli|shota/i;
+const never = (it) => NEVER.test((it.title || "") + " " + (it.poster || "") + " " + (it.path || ""));
 function clean(list) {
-  return withEdits(list.filter((it) => !isAdult(it)));
+  return withEdits(list.filter((it) => !never(it)).map((it) => (isAdult(it) ? { ...it, adult: true } : it))
+    .filter((it) => !it.adult || (!NOT_OK.test((it.title || "") + " " + (it.path || "")) && !DRAWN.test((it.title || "") + " " + (it.path || "") + " " + (it.poster || "")))));
+}
+export async function adultList(page = 1) {
+  const r = await s4List("/adult", page);
+  return { items: (await noAnimation(r.items)).map((it) => ({ ...it, adult: true })), more: r.more };
 }
 
 // ---------- Cinedor 2 ----------
@@ -226,7 +237,7 @@ function fromS2(x) {
   const kind = path.startsWith("/series/") ? "series" : path.startsWith("/anime/") ? "anime" : path.startsWith("/drama/") ? (seasonOf(x.title) ? "series" : "movie") : "movie";
   return {
     src: "s2", id: path, path, title: x.title || "", name: cleanName(x.title) || x.title, year: yearOf(x.title),
-    poster: x.poster || "", kind: /\bS\d{1,2}\b|season/i.test(x.title) ? "series" : kind,
+    poster: x.poster || "", kind: kind !== "anime" && (/\bS\d{1,2}\b|season/i.test(x.title) || isShow(x.title)) ? "series" : kind,
     lang: langOf(x.title), dub: isDub(x.title),
   };
 }
@@ -253,21 +264,26 @@ export async function s2Qualities(path, se, ep) {
 export function relay(url, ref) { return cfg.s2 + "/stream?url=" + enc(url) + "&ref=" + enc(ref || ""); }
 
 // ---------- Cinedor 4 ----------
+// TV shows that the sites file as movies (wrestling weeks and the like).
+export const isShow = (t) => /\bWWE\b|smackdown|night raw\b|\bAEW\b|wrestlemania|royal rumble/i.test(String(t || ""));
 const GOOGLE_THUMB = /encrypted-tbn|gstatic\.com\/images/i;
 function fromS4(x) {
-  const t = x.title || "";
+  // "dark-s1": the season is only in the address; put it in the title so the same show on other servers matches.
+  const sm = String(x.path || x.id || "").match(/-s(\d{1,2})$/);
+  const t0 = x.title || "";
+  const t = sm && !seasonOf(t0) && (x.type === "series" || x.type === "tv" || x.type === "anime") ? t0 + " S" + sm[1].padStart(2, "0") : t0;
   return {
     src: "s4", id: x.id || x.path, path: x.path || x.id, title: t, name: cleanName(t) || t, year: x.year || yearOf(t),
-    poster: x.poster || "", kind: x.type === "series" || x.type === "tv" ? "series" : x.type === "anime" ? "anime" : "movie",
+    poster: x.poster || "", kind: x.type === "series" || x.type === "tv" || isShow(t) ? "series" : x.type === "anime" ? "anime" : "movie",
     lang: langOf(t), dub: isDub(t),
   };
 }
-// Cinedor 4 (MovieNestBD) videos cannot play on this website: its player host blocks other
-// sites (frame block and a Cloudflare bot wall). So its titles are not listed here for now.
-// Its 18+ list is still read, to keep those titles off the site. Set to true to list them again.
-export const WEB_S4 = false;
+// Cinedor 4 (MovieNestBD): its titles are listed here like in the app. Its own player host blocks
+// other sites, so a title plays through the same title on Cinedor 2 or the embed server, else in the app.
+// Its 18+ list keeps those titles off the site.
+export const WEB_S4 = true;
 export async function s4List(path, page = 1) {
-  if (!cfg.s4On || !WEB_S4) return { items: [], more: false };
+  if (!WEB_S4) return { items: [], more: false };
   await adultSet();
   const r = await cached("s4" + path + page, 15, async () => {
     const j = await getJson(cfg.s4 + (path === "/home" ? "/home?page=" + page : "/list?path=" + enc(path) + "&page=" + page), 20000);
@@ -276,12 +292,11 @@ export async function s4List(path, page = 1) {
   return r ? { items: clean(r.items), more: r.more } : { items: [], more: false };
 }
 export async function s4Search(q) {
-  if (!cfg.s4On || !WEB_S4) return [];
+  if (!WEB_S4) return [];
   await adultSet();
   return cached("s4q" + q, 10, async () => ((await getJson(cfg.s4 + "/search?q=" + enc(q), 20000)) || {}).items?.map(fromS4) || []).then(clean);
 }
 export async function s4Detail(path) {
-  if (!cfg.s4On) return null;
   await adultSet();
   return cached("s4d" + path, 20, () => getJson(cfg.s4 + "/detail?path=" + enc(path), 25000));
 }
@@ -341,8 +356,8 @@ export async function s1Home() {
   }).then((rows) => (rows || []).map((r) => ({ ...r, items: clean(r.items) })));
 }
 // MovieBox lists by genre: series (channel 2) or movies (channel 1), one page of 24.
+// Not tied to the admin's Cinedor 1 switch (that switch is for the app).
 export async function s1Genre(channelId, genre, sort, page) {
-  if (!cfg.s1On) return { items: [], more: false };
   const r = await cached("s1g" + channelId + genre + sort + page, 30, async () => {
     await mbSession();
     const d = await mbFetch("/wefeed-h5api-bff/subject/filter", { channelId, page, perPage: 24, sort, genre });
@@ -394,13 +409,23 @@ export async function infoFor(it) {
   return hit ? s1Detail(hit.path) : null;
 }
 
-// Just the IMDb rating for a poster (kept 3 days per name).
+// Just the IMDb rating for a poster (kept 3 days per name). MovieBox's search already gives it,
+// so one search is enough; the year may differ by one (release vs. upload year).
 export async function ratingFor(it) {
-  const k = "cd_rt:" + keyOf(it.name) + "|" + (it.year || "");
+  const k = "cd_rt2:" + keyOf(it.name) + "|" + (it.year || "");
   const old = store.get(k, null);
-  if (old && Date.now() - old.at < 3 * 864e5) return old.r;
-  const d = await infoFor(it);
-  const r = d && d.item && Number(d.item.rating) > 0 ? Number(d.item.rating).toFixed(1) : "";
+  if (old && Date.now() - old.at < (old.r ? 3 : 1) * 864e5) return old.r;
+  const series = it.kind !== "movie";
+  const base = String(it.name).replace(/\s*\b(S\d{1,2}|Season\s*\d+)\b.*$/i, "").replace(/\s*\(\d{4}\)\s*$/, "").trim() || it.name;
+  const want = keyOf(base);
+  const y = Number(it.year) || 0;
+  const hits = await s1Search(base);
+  const same = (h) => keyOf(String(h.name).replace(/\s*\b(S\d+(-S?\d+)?|Season\s*\d+)\b.*$/i, "").replace(/\s*\[[^\]]*\]/g, "")) === want;
+  const yearOk = (h) => !y || !Number(h.year) || Math.abs(Number(h.year) - y) <= 1 || series;
+  const kindOk = (h) => (h.kind === "movie") === !series || h.kind === "anime" || it.kind === "anime";
+  const hit = hits.find((h) => same(h) && yearOk(h) && kindOk(h) && Number(h.rating) > 0) || hits.find((h) => same(h) && yearOk(h) && Number(h.rating) > 0);
+  let r = hit ? Number(hit.rating).toFixed(1) : "";
+  if (!r) { const d = await infoFor(it); r = d && d.item && Number(d.item.rating) > 0 ? Number(d.item.rating).toFixed(1) : ""; }
   store.set(k, { at: Date.now(), r });
   return r;
 }
@@ -582,9 +607,10 @@ export function rtItem(o) {
   return {
     src: "rt", id: slug, path: slug, title: series ? show + " S" + String(se).padStart(2, "0") + (year ? " (" + year + ")" : "") : raw + (year ? " (" + year + ")" : ""),
     name: cleanName(show) || show, year, poster: rtImg(o.mainImage && o.mainImage.asset && o.mainImage.asset._ref),
-    kind: series ? "series" : rtSlugs(o, "genres").includes("animation") ? "anime" : "movie",
+    kind: series || isShow(raw) ? "series" : rtSlugs(o, "genres").includes("animation") ? "anime" : "movie",
     lang: langOf(langs) || langOf(slug.replace(/-/g, " ")), dub: /dubb/i.test(slug + " " + langs),
-    rating: o.rating && o.rating !== "0" ? String(o.rating) : "", story: o.description || "",
+    // (The site's own "rating" is not IMDb's: every title has 8.5–9. The real one is looked up.)
+    rating: "", story: o.description || "",
   };
 }
 // One page of a list on the embed server (16 titles a page) and how many pages it has.
@@ -627,6 +653,7 @@ export function merge(...lists) {
     have.also.push(it);
     if ((!have.poster || isGoogleThumb(have.poster)) && it.poster && !isGoogleThumb(it.poster)) have.poster = it.poster;
     if (!have.dub && it.dub) have.dub = true;
+    if (it.adult) have.adult = true;
     if (!have.lang && it.lang) have.lang = it.lang;
   }
   return [...out.values()];
@@ -661,7 +688,6 @@ export async function findOnS3(it) {
 // Looks for the same title on Cinedor 4 (MovieNestBD). Its names often add the actor
 // ("Toofan Shakib Khan"), so a name that starts with ours and has the same year counts too.
 export async function findOnS4(it) {
-  if (!cfg.s4On) return null;
   const hits = await s4Search(it.name);
   const k = matchKey(it), name = keyOf(it.name);
   return hits.find((h) => matchKey(h) === k)
@@ -728,4 +754,51 @@ export async function channels() {
     for (const c of out) if (!c.logo) c.logo = logos[c.name.toLowerCase()] || "";
     return out;
   });
+}
+
+// ---------- is it really anime? ----------
+// Some servers file Western cartoons (Sing, Wildwood...) as anime. AniList (free, public, no key)
+// knows every anime: a title is kept only if AniList has an anime of that name. Answers are
+// remembered in the browser; if AniList can't be reached, nothing is dropped.
+const AL_URL = "https://graphql.anilist.co";
+const alKey = (t) => keyOf(cleanName(String(t || "").replace(/\bS(?:eason)?\s?\d{1,2}\b/gi, "")));
+async function alVerdicts(items) {
+  const memo = store.get("cd_al", {});
+  const ask = [...new Set(items.map((it) => alKey(it.name || it.title)).filter((k) => k && !(k in memo)))];
+  const names = {};
+  items.forEach((it) => { const k = alKey(it.name || it.title); if (!names[k]) names[k] = cleanName(String(it.name || it.title).replace(/\bS(?:eason)?\s?\d{1,2}\b/gi, "")); });
+  let failed = false;
+  for (let i = 0; i < ask.length; i += 20) {
+    const part = ask.slice(i, i + 20);
+    const q = "{" + part.map((k, j) => "a" + j + ":Page(perPage:3){media(search:" + JSON.stringify(names[k]) + ",type:ANIME){title{romaji english} synonyms}}").join(" ") + "}";
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(AL_URL, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ query: q }), signal: ctl.signal });
+      clearTimeout(t);
+      const j = await r.json();
+      if (!j || !j.data) { failed = true; continue; }
+      part.forEach((k, j2) => {
+        const media = ((j.data["a" + j2] || {}).media) || [];
+        memo[k] = media.some((m) => [m.title && m.title.english, m.title && m.title.romaji].concat(m.synonyms || []).filter(Boolean)
+          .map((x) => keyOf(x)).some((x) => x.length >= 3 && (x === k || (k.length >= 5 && x.includes(k)) || (x.length >= 6 && k.includes(x)))));
+      });
+    } catch (e) { failed = true; }
+  }
+  try { const keys = Object.keys(memo); if (keys.length > 3000) keys.slice(0, keys.length - 3000).forEach((k) => delete memo[k]); store.set("cd_al", memo); } catch (e) {}
+  return { memo, failed };
+}
+export async function onlyAnime(items) {
+  const { memo, failed } = await alVerdicts(items);
+  return items.filter((it) => { const k = alKey(it.name || it.title); return k in memo ? memo[k] : failed || !k; });
+}
+// 18+ list: no animation of any kind (hentai). A title AniList knows as anime is dropped; when
+// AniList can't be asked, a title not checked before is dropped too.
+// Never: titles about force or about anyone who may be under 18.
+const NOT_OK = /\brap(e|ed|ist)\b|forced|\bforce\b|abuse|drugged|sleeping|\bteen|\byoung|school|student|college|campus|innocent|virgin|\bstep|sister|brother|daughter|\bniece|\bminor|\bkid|\bchild|\bbaby|\blittle\b|\bpetite\b|incest|family|teacher|tutor|schoolgirl/i;
+const DRAWN = /animation|anime|\bova\b|\bona\b|hentai|cartoon|3d\s*cg|\bcg\b|manga|doujin/i;
+async function noAnimation(items) {
+  const left = items.filter((it) => !NOT_OK.test((it.title || "") + " " + (it.path || "")) && !DRAWN.test((it.title || "") + " " + (it.path || "") + " " + (it.poster || "")));
+  const { memo } = await alVerdicts(left);
+  return left.filter((it) => { const k = alKey(it.name || it.title); return k && k in memo && memo[k] === false; });
 }

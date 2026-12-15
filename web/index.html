@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Cinedor — Movies, Series, Anime & Live TV</title>
 <meta name="description" content="Cinedor: new movies, series, anime, Bangla dubbed and live TV in one place. Watch on the web or get the Cinedor app.">
 <meta name="theme-color" content="#f1edfb">
@@ -29,7 +29,6 @@
 
 <header class="top">
   <div class="top-in">
-    <button class="back-btn" id="backBtn" type="button" aria-label="Back" hidden><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
     <a class="brand" href="#/" aria-label="Cinedor home">
       <img src="/assets/logo.png" alt="" width="34" height="34">
       <span>CINEDOR</span>
@@ -73,6 +72,7 @@
 
 <div class="notice" id="notice" hidden></div>
 
+<div class="page-back" id="pageBack" hidden><button class="back-btn" id="backBtn" type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg><span>Back</span></button></div>
 <main id="view" tabindex="-1"></main>
 
 <footer class="foot">
@@ -118,7 +118,7 @@
 
 
 <div class="player" id="player" hidden role="dialog" aria-label="Video player">
-  <video id="video" playsinline preload="auto" controlslist="nodownload noremoteplayback" x-webkit-airplay="deny"></video>
+  <video id="video" playsinline preload="auto" controlslist="nodownload noremoteplayback noplaybackrate" disableremoteplayback x-webkit-airplay="deny" draggable="false"></video>
   <div class="p-sub" id="pSub" aria-live="off"></div>
   <div class="p-tap" id="pTap"></div>
   <div class="p-flash" id="pFlash" hidden></div>

@@ -3,7 +3,7 @@
 import {
   cfg, loadConfig, sectionOn, store, enc, merge, s2Home, s2List, s2Search, s2Detail, s2Qualities,
   s4List, s4Detail, findOnS2, findOnS3, isAdultTitle, searchAll, s1Home, s1Detail, s3List, s3Detail, channels, cleanName, yearOf, langOf, isDub, storyEdit,
-  webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey, infoFor, ratingFor, rtFor, rtLinks, rtList, rtTitle, s1Genre,
+  webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey, infoFor, ratingFor, rtFor, rtLinks, rtList, rtTitle, s1Genre, keyOf, onlyAnime, adultList,
 } from "./api.js";
 import { play, qNum, closePlayer, preparePlayer } from "./player.js";
 
@@ -74,20 +74,21 @@ function card(it, extra = "") {
   const pin = webOpt("pinBadge") ? pinOf(it) : null;
   const cap = webOpt("caption") ? ((pinOf(it) || {}).caption || it.caption || "") : "";
   const q = webOpt("quality") ? qualityTag(it.title) : "";
-  const rate = webOpt("rating") && it.rating && Number(it.rating) > 0 ? '<span class="b-rate">' + icon.star + esc(Number(it.rating).toFixed(1)) + "</span>" : "";
+  const realRating = it.src !== "rt" && it.rating && Number(it.rating) > 0;
+  const rate = webOpt("rating") && realRating ? '<span class="b-rate">' + icon.star + esc(Number(it.rating).toFixed(1)) + "</span>" : "";
   const lang = !webOpt("badges") ? "" : it.dub ? '<span class="b-lang dub">' + esc(it.lang ? langBn(it.lang) + " Dub" : "Dubbed") + "</span>"
     : it.lang ? '<span class="b-lang">' + esc(langBn(it.lang)) + "</span>" : "";
   const kind = webOpt("badges") ? '<span class="b-kind">' + esc(kindLabel[it.kind] || "Movie") + "</span>" : "";
   const pic = it.poster
     ? posterImg(it.poster, 360)
     : "";
-  return '<a class="card" href="' + titleHref(it) + '" aria-label="' + esc(it.name) + '" data-k="' + esc(viewKey(it)) + '"' +
-    (!rate && webOpt("rating") && it.src !== "s1" ? ' data-rn="' + esc(it.name) + '" data-ry="' + esc(it.year || "") + '" data-rk="' + esc(it.kind || "") + '"' : "") + ">" +
+  return '<a class="card' + (it.adult ? " adult" : "") + '" href="' + titleHref(it) + '" aria-label="' + esc(it.name) + '" data-k="' + esc(viewKey(it)) + '"' +
+    (!rate && webOpt("rating") ? ' data-rn="' + esc(it.name) + '" data-ry="' + esc(it.year || "") + '" data-rk="' + esc(it.kind || "") + '"' : "") + ">" +
     '<div class="pic"><div class="ph">' + esc(it.name) + "</div>" + pic +
     // Top-left corner: pin, then the rating under it. Top-right: quality.
     '<div class="b-top"><div class="b-left">' + (pin ? '<span class="b-pin">' + icon.pin + "PINNED</span>" : "") + rate + "</div>" + (q ? '<span class="b-q">' + esc(q) + "</span>" : "") + "</div>" +
     '<div class="b-bottom">' + (cap ? '<span class="b-cap">' + esc(cap) + "</span>" : "") + '<div class="b-row">' + (lang || "<i></i>") + kind + "</div></div>" +
-    extra + "</div>" +
+    (it.adult ? '<span class="b-18">18+</span>' : "") + extra + "</div>" +
     '<p class="stat" hidden></p>' +
     '<p class="name">' + esc(it.name) + (it.year ? ' <span class="yr">(' + esc(it.year) + ")</span>" : "") + "</p></a>";
 }
@@ -125,7 +126,7 @@ function fillStats() {
 const rateQueue = [];
 let rateBusy = 0;
 function rateNext() {
-  while (rateBusy < 2 && rateQueue.length) {
+  while (rateBusy < 4 && rateQueue.length) {
     const el = rateQueue.shift();
     if (!el.isConnected) continue;
     rateBusy++;
@@ -161,13 +162,14 @@ const CATS = {
   korean: { title: "Korean", sub: "Korean movies and dramas", s2: (it) => it.lang === "Korean", s4: "/category/korean" , rt: "/categories/korean" },
   hindi: { title: "Hindi", sub: "Bollywood and Hindi dubbed", s2: (it) => it.lang === "Hindi", s4: "/category/bollywood" , rt: "/categories/bollywood" },
   south: { title: "South Indian", sub: "Tamil, Telugu, Malayalam", s2: (it) => it.lang === "Tamil" || it.lang === "Telugu", s4: "/category/south-indian" , rt: "/categories/tamil" },
+  adult: { title: "18+", sub: "Only for adults (18 or older)", s2: () => false, s4: "/adult" },
   hollywood: { title: "Hollywood", sub: "English movies and series", s2: (it) => it.lang === "English", s4: "/category/hollywood" , rt: "/categories/hollywood" },
 };
 
 // One page of a category from both servers, one poster per title.
-async function catPage(key, page) {
+async function catPage(key, page, noS4) {
   const c = CATS[key];
-  const [a, b] = await Promise.all([s2List(page), s4List(c.s4, page)]);
+  const [a, b] = await Promise.all([s2List(page), noS4 ? { items: [] } : s4List(c.s4, page)]);
   const s2 = a.items.filter(c.s2);
   return { items: remember(merge(s2, b.items)), more: a.more || b.more, maxPage: a.maxPage || 0 };
 }
@@ -175,10 +177,10 @@ async function catPage(key, page) {
 // ---------- home ----------
 // Category buttons under the hero (each with its own colour dot).
 const CHIPS = [
-  ["#/anime", "Anime", "#f5c518"], ["#/c/hindi", "Bollywood", "#ff8a3d"], ["#/c/hollywood", "Hollywood", "#6ea8ff"],
+  ["#/anime", "Anime", "#f5c518"], ["#/c/hindi", "Hindi", "#ff8a3d"], ["#/c/hollywood", "Hollywood", "#6ea8ff"],
   ["#/c/south", "South Hindi", "#ff6b6b"], ["#/bangla", "Bangla", "#22c55e"], ["#/c/korean", "Korean", "#f472b6"],
   ["#/series", "Web Series", "#a78bfa"], ["#/movies", "Movies", "#38bdf8"], ["#/tv", "Live TV", "#ef4444", "live"],
-  ["#/list", "My List", "#94a3b8"], ["#/howto", "How to Download", "#22d3ee", "info"],
+  ["#/c/adult", "18+", "#e50914"], ["#/list", "My List", "#94a3b8"], ["#/howto", "How to Download", "#22d3ee", "info"],
 ];
 function catChips() {
   return '<nav class="cats" aria-label="Categories">' + CHIPS.map(([href, label, color, kind]) =>
@@ -208,7 +210,7 @@ async function home() {
   for (let i = 0; i < 4; i++) plan.push({ id: "mb" + i, title: "", items: mbRows.then((rows) => (rows[i] ? rows[i].items : [])), titleFrom: mbRows.then((rows) => (rows[i] ? rows[i].title : "")) });
   if (cfg.s3On) plan.push({ id: "bd", title: "Cinedor 3 · Download & Watch", items: s3List(1) });
   for (const k of ["series", "anime", "korean", "hindi", "south", "hollywood"]) {
-    plan.push({ id: k, title: CATS[k].title, items: catPage(k, 1).then((r) => r.items), more: k === "series" || k === "anime" ? "#/" + k : "#/c/" + k });
+    plan.push({ id: k, title: CATS[k].title, items: catPageN(k, 1).then((r) => r.items.slice(0, 24)), more: k === "series" || k === "anime" ? "#/" + k : "#/c/" + k });
   }
   rows.innerHTML = plan.map((r) =>
     '<section class="row" id="row-' + r.id + '"><div class="row-head"><h3>' + esc(r.title) + "</h3>" + (r.id === "new" ? '<span class="count" id="newCount" hidden></span>' : "") +
@@ -217,6 +219,7 @@ async function home() {
   for (const r of plan) {
     if (r.titleFrom) r.titleFrom.then((t) => { const h = document.querySelector("#row-" + r.id + " h3"); if (h && t) h.textContent = t; });
     r.items.then((items) => {
+      items = items.filter((x) => !x.adult);
       const sec = document.getElementById("row-" + r.id);
       if (!sec) return;
       remember(items);
@@ -229,7 +232,7 @@ async function home() {
   }
   s2List(1).then((r) => { const el = document.getElementById("newCount"); if (el && r.total > 100) { el.textContent = (Math.floor(r.total / 100) * 100).toLocaleString("en-US") + "+"; el.hidden = false; } });
   // Hero: the newest titles with a poster.
-  s2h.then((items) => hero(items.filter((x) => x.poster).slice(0, 7)));
+  s2h.then((items) => hero(items.filter((x) => x.poster && !x.adult).slice(0, 7)));
   if (notice && notice.enabled && notice.message && store.get("cd_seen_notice", "") !== notice.id) showNotice(notice);
 }
 
@@ -291,6 +294,35 @@ function hero(list) {
   restart();
 }
 
+// ---------- every title in its own category ----------
+// Newest first on every page (titles of one year keep the order the servers gave).
+const byNewest = (list) => list.map((it, i) => [it, i]).sort((a, b) => (Number(b[0].year) || 0) - (Number(a[0].year) || 0) || a[1] - b[1]).map((x) => x[0]);
+const nameKey = (it) => keyOf(cleanName(String(it.name || it.title || "").replace(/\bS(?:eason)?\s?\d{1,2}\b/gi, "")));
+// Titles the servers file as anime (Cinedor 1 anime, Cinedor 4 anime): they stay out of Series and Movies.
+let animeSet = null;
+function animeKeys() {
+  if (animeSet) return animeSet;
+  const lists = [1, 2, 3, 4].map((n) => s4List("/anime", n).then((r) => onlyAnime(r.items)).catch(() => []))
+    .concat([1, 2].map((n) => s1Genre(2, "Anime", "Hottest", n).then((r) => r.items).catch(() => [])))
+    .concat([s1Genre(1, "Anime", "Latest", 1).then((r) => r.items).catch(() => [])]);
+  animeSet = Promise.race([Promise.all(lists), new Promise((ok) => setTimeout(() => ok([]), 8000))])
+    .then((ls) => new Set([].concat(...ls).map(nameKey)));
+  return animeSet;
+}
+// A Cinedor 4 list of another category, to keep its titles out of this one (Hollywood films in
+// Hindi dub are filed under Bollywood there, Indian films under Hollywood...).
+const otherCats = { hindi: ["/category/hollywood", "/category/korean"], hollywood: ["/category/bollywood", "/category/south-indian", "/category/korean"], south: ["/category/hollywood", "/category/korean"], korean: ["/category/bollywood", "/category/hollywood"] };
+const otherSets = {};
+function otherKeys(key) {
+  const paths = otherCats[key];
+  if (!paths) return Promise.resolve(new Set());
+  if (otherSets[key]) return otherSets[key];
+  const lists = [].concat(...paths.map((p) => [1, 2, 3].map((n) => s4List(p, n).then((r) => r.items).catch(() => []))));
+  otherSets[key] = Promise.race([Promise.all(lists), new Promise((ok) => setTimeout(() => ok([]), 8000))])
+    .then((ls) => new Set([].concat(...ls).map(nameKey)));
+  return otherSets[key];
+}
+
 // ---------- browse (numbered pages) ----------
 // One page here is a few pages of the Cinedor 2 list (fewer titles per list page in small
 // categories), so every page is about equally full. The page number is kept in the address.
@@ -300,20 +332,37 @@ let lastMax = store.get("cd_maxpage", 650);
 // or for Latest / Movies / Series a page of the Cinedor 2 list.
 async function catPageN(key, n, onPart) {
   const c = CATS[key];
+  if (key === "adult") {
+    const r = await adultList(n);
+    r.items.forEach((it) => known.set(it.src + ":" + it.path, it));
+    const total = Math.max(store.get("cd_adultpages", 1), n + (r.more ? 1 : 0));
+    if (total > store.get("cd_adultpages", 1)) store.set("cd_adultpages", total);
+    if (onPart) onPart(r.items, total, true);
+    return { items: r.items, total };
+  }
   // Anime: MovieBox's anime series (most watched first) and anime films (newest), then the embed server's.
   if (key === "anime") {
-    const [a, f, r] = await Promise.all([s1Genre(2, "Anime", "Hottest", n), s1Genre(1, "Anime", "Latest", n), rtList(c.rt, n)]);
-    const items = merge(a.items, f.items, r.items).map((it) => ({ ...it, kind: "anime" }));
-    items.forEach((it) => known.set(it.src + ":" + it.path, it));
-    let total = Math.max(store.get("cd_animepages", 1), r.pages || 0, n + (a.more || f.more ? 1 : 0));
+    // Cinedor 2's anime too (a few of its list pages per page here): every server the app has.
+    const k = SPAN.anime;
+    const s2 = Promise.all(Array.from({ length: k }, (_, i) => catPage("anime", (n - 1) * k + i + 1, true).catch(() => ({ items: [] }))))
+      .then((rs) => rs.flatMap((x) => x.items));
+    // (The embed server's "animation" list is left out: it mixes anime with cartoons and Pixar films.)
+    const [a, f, m] = await Promise.all([s1Genre(2, "Anime", "Hottest", n), s1Genre(1, "Anime", "Latest", n),
+      s4List(c.s4, n).then(async (r) => ({ ...r, items: await onlyAnime(r.items) }))]);
+    const first = merge(a.items, m.items, f.items);
+    let total = Math.max(store.get("cd_animepages", 1), n + (a.more || f.more || m.more ? 1 : 0));
     if (total > store.get("cd_animepages", 1)) store.set("cd_animepages", total);
+    if (onPart && first.length) onPart(first.map((it) => ({ ...it, kind: "anime" })), total, false);
+    const items = merge(first, await onlyAnime(await s2)).map((it) => ({ ...it, kind: "anime" }));
+    items.forEach((it) => known.set(it.src + ":" + it.path, it));
     if (onPart) onPart(items, total, true);
     if (items.length) return { items, total };
   }
-  const r0 = c.rt ? await rtList(c.rt, n) : null;
+  const [r0, m0] = c.rt ? await Promise.all([rtList(c.rt, n), s4List(c.s4, n)]) : [null, null];
   // The embed server is down or empty: the Cinedor 2 list instead.
-  if (r0 && r0.items.length) {
-    const r = r0;
+  if (r0 && (r0.items.length || m0.items.length)) {
+    const away = await otherKeys(key);
+    const r = { ...r0, items: byNewest(merge(r0.items, m0.items).filter((it) => !away.has(nameKey(it)))) };
     r.items.forEach((it) => known.set(it.src + ":" + it.path, it));
     const total = Math.max(1, r.pages || store.get("cd_rtpages:" + key, 1));
     if (r.pages) store.set("cd_rtpages:" + key, r.pages);
@@ -324,13 +373,16 @@ async function catPageN(key, n, onPart) {
   const pages = Array.from({ length: k }, (_, i) => (n - 1) * k + i + 1);
   const all = [];
   let max = 0;
+  // Series and Movies: no anime (it has its own page), no shows among the movies; newest first.
+  const an = key === "movies" || key === "series" ? await animeKeys() : null;
+  const tidy = (list) => (an ? byNewest(list.filter((it) => it.kind !== "anime" && !an.has(nameKey(it)) && (key === "series" ? it.kind === "series" : it.kind === "movie"))) : list);
   for (let i = 0; i < pages.length; i += 6) {
     const rs = await Promise.all(pages.slice(i, i + 6).map((p) => catPage(key, p).catch(() => ({ items: [] }))));
     rs.forEach((r) => { max = Math.max(max, r.maxPage || 0); all.push(...r.items); });
-    if (onPart) onPart(merge(all), Math.max(1, Math.ceil((max || lastMax) / k)), i + 6 >= pages.length);
+    if (onPart) onPart(tidy(merge(all)), Math.max(1, Math.ceil((max || lastMax) / k)), i + 6 >= pages.length);
   }
   if (max) { lastMax = max; store.set("cd_maxpage", max); }
-  return { items: merge(all), total: Math.max(1, Math.ceil((max || lastMax) / k)) };
+  return { items: tidy(merge(all)), total: Math.max(1, Math.ceil((max || lastMax) / k)) };
 }
 const catHref = (k) => (["movies", "series", "anime", "bangla"].includes(k) ? "#/" + k : "#/c/" + k);
 function pageList(n, total) {
@@ -358,6 +410,7 @@ function pager(key, n, total) {
 function browse(key, nav, pageNo) {
   const c = CATS[key];
   if (!c) return notFound();
+  if (key === "adult" && !ageOk()) return ageGate(() => browse(key, nav, pageNo));
   setNav(nav || key);
   const n = Math.max(1, Math.floor(Number(pageNo) || 1));
   view.innerHTML = '<div class="page-head"><h1>' + esc(c.title) + "</h1><p>" + esc(c.sub) + '</p></div><div class="pills" id="catPills"></div>' +
@@ -387,6 +440,16 @@ function browse(key, nav, pageNo) {
   catPageN(key, n, draw);
 }
 
+// ---------- 18+ ----------
+const ageOk = () => store.get("cd_18", false) === true;
+function ageGate(onYes) {
+  view.innerHTML = '<div class="age-gate"><span class="age-badge">18+</span><h2>Adults only</h2>' +
+    "<p>This part has films and series made for adults. Please confirm that you are 18 years old or older.</p>" +
+    '<div class="actions"><button class="btn red" id="ageYes" type="button">I am 18 or older</button><button class="btn glass" id="ageNo" type="button">Go back</button></div></div>';
+  document.getElementById("ageYes").onclick = () => { store.set("cd_18", true); onYes(); };
+  document.getElementById("ageNo").onclick = () => (history.length > 1 ? history.back() : (location.hash = "#/"));
+}
+
 // ---------- search ----------
 function search(q) {
   setNav("search");
@@ -397,20 +460,38 @@ function search(q) {
   const input = document.getElementById("bigInput");
   document.getElementById("bigFind").onsubmit = (e) => { e.preventDefault(); location.hash = "#/search?q=" + enc(input.value.trim()); };
   let t = 0;
-  input.oninput = () => { clearTimeout(t); t = setTimeout(() => history.replaceState(null, "", "#/search?q=" + enc(input.value.trim())) || run(input.value.trim()), 450); };
+  input.oninput = () => {
+    const v = input.value.trim();
+    // One letter: the posters below narrow at once; two or more: a real search a moment later.
+    if (v.length < 2) { clearTimeout(t); history.replaceState(null, "", "#/search?q=" + enc(v)); run(v); return; }
+    clearTimeout(t); t = setTimeout(() => history.replaceState(null, "", "#/search?q=" + enc(input.value.trim())) || run(input.value.trim()), 300);
+  };
   const results = document.getElementById("results");
+  // Posters shown before anything is typed: the newest uploads and what is popular now.
+  const starters = Promise.all([s2Home().catch(() => []), s1Home().then((rows) => [].concat(...rows.slice(0, 2).map((r) => r.items))).catch(() => [])])
+    .then(([a, b]) => remember(merge(a, b).filter((x) => x.poster && !x.adult)).slice(0, 60));
   const run = async (text) => {
     if (text.length < 2) {
       const recent = store.get("cd_recent", []);
-      results.innerHTML = recent.length ? '<div class="row"><div class="row-head"><h3>Recent searches</h3></div><div class="chips">' +
-        recent.map((r) => '<a class="chip" href="#/search?q=' + enc(r) + '">' + esc(r) + "</a>").join("") + "</div></div>" :
-        '<div class="empty"><b>What do you want to watch?</b>Part of the name is enough.</div>';
+      const token0 = route.token;
+      results.innerHTML = (recent.length && !text ? '<div class="row"><div class="row-head"><h3>Recent searches</h3></div><div class="chips">' +
+        recent.map((r) => '<a class="chip" href="#/search?q=' + enc(r) + '">' + esc(r) + "</a>").join("") + "</div></div>" : "") +
+        '<div class="row-head" style="margin-top:14px"><h3>' + (text ? "Starts with “" + esc(text.toUpperCase()) + "”" : "Popular right now") + '</h3></div><div class="grid" id="startGrid">' + skeletons(12) + "</div>";
+      const list = await starters;
+      const g = document.getElementById("startGrid");
+      if (token0 !== route.token || !g || input.value.trim() !== text) return;
+      const shown = text ? list.filter((it) => String(it.name || "").toLowerCase().startsWith(text.toLowerCase())) : list;
+      g.outerHTML = shown.length ? '<div class="grid" id="startGrid">' + shown.map((it) => card(it)).join("") + "</div>"
+        : '<div class="empty" id="startGrid"><b>Keep typing…</b>Type one more letter to search every server.</div>';
       return;
     }
     results.innerHTML = '<div class="grid" style="margin-top:16px">' + skeletons(12) + "</div>";
     const token = route.token;
-    const items = remember(await searchAll(text));
-    if (token !== route.token) return;
+    // The exact name first, then names that start with it, then the rest.
+    const want = keyOf(text);
+    const rank = (it) => { const k = keyOf(it.name || ""); return k === want ? 0 : k.startsWith(want) ? 1 : k.includes(want) ? 2 : 3; };
+    const items = remember((await searchAll(text)).map((it, i) => [it, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]));
+    if (token !== route.token || input.value.trim() !== text) return;
     store.set("cd_recent", [text].concat(store.get("cd_recent", []).filter((r) => r !== text)).slice(0, 10));
     results.innerHTML = items.length
       ? '<p class="note" style="margin:14px 0">' + items.length + ' results</p><div class="grid">' + items.map((it) => card(it)).join("") + "</div>"
@@ -470,6 +551,8 @@ function epTitle(it, series, se, ep) {
 }
 // While watching, the player takes the poster's place at the top: one picture, not two.
 function watchMode() {
+  const st = view.querySelector(".detail .story");
+  if (st && !st.dataset.tap) { st.dataset.tap = "1"; st.onclick = () => st.classList.toggle("open"); }
   const watch = document.getElementById("watchBox");
   const art = view.querySelector("article.detail");
   if (!watch || !art) return;
@@ -518,8 +601,8 @@ async function titlePage(src, path) {
     }
   }
   if (token !== route.token) return;
-  // 18+ titles are never shown on the website, not even through a direct link.
-  if (it && src === "s4" && (await isAdultTitle(it))) it = null;
+  // 18+ titles open only after the visitor says they are 18 or older.
+  if (it && (it.adult || (await isAdultTitle(it))) && !ageOk()) { if (token === route.token) ageGate(() => titlePage(src, path)); return; }
   if (token !== route.token) return;
   if (!it) { view.innerHTML = '<div class="empty"><b>This title was not found</b>It may have been removed. <a style="color:var(--accent)" href="#/search?q=">Search</a></div>'; return; }
   const poster = it.poster || (d && d.poster) || "";
@@ -547,7 +630,7 @@ async function titlePage(src, path) {
     '<div class="actions">' +
     (pd ? '<button class="btn red" id="playBtn" type="button">' + icon.play + (last && isSeries ? " Continue S" + last.se + " E" + last.ep : " Watch Now") + "</button>"
       : s3files.length ? '<a class="btn red" href="#s3box" id="s3Play">' + icon.down + " Download & Watch</a>"
-      : '<a class="btn red" href="#appbox" id="s4Jump">' + icon.play + " Watch Now</a>") +
+      : '<a class="btn red" href="#appbox" id="s4Jump">' + icon.phone + " Watch in App</a>") +
     '<button class="btn glass" id="listBtn" type="button">' + (inList(it) ? icon.check + " In My List" : icon.plus + " My List") + "</button>" +
     (pd ? '<a class="btn glass" href="#files" id="dlJump">' + icon.down + " Download</a>" : "") +
     '<button class="btn glass" id="shareBtn" type="button">' + icon.share + " Share</button>" +
@@ -971,7 +1054,9 @@ function router() {
   const q = new URLSearchParams(qs || "");
   const parts = p.split("/").filter(Boolean);
   view.classList.remove("watching");
-  document.getElementById("backBtn").hidden = !parts.length;
+  document.getElementById("pageBack").hidden = !parts.length;
+  // Search and the section tabs only on Home; other pages open with a Back button.
+  document.body.classList.toggle("sub", !!parts.length);
   navDepth += 1;
   const m = cfg.raw.maintenance;
   if (m && m.enabled) { maintenance(m); return; }
