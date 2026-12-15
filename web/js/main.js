@@ -2,7 +2,7 @@
 import {
   cfg, loadConfig, sectionOn, store, enc, merge, s2Home, s2List, s2Search, s2Detail, s2Qualities,
   s4List, s4Detail, findOnS2, findOnS3, isAdultTitle, searchAll, s1Home, s1Detail, s3List, s3Detail, channels, cleanName, yearOf, langOf, isDub, storyEdit,
-  webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey,
+  webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey, infoFor, ratingFor, rtFor, rtLinks,
 } from "./api.js";
 import { play, qNum, closePlayer, preparePlayer } from "./player.js";
 
@@ -60,10 +60,11 @@ function card(it, extra = "") {
   const pic = it.poster
     ? '<img src="' + esc(it.poster) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">'
     : "";
-  return '<a class="card" href="' + titleHref(it) + '" aria-label="' + esc(it.name) + '" data-k="' + esc(viewKey(it)) + '">' +
+  return '<a class="card" href="' + titleHref(it) + '" aria-label="' + esc(it.name) + '" data-k="' + esc(viewKey(it)) + '"' +
+    (!rate && webOpt("rating") && it.src !== "s1" ? ' data-rn="' + esc(it.name) + '" data-ry="' + esc(it.year || "") + '" data-rk="' + esc(it.kind || "") + '"' : "") + ">" +
     '<div class="pic"><div class="ph">' + esc(it.name) + "</div>" + pic +
-    '<div class="b-top">' + (pin ? '<span class="b-pin">' + icon.pin + "PINNED</span>" : "<i></i>") + (q ? '<span class="b-q">' + esc(q) + "</span>" : "") + "</div>" +
-    (rate ? '<div class="b-rate-row">' + rate + "</div>" : "") +
+    // Top-left corner: pin, then the rating under it. Top-right: quality.
+    '<div class="b-top"><div class="b-left">' + (pin ? '<span class="b-pin">' + icon.pin + "PINNED</span>" : "") + rate + "</div>" + (q ? '<span class="b-q">' + esc(q) + "</span>" : "") + "</div>" +
     '<div class="b-bottom">' + (cap ? '<span class="b-cap">' + esc(cap) + "</span>" : "") + '<div class="b-row">' + (lang || "<i></i>") + kind + "</div></div>" +
     extra + "</div>" +
     '<p class="stat" hidden></p>' +
@@ -99,7 +100,29 @@ function fillStats() {
     });
   }, 120);
 }
-new MutationObserver(fillStats).observe(view, { childList: true, subtree: true });
+// IMDb rating on posters from other servers: asked for when a card comes into view (a few at a time).
+const rateQueue = [];
+let rateBusy = 0;
+function rateNext() {
+  while (rateBusy < 2 && rateQueue.length) {
+    const el = rateQueue.shift();
+    if (!el.isConnected) continue;
+    rateBusy++;
+    ratingFor({ name: el.dataset.rn, year: el.dataset.ry, kind: el.dataset.rk }).then((r) => {
+      const left = el.querySelector(".b-left");
+      if (r && el.isConnected && left && !left.querySelector(".b-rate")) left.insertAdjacentHTML("beforeend", '<span class="b-rate">' + icon.star + esc(r) + "</span>");
+    }).catch(() => {}).finally(() => { rateBusy--; rateNext(); });
+  }
+}
+const rateSeen = "IntersectionObserver" in window ? new IntersectionObserver((list) => {
+  list.forEach((e) => { if (e.isIntersecting) { rateSeen.unobserve(e.target); rateQueue.push(e.target); } });
+  rateNext();
+}, { rootMargin: "200px" }) : null;
+function watchRatings() {
+  if (!rateSeen) return;
+  document.querySelectorAll(".card[data-rn]:not([data-rw])").forEach((el) => { el.dataset.rw = "1"; rateSeen.observe(el); });
+}
+new MutationObserver(() => { fillStats(); watchRatings(); }).observe(view, { childList: true, subtree: true });
 const skeletons = (n) => Array.from({ length: n }, () => '<div class="skel"></div>').join("");
 
 function setNav(name) {
@@ -346,6 +369,14 @@ function appLink(it) {
   return "intent://item?" + q + "#Intent;scheme=cinedor;package=" + PKG + ";S.browser_fallback_url=" + enc(location.origin + "/#/app") + ";end";
 }
 
+// Which audio the video on the website has: dubbed (and in what) or the original language.
+function audioLine(it) {
+  const lang = langBn(it.lang) || "";
+  const chip = (t, red) => '<span class="a-chip' + (red ? " dub" : "") + '">' + esc(t) + "</span>";
+  if (it.dub) return chip((lang || "Dubbed") + " Dub", true) + '<span class="note">This video is dubbed' + (lang ? " in " + esc(lang) : "") + ".</span>";
+  return lang ? chip(lang) + '<span class="note">This video plays in ' + esc(lang) + ".</span>" : chip("Original Audio") + '<span class="note">This video plays in its original language.</span>';
+}
+
 async function titlePage(src, path) {
   setNav("");
   const base = known.get(src + ":" + path) || store.get("cd_list", []).concat(store.get("cd_cont", [])).find((x) => x.src === src && x.path === path);
@@ -414,11 +445,40 @@ async function titlePage(src, path) {
     (isSeries ? '<section class="box"><h3>Episodes</h3>' + (seasons.length > 1 ? '<div class="chips" id="seasons" style="margin-bottom:12px"></div>' : "") + '<div class="chips" id="eps"></div></section>' : "") +
     (pd ? '<section class="box" id="files"><h3>Download</h3><div id="cleanList"></div><div id="fileList"><p class="note">' + (isSeries ? "Pick an episode to see its files here." : "Finding files…") + "</p></div></section>" :
       "") +
-    (s3files.length ? '<section class="box" id="s3box"><h3>Cinedor 3 · Download & Watch</h3><p class="note" style="margin-bottom:12px">Videos on this server don’t stream online. Download first, then watch in your phone or computer video player.</p><div class="files">' +
+    (s3files.length ? '<section class="box" id="s3box"><h3>Download</h3><p class="note" style="margin-bottom:12px">Save the file, then watch it in any video player on your phone or computer.</p><div class="files">' +
       s3files.map((f, i) => '<div class="file"><div><b>' + esc(f.quality) + "</b><br><span>" + esc([langBn(it.lang), f.size].filter(Boolean).join(" · ") || "MP4") + '</span></div><div class="file-btns">' +
         '<a class="btn primary" href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer" download>' + icon.down + " Download</a></div></div>").join("") + "</div></section>" : "") +
     (pd || s3files.length ? "" : '<section class="box" id="appbox"><h3>Watch in the Cinedor App</h3><p class="note">This video doesn’t play on the website, only in the Cinedor app.</p><div class="actions" style="margin-top:14px"><a class="btn primary" href="' + esc(appLink(it)) + '">' + icon.phone + " Open in App</a></div></section>") +
+    '<section class="box" id="langBox"><h3>Audio</h3><div class="audio-row" id="audioRow">' + audioLine(it) + "</div></section>" +
+    '<section class="box" id="castBox" hidden><h3>Cast</h3><div class="cast" id="castRow"></div></section>' +
     '<section class="row" id="similar"></section>';
+
+  // Nothing plays it here: the embed server's own web players, in an iframe.
+  if (!pd) rtFor(it).then((rt) => { if (rt && token === route.token) embedSetup(it, rt); }).catch(() => {});
+
+  // Rating, genre, story and cast from the same title on MovieBox.
+  infoFor(it).then((m) => {
+    if (!m || token !== route.token) return;
+    const meta = document.querySelector(".detail .meta");
+    if (meta && !(it.rating && Number(it.rating) > 0) && Number(m.item.rating) > 0) meta.insertAdjacentHTML("afterbegin", '<span class="tag imdb">' + icon.star + "IMDb " + esc(Number(m.item.rating).toFixed(1)) + "</span>");
+    if (meta && m.genre) meta.insertAdjacentHTML("beforeend", m.genre.split(",").slice(0, 3).map((g) => '<span class="tag">' + esc(g.trim()) + "</span>").join(""));
+    if (meta && m.country && !(d && d.country)) meta.insertAdjacentHTML("beforeend", '<span class="tag">' + esc(m.country) + "</span>");
+    if (!story && m.synopsis && meta) meta.insertAdjacentHTML("afterend", '<p class="story">' + esc(m.synopsis) + "</p>");
+    const extra = (m.dubs || []).filter((x) => !/original/i.test(x));
+    const dubs = extra.filter((x) => !/\bsub\b/i.test(x)).map((x) => x.replace(/\s*dub$/i, ""));
+    const subs = extra.filter((x) => /\bsub\b/i.test(x)).map((x) => x.replace(/\s*sub$/i, ""));
+    const row = document.getElementById("audioRow");
+    const line = (label, l) => l.length ? "<span><b>" + label + ":</b> " + esc(l.slice(0, 8).join(", ")) + "</span>" : "";
+    if (row && (dubs.length || subs.length)) row.insertAdjacentHTML("beforeend", '<p class="note app-langs">In the Cinedor app ' + line("Dub", dubs) + line("Sub", subs) + "</p>");
+    const cast = m.cast || [];
+    const box = document.getElementById("castBox");
+    if (box && cast.length) {
+      document.getElementById("castRow").innerHTML = cast.map((c) => '<div class="person"><span class="face">' +
+        (c.photo ? '<img src="' + esc(c.photo) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + esc(c.name.slice(0, 1)) + "</span>" +
+        "<b>" + esc(c.name) + "</b>" + (c.role ? "<span>" + esc(c.role) + "</span>" : "") + "</div>").join("");
+      box.hidden = false;
+    }
+  }).catch(() => {});
 
   document.getElementById("listBtn").onclick = (e) => {
     const on = toggleList(it);
@@ -458,17 +518,13 @@ async function titlePage(src, path) {
   }
   if (isSeries) drawEps();
 
-  async function filesFor(se, ep) {
+  // Only the Recommended (plain-name) files download on the website; every other copy is in the app.
+  const appHd = (head, text) => '<div class="app-hd"><div><b>' + head + "</b><span>" + text + '</span></div><a class="btn red" href="' + esc(appLink(it)) + '">' + icon.phone + " Open in App</a></div>";
+  function filesFor(se, ep) {
     const box = document.getElementById("fileList");
     if (!box) return;
-    box.innerHTML = '<div class="spin"></div>';
-    const list = await s2Qualities(playable.path, se, ep);
-    if (!document.getElementById("fileList")) return;
-    const sorted = list.filter((f) => f && f.url).sort((a, b) => qNum(b.quality) - qNum(a.quality));
-    box.innerHTML = sorted.length ? '<div class="files">' + sorted.map((f) =>
-      '<div class="file"><div><b>' + esc(f.quality || "HD") + "</b><br><span>" + esc([ep ? "S" + se + " E" + ep : "", f.size].filter(Boolean).join(" · ") || "MP4") + "</span></div>" +
-      '<a class="btn primary" href="' + esc(f.url) + '" target="_blank" rel="noopener" download>' + icon.down + " Download</a></div>").join("") + "</div>"
-      : '<p class="note">No download files for this right now. The app may have more copies.</p>';
+    box.innerHTML = isSeries ? appHd("Download in the Cinedor App", "Episode downloads" + (ep ? " (S" + se + " E" + ep + ")" : "") + " are in the Cinedor app, in every quality.")
+      : '<div class="spin"></div>';
   }
   if (pd && !isSeries) filesFor(0, 0);
   // Movies: a Cinedor 3 copy has a plain file name, so it is offered first.
@@ -476,11 +532,14 @@ async function titlePage(src, path) {
   const cleanReady = pd && !isSeries ? findOnS3(it).then((c) => {
     cleanFiles = (c && c.files) || [];
     const box = document.getElementById("cleanList");
-    if (!box || !cleanFiles.length) return;
+    const more = document.getElementById("fileList");
+    if (!cleanFiles.length) { if (more) more.innerHTML = appHd("Download in the Cinedor App", "Downloads for this title are in the Cinedor app, in every quality."); return; }
+    if (!box) return;
     box.innerHTML = '<p class="note" style="margin-bottom:10px">Recommended</p><div class="files" style="margin-bottom:14px">' + cleanFiles.map((f) =>
       '<div class="file"><div><b>' + esc(f.quality) + "</b><br><span>" + esc([langBn(c.lang), f.size].filter(Boolean).join(" · ") || "MP4") + "</span></div>" +
       '<a class="btn primary" href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer" download>' + icon.down + " Download</a></div>").join("") +
-      '</div><p class="note" style="margin-bottom:10px">More copies</p>';
+      "</div>" + appHd("Want Full HD 1080p?", "Every quality is in the Cinedor app.");
+    if (more) more.hidden = true;
   }).catch(() => {}) : Promise.resolve();
   // Ask for the episode that would play next now, so Watch Now starts without waiting.
   if (pd && isSeries) { const e0 = last && last.se === state.se ? last.ep : (epList(state.se)[0] || {}).episode; if (e0) s2Qualities(playable.path, state.se, e0); }
@@ -538,10 +597,55 @@ async function titlePage(src, path) {
   });
 }
 
+// ---------- embed player (for titles only the embed server has) ----------
+function embedSetup(it, rt) {
+  const btn = document.getElementById("s4Jump") || document.getElementById("s3Play");
+  const watch = document.getElementById("watchBox");
+  if (!btn || !watch) return;
+  const app = document.getElementById("appbox");
+  if (app) app.hidden = true;
+  btn.id = "embedBtn";
+  btn.innerHTML = icon.play + " Watch Now";
+  const key = "cd_last:" + itemKey(it);
+  const last = store.get(key, null);
+  const state = { ep: rt.series ? (last && last.ep <= rt.episodes ? last.ep : 1) : 0, srv: store.get("cd_srv", 0) };
+  if (rt.series) {
+    watch.insertAdjacentHTML("afterend", '<section class="box" id="embedEps"><h3>Episodes' + (rt.season ? " · Season " + rt.season : "") + '</h3><div class="chips" id="eps"></div></section>');
+  }
+  const drawEps = () => {
+    const box = document.getElementById("eps");
+    if (!box) return;
+    box.innerHTML = Array.from({ length: rt.episodes }, (_, i) => '<button class="chip' + (i + 1 === state.ep && !watch.hidden ? " on" : "") + '" type="button" data-ep="' + (i + 1) + '">' + String(i + 1).padStart(2, "0") + "</button>").join("");
+    box.querySelectorAll("[data-ep]").forEach((b) => (b.onclick = () => { state.ep = Number(b.dataset.ep); show(); }));
+  };
+  function show() {
+    closePlayer();
+    const links = rtLinks(rt.post, state.ep);
+    if (!links.length) { toast("This episode isn’t available yet"); return; }
+    if (state.srv >= links.length) state.srv = 0;
+    const title = it.name + (rt.series ? " · S" + (rt.season || 1) + " E" + state.ep : "");
+    watch.hidden = false;
+    watch.innerHTML = '<div class="embed-box"><div class="embed-bar"><b>' + esc(title) + '</b><button class="p-ic" type="button" id="embedClose" aria-label="Close">' +
+      '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>' +
+      '<div class="embed"><iframe src="' + esc(links[state.srv].url) + '" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="origin" title="' + esc(title) + '"></iframe></div>' +
+      '<div class="srv"><span>Servers</span>' + links.map((l, i) => '<button class="chip' + (i === state.srv ? " on" : "") + '" type="button" data-s="' + i + '">' + esc(l.label) + "</button>").join("") + "</div>" +
+      '<p class="note">If a server doesn’t play, try the next one. Every quality is in the Cinedor app.</p></div>';
+    watch.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { state.srv = Number(b.dataset.s); store.set("cd_srv", state.srv); show(); }));
+    document.getElementById("embedClose").onclick = () => { watch.hidden = true; watch.innerHTML = '<div id="inlineSlot"></div>'; drawEps(); };
+    if (rt.series) store.set(key, { se: rt.season || 1, ep: state.ep });
+    countView(it);
+    drawEps();
+    watch.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  btn.onclick = (e) => { e.preventDefault(); show(); };
+  drawEps();
+}
+
 // ---------- live tv ----------
 async function tvPage(group) {
   setNav("tv");
-  view.innerHTML = '<div class="page-head"><h1>Live TV</h1><p>Channels from Bangladesh and the world</p></div><div class="pills" id="tvPills"></div><div class="tv-grid" id="tvGrid">' +
+  view.innerHTML = '<div class="page-head"><h1>Live TV</h1><p>Channels from Bangladesh and the world</p></div>' +
+    '<section class="watch tv-watch" id="tvWatch" hidden><div id="tvSlot"></div></section><div class="pills" id="tvPills"></div><div class="tv-grid" id="tvGrid">' +
     Array.from({ length: 18 }, () => '<div class="skel" style="aspect-ratio:1"></div>').join("") + "</div>";
   const token = route.token;
   const all = await channels();
@@ -559,7 +663,13 @@ async function tvPage(group) {
   grid.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => {
     const c = shown[Number(b.dataset.i)];
     const copies = [c].concat(c.backups || []);
-    play(c.name + " · LIVE", copies.map((x, n) => ({ url: x.url, ref: x.referer || "", label: n ? "Copy " + (n + 1) : "Channel", hls: /m3u8|\.m3u|mpegurl/i.test(x.url) || !/\.mp4/i.test(x.url) })), { live: true });
+    grid.querySelectorAll(".channel.on").forEach((x) => x.classList.remove("on"));
+    b.classList.add("on");
+    // The channel plays at the top of the page, with the list under it to switch.
+    const w = document.getElementById("tvWatch");
+    w.hidden = false;
+    play(c.name, copies.map((x, n) => ({ url: x.url, ref: x.referer || "", label: n ? "Copy " + (n + 1) : "Copy 1", hls: /m3u8|\.m3u|mpegurl/i.test(x.url) || !/\.mp4/i.test(x.url) })), { live: true, inline: document.getElementById("tvSlot") });
+    w.scrollIntoView({ behavior: "smooth", block: "start" });
   }));
 }
 

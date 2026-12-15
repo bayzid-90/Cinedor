@@ -100,12 +100,12 @@ function drawMenu() {
   pQualBtn.hidden = !now || now.options.length < 2;
   const o = now && now.options[now.cur];
   pQualText.textContent = o ? o.label : "";
-  // Download the copy that is playing (MP4 only; live TV and HLS cannot be saved as one file).
   // A plain-named copy (Cinedor 3) of the nearest quality is used for the download when there is one.
   const q = o ? qNum(o.label) : 0;
   const alt = now && now.dl.length ? now.dl.slice().sort((a, b) => Math.abs(qNum(a.quality) - q) - Math.abs(qNum(b.quality) - q))[0] : null;
-  pDown.hidden = !o || now.live || (o.hls && !alt);
-  if (alt) pDown.href = alt.url; else if (o && !o.hls) pDown.href = o.url;
+  // Only a Recommended (plain-name) file downloads from the player; other copies are in the app.
+  pDown.hidden = !o || now.live || !alt;
+  if (alt) pDown.href = alt.url;
   if (!pMenu.hidden && menuKind === "q") openMenu("q");
 }
 function openMenu(kind) {
@@ -160,7 +160,7 @@ function load(i, at, tries, direct, chosen) {
     if (opt.hls && direct === false && window.Hls && Hls.isSupported()) { load(i, at, tries, true, chosen); return; }
     // A copy the person picked that fails: say so instead of jumping elsewhere.
     if (!chosen && i + 1 < now.options.length && tries < 6) { load(i + 1, video.currentTime || at, tries + 1); return; }
-    msg("This video isn’t playing. Pick another quality above, or watch in the Cinedor app.", true);
+    msg(now && now.live ? "This channel isn’t playing right now. Try another channel, or watch in the Cinedor app." : "This video isn’t playing. Pick another quality, or watch in the Cinedor app.", true);
   };
   const ready = () => {
     if (!now || now.cur !== i) return;

@@ -86,8 +86,13 @@ const LANG_WORDS = [
   ["Telugu", /\btelugu\b/i], ["English", /\benglish\b/i], ["Korean", /\bkorean\b/i],
 ];
 
+// Some titles come with HTML codes in them ("I&rsquo;m").
+const ENT = { amp: "&", quot: '"', apos: "'", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…", nbsp: " " };
+export const unEntity = (t) => String(t || "").replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (m, c) =>
+  c[0] === "#" ? String.fromCodePoint(c[1].toLowerCase() === "x" ? parseInt(c.slice(2), 16) : Number(c.slice(1))) : ENT[c.toLowerCase()] || m);
+
 export function cleanName(t) {
-  return String(t || "")
+  return unEntity(t)
     .replace(/\[[^\]]*\]|\{[^}]*\}/g, " ")
     .replace(/\b(org\s+)?(bangla|bengali|hindi|tamil|telugu|english|korean)\s+(dubbed|dub)\b.*$/i, " ")
     .replace(/\((19|20)\d{2}\)/g, " ")
@@ -330,7 +335,9 @@ export async function s1Home() {
     return (d.operatingList || [])
       .filter((op) => op.type === "SUBJECTS_MOVIE" && (op.subjects || []).length && !ADULT_WORDS.test(op.title || ""))
       .map((op) => ({ title: String(op.title || "").replace(/[^\p{L}\p{N}\s:&'-]/gu, "").trim(), items: op.subjects.map(fromMB).filter((i) => i.path && mbSafe(i)) }))
-      .filter((r) => r.items.length);
+      .filter((r) => r.items.length)
+      // MovieBox sometimes sends the same row twice ("Trending Now" and "Trending now").
+      .filter((r, i, a) => a.findIndex((x) => x.title.toLowerCase() === r.title.toLowerCase()) === i);
   }).then((rows) => (rows || []).map((r) => ({ ...r, items: clean(r.items) })));
 }
 export async function s1Search(q) {
@@ -351,8 +358,41 @@ export async function s1Detail(path) {
     if (!d || !d.subject) return null;
     const it = fromMB(d.subject);
     if (!mbSafe(it)) return null;
-    return { item: it, synopsis: d.subject.description || "", country: d.subject.countryName || "", seasons: ((d.resource && d.resource.seasons) || []).filter((x) => x.se > 0).length };
+    const cast = (d.stars || []).filter((x) => x && x.name).slice(0, 14).map((x) => ({ name: x.name, role: x.character || "", photo: (x.avatarUrl || "").replace(/^http:/, "https:") }));
+    const dubs = (d.subject.dubs || []).map((x) => x && x.lanName).filter(Boolean);
+    const subs = String(d.subject.subtitles || "").split(",").map((x) => x.trim()).filter(Boolean);
+    return { item: it, synopsis: d.subject.description || "", country: d.subject.countryName || "", genre: d.subject.genre || "", cast, dubs, subs,
+      seasons: ((d.resource && d.resource.seasons) || []).filter((x) => x.se > 0).length };
   });
+}
+
+// Rating, story and cast for a title from another server: the same title on MovieBox.
+// Series names there carry the seasons ("Panchayat S1-S5"), so the season is not compared for series.
+export async function infoFor(it) {
+  if (!it || !it.name) return null;
+  if (it.src === "s1") return s1Detail(it.path);
+  const k = "cd_inf:" + keyOf(it.name) + "|" + (it.year || "");
+  const old = store.get(k, null);
+  if (old && Date.now() - old.at < 3 * 864e5) return old.path ? s1Detail(old.path) : null;
+  const series = it.kind !== "movie";
+  // "Panchayat S05" is searched as "Panchayat".
+  const base = series ? String(it.name).replace(/\s*\b(S\d{1,2}|Season\s*\d+)\b.*$/i, "").trim() || it.name : it.name;
+  const hits = await s1Search(base);
+  const name = keyOf(base);
+  const hit = hits.find((h) => keyOf(h.name.replace(/\s*\b(S\d+(-S?\d+)?|Season\s*\d+)\b.*$/i, "")) === name && (series || !h.year || !it.year || h.year === it.year) && (h.kind === "movie") === !series);
+  store.set(k, { at: Date.now(), path: hit ? hit.path : "" });
+  return hit ? s1Detail(hit.path) : null;
+}
+
+// Just the IMDb rating for a poster (kept 3 days per name).
+export async function ratingFor(it) {
+  const k = "cd_rt:" + keyOf(it.name) + "|" + (it.year || "");
+  const old = store.get(k, null);
+  if (old && Date.now() - old.at < 3 * 864e5) return old.r;
+  const d = await infoFor(it);
+  const r = d && d.item && Number(d.item.rating) > 0 ? Number(d.item.rating).toFixed(1) : "";
+  store.set(k, { at: Date.now(), r });
+  return r;
 }
 
 // ---------- Cinedor 3 (bdhdmusic23): download-only ----------
@@ -419,6 +459,90 @@ export async function s3Detail(id) {
   const j = await bdFetch("include=" + id + "&_fields=" + BD_FIELDS);
   const it = j && j[0] ? bdRead(j[0]) : null;
   return it && clean([it]).length ? it : null;
+}
+
+// ---------- Embed server (rtally): the site's own web players, shown in an iframe ----------
+// Used for titles no other server can play on the website. 18+ posts are never used.
+const RT = OVERRIDE.rt || "/rt";
+const RT_PLAYERS = [
+  ["Server 1", "vidaraUrl", "vidaraMultiUrl", (id) => "https://vidara.to/e/" + id],
+  ["Server 2", "streamoriginUrl", "streamoriginMultiUrl", (id) => "https://embedorigin.cc/e/" + id],
+  ["Server 3", "filemoonUrl", "multiLinksDl", (id) => "https://bysewihe.com/e/" + id],
+  ["Server 4", "abyssUrl", "abyssMultiUrl", (id) => "https://abyss.rtally.xyz/?v=" + id],
+  ["Server 5", "xUrl", "xMultiUrl", (id) => /^https?:/.test(id) ? id : "https://play.ghostnet.click/e/" + id.replace(/^e\//, "")],
+  ["Server 6", "lulustreamUrl", "lulustreamMultiUrl", (id) => "https://lulustream.com/e/" + id],
+  ["Server 7", "turboUrl", "turboMultiUrl", (id) => "https://turbonewvid.com/t/" + id],
+  ["Server 8", "vidhideUrl", "multiLinksSl", (id) => "https://vidhideplus.com/v/" + id],
+  ["Server 9", "streamwishUrl", "streamwishMultiUrl", (id) => "https://hglink.to/e/" + id],
+  ["Server 10", "vidmolyUrl", "vidmolyMultiUrl", (id) => "https://vidmoly.org/embed-" + id + ".html"],
+];
+const rtAdult = (title, o) => /^18\+/.test(title) || ADULT_WORDS.test(title) ||
+  ((o && o.categories) || []).some((c) => c && c.slug && /adult/i.test(c.slug.current || "")) || ((o && o.genres) || []).some((g) => g && g.slug && /erotic/i.test(g.slug.current || ""));
+async function rtPost(slug) {
+  return cached("rtp" + slug, 30, async () => {
+    try {
+      const r = await fetch(RT + "/post/" + encodeURIComponent(slug));
+      if (!r.ok) return null;
+      const h = await r.text();
+      let data = "";
+      for (const m of h.matchAll(/self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g)) { try { data += JSON.parse('"' + m[1] + '"'); } catch (e) {} }
+      // The post is the JSON object after "post": (balanced braces, strings skipped).
+      let i = data.indexOf('"post":{');
+      while (i >= 0) {
+        const j = i + 7;
+        let depth = 0, inStr = false, k = j;
+        for (; k < data.length; k++) {
+          const ch = data[k];
+          if (inStr) { if (ch === "\\") k++; else if (ch === '"') inStr = false; continue; }
+          if (ch === '"') inStr = true; else if (ch === "{") depth++; else if (ch === "}" && --depth === 0) break;
+        }
+        try { const o = JSON.parse(data.slice(j, k + 1)); if (o.slug && o.slug.current === slug) return o; } catch (e) {}
+        i = data.indexOf('"post":{', k);
+      }
+      return null;
+    } catch (e) { return null; }
+  });
+}
+const rtIds = (v) => String(v || "").split(",").map((x) => x.trim());
+// Players of a movie (ep 0) or of one episode.
+export function rtLinks(o, ep) {
+  const out = [];
+  for (const [label, single, multi, url] of RT_PLAYERS) {
+    const id = ep > 0 ? rtIds(o[multi])[ep - 1] || (rtIds(o[multi]).filter(Boolean).length ? "" : ep === 1 ? String(o[single] || "") : "") : String(o[single] || "");
+    if (id && id !== "null") out.push({ label, url: url(id.trim()) });
+  }
+  // Numbered in order, so there is no gap when a player is missing.
+  return out.map((x, i) => ({ ...x, label: "Server " + (i + 1) }));
+}
+function rtEpisodes(o) {
+  const counts = RT_PLAYERS.map(([, , multi]) => rtIds(o[multi]).filter((x) => x && x !== "null").length).filter((n) => n > 0);
+  return counts.length ? Math.max(...counts) : 0;
+}
+// The same title on the embed server: name, year (movies) and season must match.
+export async function rtFor(it) {
+  if (!it || !it.name) return null;
+  const series = it.kind !== "movie";
+  const se = seasonOf(it.title || "") || (series ? 1 : 0);
+  const base = String(it.name).replace(/\s*\b(S\d{1,2}|Season\s*\d+)\b.*$/i, "").trim() || it.name;
+  const name = keyOf(base);
+  const j = await cached("rts" + name, 30, () => getJson(RT + "/api/search?q=" + enc(base), 12000));
+  const hits = ((j && j.results) || []).filter((h) => h && h.slug && !rtAdult(h.title || ""));
+  const ok = (h) => {
+    const t = String(h.title || "");
+    const isSeries = /series|tv|show/i.test(h.type || "");
+    if (isSeries !== series) return false;
+    if (keyOf(cleanName(t).replace(/\s*\b(S\d{1,2}|Season\s*\d+)\b.*$/i, "")) !== name) return false;
+    if (!series && it.year && h.year && String(h.year) !== String(it.year)) return false;
+    return !series || (seasonOf(t) || 1) === se;
+  };
+  for (const h of hits.filter(ok).slice(0, 3)) {
+    const o = await rtPost(h.slug);
+    if (!o || rtAdult(String(o.title || ""), o)) continue;
+    const episodes = series ? rtEpisodes(o) : 0;
+    const first = rtLinks(o, series ? 1 : 0);
+    if (first.length) return { post: o, series, season: se, episodes: series ? Math.max(episodes, 1) : 0 };
+  }
+  return null;
 }
 
 // ---------- merge: one poster per title ----------
