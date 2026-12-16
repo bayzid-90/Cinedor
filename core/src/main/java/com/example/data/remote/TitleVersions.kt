@@ -481,8 +481,17 @@ object TitleVersions {
             ?: g.firstOrNull { isOriginal(it) && it.posterUrl.isNotBlank() }
             ?: g.firstOrNull { it.posterUrl.isNotBlank() } ?: g.first()
 
-    /** One entry per title, in the order the first copy came. */
-    fun collapse(items: List<MediaItem>): List<MediaItem> {
+    /** False for a title of a server the Admin panel has switched off. */
+    fun serverAllowed(m: MediaItem): Boolean = when (serverOf(m)) {
+        3 -> Server3Client.allowed
+        4 -> Server4Client.allowed
+        5 -> Server5Client.allowed
+        else -> true
+    }
+
+    /** One entry per title, in the order the first copy came. Switched-off servers are left out. */
+    fun collapse(all: List<MediaItem>): List<MediaItem> {
+        val items = all.filter(::serverAllowed)
         if (items.size < 2) { remember(items); return items }
         remember(items)
         return group(items).map(::face)
@@ -535,7 +544,7 @@ object TitleVersions {
             }
         }
         val mine = group(pool.values.toList()).firstOrNull { g -> g.any { idOf(it) == idOf(item) } } ?: listOf(item)
-        return sort(mine)
+        return sort(mine.filter { it === item || serverAllowed(it) })
     }
 
     // ---------------------------------------------------------------- the Dub list

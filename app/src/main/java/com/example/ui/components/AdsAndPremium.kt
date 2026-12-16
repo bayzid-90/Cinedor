@@ -94,7 +94,9 @@ object PremiumAccess {
     fun isLocked(option: com.example.data.model.StreamOption): Boolean = isLocked(QualityLadder.valueOf(option))
 
     /** First stream to play: the best one the user may watch (free users: up to 720p). */
-    fun preferred(list: List<com.example.data.model.StreamOption>): com.example.data.model.StreamOption? {
+    fun preferred(all: List<com.example.data.model.StreamOption>): com.example.data.model.StreamOption? {
+        // The film's own sound always plays first; dubs are picked from the Audio menu.
+        val list = AudioLangs.originalFirst(all) { downloadLangOf(it) }
         if (list.isEmpty() || unlocked) return list.firstOrNull()
         val allowed = list.filter { val v = QualityLadder.valueOf(it); v in 1..maxQuality }
         if (allowed.isNotEmpty()) {

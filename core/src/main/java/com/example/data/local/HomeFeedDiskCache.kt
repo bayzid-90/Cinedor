@@ -135,6 +135,7 @@ class HomeFeedDiskCache(dir: File) {
         // A saved copy from before Cinedor 3 was switched off keeps none of its titles.
         .filter { com.example.data.remote.Server4Client.enabled || !it.source.equals("bdhd", ignoreCase = true) }
         .filter { com.example.data.remote.Server5Client.enabled || !it.source.equals("rtally", ignoreCase = true) }
+        .filter { com.example.data.remote.Server3Client.allowed || !it.source.equals("movienest", ignoreCase = true) }
 
     private fun readItems(arr: JSONArray?): List<MediaItem> { val src = arr
         if (src == null) return emptyList()

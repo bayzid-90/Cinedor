@@ -505,6 +505,9 @@ fun CinePulseVideoPlayer(
         pinchScale = 1f
     }
     var audioTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
+    // Files with two sounds (e.g. Hindi + English): start on the film's own sound once. If the viewer
+    // then picks another sound, it is left alone, also after a quality change.
+    var originalAudioPicked by remember { mutableStateOf(false) }
     var textTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
     var videoTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
     var videoAuto by remember { mutableStateOf(true) }
@@ -813,6 +816,24 @@ fun CinePulseVideoPlayer(
                             trackIndex = ti
                         )
                         if (isAudio) audio.add(opt) else text.add(opt)
+                    }
+                }
+                if (!originalAudioPicked && audio.size >= 2) {
+                    originalAudioPicked = true
+                    val names = audio.map { o ->
+                        val f = tracks.groups[o.groupIndex].getTrackFormat(o.trackIndex)
+                        listOfNotNull(f.label, f.language?.takeIf { it != "und" }?.let { l ->
+                            runCatching { java.util.Locale.forLanguageTag(l).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
+                        }).joinToString(" ")
+                    }
+                    val i = AudioLangs.originalIndex(names)
+                    val o = audio.getOrNull(i)
+                    if (o != null && !o.selected) {
+                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                            .setOverrideForType(TrackSelectionOverride(tracks.groups[o.groupIndex].mediaTrackGroup, o.trackIndex))
+                            .build()
                     }
                 }
                 audioTrackOptions = audio

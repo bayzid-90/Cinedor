@@ -51,6 +51,33 @@ object AudioLangs {
         return clean.ifBlank { raw.trim() }.replaceFirstChar { it.uppercase() }
     }
 
+    /** Languages films are usually dubbed into here. */
+    private val dubLangs = setOf("Hindi", "Tamil", "Telugu", "Bangla", "Malayalam", "Kannada", "Urdu")
+
+    /**
+     * Which of these audio names is the film's own (original) sound, or -1 when it can't be told.
+     * An entry marked "Original" wins; otherwise, when dubs (Hindi, Tamil…) sit next to another
+     * language (English, Korean…), that other language is the original. Blank names are unknown.
+     */
+    fun originalIndex(raw: List<String>): Int {
+        val c = raw.map { r -> if (r.isBlank()) "" else canonical(r) }
+        c.indexOfFirst { it == "Original" }.let { if (it >= 0) return it }
+        val known = c.filter { it.isNotBlank() }
+        if (known.distinct().size < 2 || known.none { it in dubLangs }) return -1
+        return c.indexOfFirst { it.isNotBlank() && it !in dubLangs && it.any(Char::isLetter) }
+    }
+
+    /** The links with the original sound when a list mixes the original and dubs; else the whole list. */
+    fun <T> originalFirst(items: List<T>, nameOf: (T) -> String): List<T> {
+        if (items.size < 2) return items
+        val names = items.map(nameOf).map { AudioLangs.canonical(it) }
+        if ("Original" in names && names.any { it != "Original" }) return items.filterIndexed { i, _ -> names[i] == "Original" }
+        val i = originalIndex(items.map(nameOf).map { it.ifBlank { "Original" } })
+        if (i < 0) return items
+        val orig = names[i]
+        return items.filterIndexed { k, _ -> names[k] == orig }
+    }
+
     /** Sort key: the fixed order first, then A–Z. */
     fun rank(name: String): Int = order.indexOf(name).let { if (it >= 0) it else order.size }
 

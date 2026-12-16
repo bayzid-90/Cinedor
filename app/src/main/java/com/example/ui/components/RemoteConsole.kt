@@ -100,7 +100,26 @@ object RemoteConsole {
         private set
 
     /** Fetching and parsing are shared with the Android TV app (core: ConsoleSource). */
+    /**
+     * At app start: apply the settings saved last time right away, so a server switched off in the
+     * Admin panel stays off while the newest settings are still on their way.
+     */
+    fun applySaved() {
+        if (config != null) return
+        val json = ConsoleSource.cachedJson() ?: return
+        runCatching { rawJson = json; config = ConsoleSource.parse(json) }
+    }
+
+    private var lastRefresh = 0L
+
+    /** On coming back to the app: fetch the Admin settings again (at most once a minute). */
+    suspend fun refreshIfOld() {
+        if (System.currentTimeMillis() - lastRefresh < 60_000L) return
+        refresh()
+    }
+
     suspend fun refresh() {
+        lastRefresh = System.currentTimeMillis()
         val result = ConsoleSource.fetch() ?: return
         result.ref?.let { loadedRef = it }
         rawJson = result.json

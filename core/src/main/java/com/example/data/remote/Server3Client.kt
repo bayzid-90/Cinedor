@@ -71,7 +71,8 @@ object Server3Client {
     /** Main address twice (the site is sometimes busy for a moment), then the backups, then the last good answer. */
     private fun get(path: String): JSONObject? {
         if (!enabled) return null
-        for (b in listOf(baseUrl, baseUrl) + backups.filter { it != baseUrl }) {
+        // Through the Cinedor API there is no second try: if it is slow, go straight to the server.
+        for (b in (if (CinedorApi.on) listOf(baseUrl) else listOf(baseUrl, baseUrl)) + backups.filter { it != baseUrl }) {
             val j = fetch(b, path)
             if (j != null && j.optBoolean("ok", true) && !j.has("error")) {
                 lastGood[path] = j

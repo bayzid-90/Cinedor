@@ -222,6 +222,10 @@ object ConsoleSource {
     @Volatile var cacheDir: java.io.File? = null
     private val cacheFile get() = cacheDir?.let { java.io.File(it, "console_config.json") }
 
+    /** The Admin settings this phone saved last time (read at start, before the new ones arrive). */
+    fun cachedJson(): String? = runCatching { cacheFile?.takeIf { it.exists() }?.readText() }.getOrNull()
+        ?.takeIf { it.isNotBlank() && runCatching { JSONObject(it) }.isSuccess }
+
     /** Downloads the newest config JSON. [Fetched.ref] is the GitHub branch, or null for Firestore. */
     suspend fun fetch(): Fetched? = withContext(Dispatchers.IO) {
         firestoreConfig()?.let { json ->
@@ -272,6 +276,10 @@ object ConsoleSource {
         TvChannels.playlistUrl = root.optString("tvPlaylistUrl", "").trim()
         TvChannels.adminChannels = parseAdminChannels(root.optJSONArray("tvChannels"))
         TvChannels.overrides = parseChannelOverrides(root.optJSONArray("tvOverrides"))
+        TvChannels.featured = root.optJSONObject("tvFeatured")?.takeIf { it.optBoolean("enabled", true) }?.let { f ->
+            val key = f.optString("key").trim().ifBlank { TvChannels.keyOf(f.optString("name")) }
+            if (key.isBlank()) null else TvChannels.Featured(key, f.optString("title").trim().take(60), f.optString("note").trim().take(80), f.optString("name").trim())
+        }
         TitleEdits.update(root.optJSONObject("titleEdits"))
         return ConsoleConfig(
             premium = popup(root.optJSONObject("premium")),

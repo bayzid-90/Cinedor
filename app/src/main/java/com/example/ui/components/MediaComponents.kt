@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -604,10 +605,15 @@ private fun PosterCardContent(
     rankNumber: Int?
 ) {
     val posterWidth = 106.dp
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .tvFocus(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
+            .tvFocus(RoundedCornerShape(16.dp))
+            .combinedClickable(onClick = onClick, onLongClick = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                PosterPeek.open(item)
+            })
             .testTag("poster_card_${item.id.take(16)}"),
         verticalAlignment = Alignment.Bottom
     ) {

@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import com.example.ui.components.liveTvDetailItems
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -487,11 +488,18 @@ fun DetailPlayerScreen(
 
         if (isFullscreen || PipState.inPip || miniMode) return@Column
 
+        // A live channel: no poster and no Dub / Download / My list / Share, the channel list instead.
+        val liveChannels = if (item.source == "tv") com.example.ui.components.rememberLiveChannels() else emptyList()
+
         // Scrollable MovieBox Detail Body
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 28.dp)
         ) {
+            if (item.source == "tv") {
+                liveTvDetailItems(item, liveChannels) { ch -> com.example.ui.components.TvRemote.openChannel?.invoke(ch) }
+                return@LazyColumn
+            }
             item(key = "header_meta") {
                 val detail: MediaDetail? = (state.detailState as? UiState.Success)?.data
                 val displayItem = detail?.item ?: item
@@ -513,68 +521,84 @@ fun DetailPlayerScreen(
                         .ifBlank { detail?.synopsis?.ifBlank { displayItem.description }.orEmpty() }
                         .ifBlank { displayItem.description }
 
-                    // Top: poster on the left; name, small glass chips and genres beside it.
-                    Row(verticalAlignment = Alignment.Top) {
-                        val posterShape = RoundedCornerShape(14.dp)
-                        Box(
-                            modifier = Modifier
-                                .width(84.dp)
-                                .height(120.dp)
-                                .shadow(14.dp, posterShape)
-                                .glassBubble(posterShape)
-                        ) {
-                            val poster = displayItem.posterUrl.ifBlank { item.posterUrl }.ifBlank { displayItem.backdropUrl }
-                            if (poster.isNotBlank()) AsyncImage(
-                                model = poster,
-                                contentDescription = displayItem.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(posterShape)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                    // Top: the name, then rating / year with "More" beside them, then the genres.
+                    // The story stays folded away until "More" is tapped.
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = displayItem.title,
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 21.sp,
+                                lineHeight = 26.sp
+                            ),
+                            color = TextPrimary,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (adminCaption.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(3.dp))
                             Text(
-                                text = displayItem.title,
-                                style = MaterialTheme.typography.headlineSmall.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 18.sp,
-                                    lineHeight = 22.sp
-                                ),
-                                color = TextPrimary,
-                                maxLines = 3,
+                                text = adminCaption,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = AccentBright,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (adminCaption.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = adminCaption,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = AccentBright,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                        }
+                        Spacer(modifier = Modifier.height(9.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                InfoChips(
+                                    rating = com.example.ui.components.rememberRating(displayItem),
+                                    // Languages live in the Dub button below, so they are not repeated here.
+                                    parts = buildList {
+                                        if (displayItem.year.isNotBlank()) add(displayItem.year)
+                                        if (seasonCount > 0) add("$seasonCount Season${if (seasonCount > 1) "s" else ""}")
+                                        else if (detail?.durationText?.isNotBlank() == true) add(detail.durationText)
+                                    },
+                                    genres = displayItem.genres.filter { it.isNotBlank() }.take(3)
                                 )
                             }
-                            Spacer(modifier = Modifier.height(7.dp))
-                            val tagLang = splitTitleTag(displayItem.title).second
-                            InfoChips(
-                                rating = com.example.ui.components.rememberRating(displayItem),
-                                // Languages live in the Dub button below, so they are not repeated here.
-                                parts = buildList {
-                                    if (displayItem.year.isNotBlank()) add(displayItem.year)
-                                    if (seasonCount > 0) add("$seasonCount Season${if (seasonCount > 1) "s" else ""}")
-                                    else if (detail?.durationText?.isNotBlank() == true) add(detail.durationText)
+                            if (headerSynopsis.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { infoExpanded = !infoExpanded }
+                                        .padding(start = 6.dp, end = 0.dp, top = 2.dp, bottom = 2.dp)
+                                        .testTag("detail_more_button")
+                                ) {
+                                    Text(
+                                        text = if (infoExpanded) "Less" else "More",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                                        color = AccentBright
+                                    )
+                                    Icon(
+                                        imageVector = if (infoExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                        contentDescription = null,
+                                        tint = AccentBright,
+                                        modifier = Modifier.size(17.dp)
+                                    )
                                 }
-                            )
-                            if (displayItem.genres.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(9.dp))
-                                Text(
-                                    text = displayItem.genres.filter { it.isNotBlank() }.take(3).joinToString("  •  "),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
-                                    color = AccentBright,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
+                        }
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = infoExpanded && headerSynopsis.isNotBlank(),
+                            enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                            exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
+                        ) {
+                            Text(
+                                text = headerSynopsis,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                                color = TextPrimary.copy(alpha = 0.9f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp)
+                                    .clickable(
+                                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                        indication = null
+                                    ) { infoExpanded = false }
+                            )
                         }
                     }
 
@@ -631,34 +655,6 @@ fun DetailPlayerScreen(
                                 onSwitchDub(v)
                             },
                             onDismiss = { dubSheetOpen = false }
-                        )
-                    }
-
-                    // Story: three lines, "Show more" opens it all.
-                    if (headerSynopsis.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = headerSynopsis,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
-                            color = TextPrimary.copy(alpha = 0.9f),
-                            maxLines = if (infoExpanded) Int.MAX_VALUE else 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateContentSize()
-                                .clickable(
-                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                    indication = null
-                                ) { infoExpanded = !infoExpanded }
-                        )
-                        Text(
-                            text = if (infoExpanded) "Show less" else "Show more",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                            color = AccentBright,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .clickable { infoExpanded = !infoExpanded }
-                                .padding(vertical = 4.dp)
                         )
                     }
 
@@ -1402,10 +1398,10 @@ private fun GlassSectionTitle(title: String, count: String, modifier: Modifier =
 /** Small glass chips: ★ rating, languages, year, seasons or length. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InfoChips(rating: String, parts: List<String>) {
+private fun InfoChips(rating: String, parts: List<String>, genres: List<String> = emptyList()) {
     val shape = RoundedCornerShape(10.dp)
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         val r = rating.trim().toDoubleOrNull()?.takeIf { it > 0 }
@@ -1430,6 +1426,20 @@ private fun InfoChips(rating: String, parts: List<String>) {
                 color = TextPrimary.copy(alpha = 0.92f),
                 maxLines = 1,
                 modifier = Modifier.glassBubble(shape).padding(horizontal = 7.dp, vertical = 3.dp)
+            )
+        }
+        // Genres in the same line, as small accent pills.
+        genres.forEach { g ->
+            Text(
+                text = g,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp),
+                color = AccentBright,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(shape)
+                    .background(CinedorMagenta.copy(alpha = 0.14f))
+                    .border(1.dp, CinedorMagenta.copy(alpha = 0.45f), shape)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }
     }

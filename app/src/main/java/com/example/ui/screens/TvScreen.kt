@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -159,49 +160,61 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
             .sortedBy { if (TvFavorites.keyOf(it) in favKeys) 0 else 1 }
     }
 
+    val featured = remember(all, consoleNow) { com.example.ui.components.featuredIn(all) }
     Column(modifier.fillMaxSize().glassBackground()) {
-        // Header
+        // Header: Live TV mark, channel count, search and groups.
         Column(
             Modifier
                 .fillMaxWidth()
-                .liquidGlass(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp))
+                .liquidGlass(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
                 .statusBarsPadding()
-                .padding(top = 10.dp, bottom = 12.dp)
+                .padding(top = 8.dp, bottom = 12.dp)
         ) {
-            Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.cinedor_logo),
+                    painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.cinedor_logo),
                     contentDescription = "Cinedor",
-                    modifier = Modifier.size(42.dp).clip(CircleShape).background(Color.White).padding(4.dp)
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Live TV", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                    Text(
-                        checking?.let { (d, t) -> "${all.size} চ্যানেল • চেক হচ্ছে $d/$t" } ?: "${all.size} চ্যানেল • ${all.count { !TvHealth.isDown(it) }} চালু আছে • 24/7",
-                        color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
+                    Text("Live TV", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, lineHeight = 26.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        com.example.ui.components.LivePulseDot(6.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (all.isEmpty()) "চ্যানেল আসছে…"
+                            else "${all.count { !TvHealth.isDown(it) }}টি চ্যানেল চালু • 24/7",
+                            color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                Row(
-                    Modifier.clip(CircleShape).background(CinetorRed).padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White))
-                    Spacer(Modifier.width(5.dp))
-                    Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                if (favKeys.isNotEmpty()) {
+                    Row(
+                        Modifier.clip(CircleShape).glassBubble(CircleShape).clickable { group = favGroup }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color(0xFFFF3B5C), modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(favKeys.size.toString(), color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
             Row(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().glassBubble(RoundedCornerShape(18.dp)).padding(start = 12.dp),
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp)
+                    .glassBubble(RoundedCornerShape(24.dp)).padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
                 TextField(
                     value = query,
                     onValueChange = { query = it.take(40) },
-                    placeholder = { Text("চ্যানেল খুঁজুন…", color = TextMuted) },
+                    placeholder = { Text("চ্যানেল খুঁজুন…", color = TextMuted, fontSize = 14.sp) },
                     singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
                     modifier = Modifier.weight(1f),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
@@ -215,8 +228,11 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
                 items(groups, key = { it }) { g ->
                     val sel = g == group
                     Box(
-                        Modifier.height(34.dp)
-                            .then(if (sel) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape))
+                        Modifier.height(34.dp).clip(CircleShape)
+                            .then(
+                                if (sel) Modifier.background(Brush.horizontalGradient(listOf(Color(0xFFFF4757), Color(0xFFE50914))))
+                                else Modifier.glassBubble(CircleShape)
+                            )
                             .clickable { group = g }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center
@@ -224,6 +240,15 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
                         Text(g, color = if (sel) Color.White else TextPrimary, fontSize = 13.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
+            }
+            // Link check in progress: a thin bar instead of numbers.
+            checking?.let { (d, t) ->
+                if (t > 0) androidx.compose.material3.LinearProgressIndicator(
+                    progress = { d.toFloat() / t },
+                    color = CinetorRed,
+                    trackColor = CinetorRed.copy(alpha = 0.12f),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().height(3.dp).clip(CircleShape)
+                )
             }
         }
 
@@ -234,85 +259,35 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
             shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("কোনো চ্যানেল পাওয়া যায়নি", color = TextSecondary)
             }
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 96.dp),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 120.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            else -> androidx.compose.foundation.lazy.LazyColumn(
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 120.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(if (group == "All") "সব চ্যানেল" else group, color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                if (featured != null && query.isBlank() && group == "All") {
+                    item(key = "featured") {
+                        Column {
+                            com.example.ui.components.FeaturedLiveCard(featured.first, featured.second) { onPlay(featured.first) }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    }
                 }
-                items(shown.distinctBy { it.id }, key = { it.id }) { ch ->
-                    ChannelTile(
+                item(key = "title") {
+                    Row(Modifier.padding(start = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (group == "All") "সব চ্যানেল" else group, color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("${shown.distinctBy { it.id }.size}টি", color = TextMuted, fontSize = 12.5.sp)
+                    }
+                }
+                itemsIndexed(shown.distinctBy { it.id }, key = { _, ch -> ch.id }) { i, ch ->
+                    com.example.ui.components.LiveChannelRow(
                         ch = ch,
-                        number = TvRemote.numberOf(ch),
+                        number = i + 1,
                         favorite = TvFavorites.keyOf(ch) in favKeys,
                         onToggleFavorite = { TvFavorites.toggle(context, ch) }
                     ) { onPlay(ch) }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ChannelTile(ch: TvChannel, number: Int, favorite: Boolean, onToggleFavorite: () -> Unit, onClick: () -> Unit) {
-    val colors = tilePalettes[ch.name.hashCode().mod(tilePalettes.size)]
-    val candidates = remember(ch.logo, ch.logos) { ch.logoCandidates }
-    var logoIndex by remember(candidates) { mutableStateOf(0) }
-    val showLogo = logoIndex < candidates.size
-    Column(
-        Modifier.glassBubble(RoundedCornerShape(20.dp)).tvFocus(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(1.45f).clip(RoundedCornerShape(14.dp))
-                .background(Brush.linearGradient(colors)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (showLogo) {
-                // Background adapts to the logo (dark behind white logos), next address on failure.
-                com.example.ui.components.ChannelLogo(
-                    candidates, ch.name,
-                    Modifier.fillMaxSize(),
-                    padding = 14.dp
-                )
-            } else {
-                val initials = ch.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }.uppercase()
-                Text(initials, color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp, modifier = Modifier.padding(top = 12.dp))
-            }
-            Row(
-                Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 5.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFFFF3B3B)))
-                Spacer(Modifier.width(3.dp))
-                Text(if (number > 0) number.toString() else "LIVE", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
-            }
-            // Favourite heart: tap to keep this channel at the top and in "★ প্রিয়".
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .clickable(onClick = onToggleFavorite),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = if (favorite) "Remove from favourites" else "Add to favourites",
-                    tint = if (favorite) Color(0xFFFF3B5C) else Color.White,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(ch.name, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            if (TvHealth.isDown(ch)) "অফলাইন হতে পারে"
-            else ch.sources.firstOrNull()?.quality?.takeIf { it != "Live" } ?: ch.group,
-            color = TextMuted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
     }
 }

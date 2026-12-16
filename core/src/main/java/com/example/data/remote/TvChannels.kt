@@ -73,6 +73,10 @@ object TvChannels {
     )
     @Volatile var overrides: Map<String, ChannelOverride> = emptyMap()
 
+    /** The channel the Admin panel puts on top of Live TV ("Live now"), matched by [keyOf] its name. */
+    data class Featured(val key: String, val title: String = "", val note: String = "", val name: String = "")
+    @Volatile var featured: Featured? = null
+
     /** Key that matches a channel to its override: the name in lower case letters and digits only. */
     fun keyOf(name: String): String = name.lowercase().replace(Regex("[^a-z0-9]"), "")
 
@@ -108,6 +112,8 @@ object TvChannels {
 
     private const val INDIA_URL = "https://iptv-org.github.io/iptv/countries/in.m3u"
     private const val BD_URL = "https://iptv-org.github.io/iptv/countries/bd.m3u"
+    private const val PK_URL = "https://iptv-org.github.io/iptv/countries/pk.m3u"
+    private const val ID_URL = "https://iptv-org.github.io/iptv/countries/id.m3u"
     private const val LOGOS_URL = "https://iptv-org.github.io/api/logos.json"
     private const val LOGO_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
@@ -147,14 +153,16 @@ object TvChannels {
         coroutineScope {
             val india = async { remotePlaylist(context, INDIA_URL, "tv_india.m3u").orEmpty() }
             val bd = async { remotePlaylist(context, BD_URL, "tv_bd.m3u").orEmpty() }
+            val pk = async { remotePlaylist(context, PK_URL, "tv_pk.m3u").orEmpty() }
+            val idn = async { remotePlaylist(context, ID_URL, "tv_id.m3u").orEmpty() }
             val extra = async {
                 playlistUrl.takeIf { it.startsWith("http") }?.let { remotePlaylist(context, it, "tv_extra.m3u") }.orEmpty()
             }
             fun asset(name: String) = runCatching {
                 context.assets.open(name).bufferedReader().use { it.readText() }
             }.getOrDefault("")
-            val bundled = asset("tv_channels.m3u") + "\n" + asset("tv_more.m3u") + "\n" + asset("tv_bdxi.m3u")
-            val list = parse(bundled + "\n" + extra.await() + "\n" + bd.await() + "\n" + india.await())
+            val bundled = asset("tv_channels.m3u") + "\n" + asset("tv_more.m3u") + "\n" + asset("tv_bdxi.m3u") + "\n" + asset("tv_india2.m3u") + "\n" + asset("tv_ua.m3u")
+            val list = parse(bundled + "\n" + extra.await() + "\n" + bd.await() + "\n" + india.await() + "\n" + pk.await() + "\n" + idn.await())
             if (list.isNotEmpty()) cache = list
             withAdmin(list)
         }

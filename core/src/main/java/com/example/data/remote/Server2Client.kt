@@ -96,7 +96,8 @@ object Server2Client {
     private fun get(path: String): JSONObject? {
         if (!enabled) return null
         // Main address twice (a quick second try), then every backup address in turn.
-        val bases = listOf(baseUrl, baseUrl) + backups.filter { it != baseUrl }
+        // Through the Cinedor API there is no second try: if it is slow, go straight to the server.
+        val bases = (if (CinedorApi.on) listOf(baseUrl) else listOf(baseUrl, baseUrl)) + backups.filter { it != baseUrl }
         for (b in bases) {
             val j = fetch(b, path)
             if (j != null && !j.has("error") && (j.optJSONArray("items")?.length() ?: 1) > 0) {

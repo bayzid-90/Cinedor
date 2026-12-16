@@ -12,6 +12,8 @@ class CinedorApp : Application() {
         com.example.data.remote.Server2Client.cacheDir = filesDir
         com.example.data.remote.TitleEdits.init(filesDir)
         com.example.data.remote.ConsoleSource.cacheDir = filesDir
+        // Server on/off switches from the last saved Admin settings, before anything is loaded.
+        com.example.ui.components.RemoteConsole.applySaved()
         // Screen-state objects must be created on the main thread before any background work
         // touches them (otherwise: "Reading a state that was created after the snapshot was taken").
         com.example.ui.components.NotificationInbox.load(this)

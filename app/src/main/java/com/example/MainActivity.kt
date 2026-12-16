@@ -1,5 +1,8 @@
 package com.example
 
+import androidx.compose.ui.draw.blur
+import com.example.data.model.isSeriesLike
+import androidx.lifecycle.lifecycleScope
 import com.example.ui.components.FloatingAiBubble
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.rounded.LiveTv
@@ -122,6 +125,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         handlePushIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back in the app: pick up servers switched on / off in the Admin panel meanwhile.
+        lifecycleScope.launch { runCatching { com.example.ui.components.RemoteConsole.refreshIfOld() } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -643,10 +652,12 @@ fun CinedorMainShell() {
     // Liquid Glass: the floating nav bar blurs the screen content scrolling under it.
     val glassState = remember { dev.chrisbanes.haze.HazeState() }
     androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LiquidGlass.LocalState provides glassState) {
+    val peekBlur = com.example.ui.components.PosterPeek.item != null && android.os.Build.VERSION.SDK_INT >= 31
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .glassBackground()
+            .then(if (peekBlur) Modifier.blur(16.dp) else Modifier)
     ) {
         val useNavRail = maxWidth >= 600.dp
 
@@ -1072,5 +1083,18 @@ fun CinedorMainShell() {
             }
         }
     }
+    // Long-press on a poster: the film plays in a pop-up card over the blurred screen.
+    androidx.compose.runtime.SideEffect {
+        com.example.ui.components.PosterPeek.streamsOf = { m ->
+            val series = m.isSeriesLike
+            viewModel.streamsForEpisode(m, if (series) 1 else 0, if (series) 1 else 0).first
+        }
+    }
+    com.example.ui.components.PosterPeekOverlay(
+        inList = { m -> val id = sanitizeLocalDocId(m.id, m.title); watchlist.any { it.id == id || it.contentId == m.id } },
+        onPlay = { m, at -> viewModel.openMediaDetail(m, resumeMs = at) },
+        onToggleList = { viewModel.toggleWatchlist(it) },
+        onDownload = { viewModel.openMediaDetail(it) }
+    )
     }
 }
