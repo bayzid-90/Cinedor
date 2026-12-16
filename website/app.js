@@ -114,6 +114,19 @@
     g6_4: "আপনি একটা কোড পাবেন। কোডের ঘরে লিখে <b>Activate</b> চাপুন। Premium ওই ফোনেই থাকবে।",
     g7_1: "কোনো সমস্যা, বা কোনো মুভি চান? <b>Me → Feedback &amp; help</b> এ লিখুন। আমরা সেখানেই উত্তর দিই।",
     g7_2: "কী দেখবেন বুঝতে পারছেন না? Me থেকে <b>Cinedor Ai</b> কে জিজ্ঞেস করুন।",
+    pm_k: "পারমিশন", pm_h: "অ্যাপ কী ব্যবহার করে আর কী করে না", pm_p: "চালানো আর ডাউনলোডের জন্য যা দরকার, Cinedor শুধু সেটুকুই ব্যবহার করে। পুরো তালিকা সহজ কথায়।",
+    pm_use: "Cinedor যা ব্যবহার করে", pm_never: "Cinedor যা কখনো চায় না",
+    pu1: "ইন্টারনেট", pu1s: "ভিডিও চালাতে, পোস্টার দেখাতে আর খুঁজতে। Wi-Fi না মোবাইল ডাটা, সেটাও দেখে যাতে ভিডিও না থামে।",
+    pu2: "নোটিফিকেশন", pu2s: "ডাউনলোড কতদূর হলো, নতুন পর্ব আর Cinedor এর খবর। Android আগে আপনাকে জিজ্ঞেস করে, চাইলে না বলতে পারেন।",
+    pu3: "আপডেট ইনস্টল", pu3s: "শুধু অ্যাপে Update চাপলে। Android নিজের Install পেজ দেখায়; নিজে নিজে কিছু ইনস্টল হয় না।",
+    pu4: "পেছনে চলা", pu4s: "স্ক্রিন বন্ধ থাকলে বা অন্য অ্যাপ খুললেও যেন ডাউনলোড চলতে থাকে আর শব্দ বাজতে থাকে।",
+    pu5: "Wi-Fi তে আপনার টিভি খোঁজা", pu5s: "শুধু Cast চাপলে, একই Wi-Fi তে থাকা টিভি খুঁজতে।",
+    pu6: "স্টোরেজ (শুধু পুরোনো ফোনে)", pu6s: "Android 9 বা তার আগের ফোনে ডাউনলোড সেভ করতে লাগে। নতুন ফোনে এটা চায়ই না।",
+    pn1: "ক্যামেরা", pn2: "মাইক্রোফোন", pn3: "লোকেশন", pn4: "কন্টাক্ট", pn5: "SMS", pn6: "ফোন কল আর কল লিস্ট",
+    pn7: "ছবি, ভিডিও আর আপনার ফাইল", pn8: "ক্যালেন্ডার", pn9: "ফোনের অ্যাকাউন্ট", pn10: "স্ক্রিন পড়া (অ্যাক্সেসিবিলিটি)",
+    pm_note: "প্লেয়ারে ব্রাইটনেস আর ভলিউম সোয়াইপে কোনো পারমিশন লাগে না। Cinedor নামে কোনো অ্যাপ এই তালিকার কিছু চাইলে সেটা আমাদের না: শুধু এই ওয়েবসাইট থেকে ডাউনলোড করুন।",
+    cd_t: "নতুন Cinedor অ্যাপ আসছে আজ রাত ৮টায়", cd_h: "ঘণ্টা", cd_m: "মিনিট", cd_s: "সেকেন্ড",
+    cd_done: "নতুন অ্যাপ চলে এসেছে! এখনই ডাউনলোড করুন",
     g7_3: "সাবটাইটেলের সাইজ, ডাবল-ট্যাপ স্কিপ আর আরও অনেক কিছু বদলান <b>Me → Settings</b> এ।",
   };
 
@@ -129,6 +142,41 @@
   const start = saved || ((navigator.language || "").toLowerCase().startsWith("bn") ? "bn" : "en");
   if (start === "bn") setLang("bn"); else document.documentElement.lang = "en";
   $("#lang").addEventListener("click", () => setLang(document.documentElement.lang === "bn" ? "en" : "bn"));
+
+  /* ---------------- Release countdown ---------------- */
+  (function () {
+    const box = $("#countdown");
+    if (!box) return;
+    const at = Date.parse(box.dataset.release || "");
+    if (!at) return;
+    const two = (n) => String(n).padStart(2, "0");
+    const parts = { h: $('[data-cd="h"]', box), m: $('[data-cd="m"]', box), s: $('[data-cd="s"]', box) };
+    const head = $(".cd-head span:last-child", box);
+    EN.cd_done = "The new app is out! Download it now";
+    let timer = 0;
+    function tick() {
+      const left = at - Date.now();
+      if (left <= 0) {
+        clearInterval(timer);
+        // Released: say so for the rest of the night, then the box stays away.
+        if (left > -6 * 3600e3) {
+          head.dataset.i18n = "cd_done";
+          head.innerHTML = document.documentElement.lang === "bn" ? BN.cd_done : EN.cd_done;
+          $(".cd-row", box).hidden = true;
+          box.classList.add("done");
+          box.hidden = false;
+        } else box.hidden = true;
+        return;
+      }
+      const sec = Math.floor(left / 1000);
+      parts.h.textContent = two(Math.floor(sec / 3600));
+      parts.m.textContent = two(Math.floor(sec / 60) % 60);
+      parts.s.textContent = two(sec % 60);
+      box.hidden = false;
+    }
+    tick();
+    timer = setInterval(tick, 1000);
+  })();
 
   /* ---------------- Donate ---------------- */
   $$("[data-don]").forEach((b) => b.addEventListener("click", () => {

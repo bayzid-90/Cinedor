@@ -101,6 +101,17 @@
       <span class="chip glass-chip"><span class="live"></span><span data-i18n="pill">Free for Android &amp; Android TV</span> · <b data-version>v1.0</b></span>
       <h1><span data-i18n="h1a">Movies, series &amp; sports.</span><br><span class="shine" data-i18n="h1c">Beautifully in one app.</span></h1>
       <p class="lead" data-i18n="lead">Stream Hollywood, Bollywood, বাংলা, K-dramas, anime and live sports in HD — with subtitles in any language and downloads you can watch offline.</p>
+      <!-- Release countdown: tonight 8 PM Bangladesh time. Hides itself once the time has passed. -->
+      <div class="countdown glass" id="countdown" data-release="2026-12-16T20:00:00+06:00" hidden>
+        <div class="cd-head"><span class="live"></span><span data-i18n="cd_t">New Cinedor app releases tonight at 8 PM</span></div>
+        <div class="cd-row" role="timer" aria-live="off">
+          <div class="cd-box"><b data-cd="h">00</b><small data-i18n="cd_h">Hours</small></div>
+          <i class="cd-colon">:</i>
+          <div class="cd-box"><b data-cd="m">00</b><small data-i18n="cd_m">Minutes</small></div>
+          <i class="cd-colon">:</i>
+          <div class="cd-box"><b data-cd="s">00</b><small data-i18n="cd_s">Seconds</small></div>
+        </div>
+      </div>
       <div class="hero-cta">
         <a class="btn-glass red big" href="https://github.com/bayzid-90/Cinedor/releases/latest/download/Cinedor.apk" data-download>
           <svg class="ic"><use href="#i-android"/></svg>
@@ -382,6 +393,44 @@
           <p class="don-cap" data-i18n="dn_note">1. Copy the number  ·  2. Open bKash or Nagad  ·  3. Choose “Send Money”. Done!</p>
         </div>
         <p class="don-thanks"><svg class="ic"><use href="#i-heart"/></svg><span data-i18n="dn_thx">Thank you! Can’t donate? Sharing Cinedor with a friend helps just as much.</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== PERMISSIONS ===== -->
+  <section class="section" id="permissions">
+    <div class="sec-head">
+      <span class="eyebrow glass-chip" data-i18n="pm_k">Permissions</span>
+      <h2 data-i18n="pm_h">What the app can and can't use</h2>
+      <p data-i18n="pm_p">Cinedor only uses what it needs to play and download. Here is the full list, in plain words.</p>
+    </div>
+    <div class="perm">
+      <div class="perm-col glass">
+        <h3 class="perm-title ok"><svg class="ic"><use href="#i-shield"/></svg><span data-i18n="pm_use">What Cinedor uses</span></h3>
+        <ul class="perm-list">
+          <li><span class="perm-ic"><svg class="ic"><use href="#i-globe"/></svg></span><div><b data-i18n="pu1">Internet</b><p data-i18n="pu1s">To play videos, show posters and search. Also checks if you are on Wi-Fi or mobile data so playback stays smooth.</p></div></li>
+          <li><span class="perm-ic"><svg class="ic"><use href="#i-bell"/></svg></span><div><b data-i18n="pu2">Notifications</b><p data-i18n="pu2s">Download progress, new episodes and news from Cinedor. Android asks you first, and you can say no.</p></div></li>
+          <li><span class="perm-ic"><svg class="ic"><use href="#i-download"/></svg></span><div><b data-i18n="pu3">Install updates</b><p data-i18n="pu3s">Only when you tap Update in the app. Android shows its own Install screen; nothing installs by itself.</p></div></li>
+          <li><span class="perm-ic"><svg class="ic"><use href="#i-bolt"/></svg></span><div><b data-i18n="pu4">Work in the background</b><p data-i18n="pu4s">So a download keeps going and sound keeps playing when the screen is off or you open another app.</p></div></li>
+          <li><span class="perm-ic"><svg class="ic"><use href="#i-tv"/></svg></span><div><b data-i18n="pu5">Find your TV on Wi-Fi</b><p data-i18n="pu5s">Used only when you tap Cast, to find a TV on the same Wi-Fi.</p></div></li>
+          <li><span class="perm-ic"><svg class="ic"><use href="#i-film"/></svg></span><div><b data-i18n="pu6">Storage (old phones only)</b><p data-i18n="pu6s">Android 9 and older need it to save downloads. Newer phones don't ask for it at all.</p></div></li>
+        </ul>
+      </div>
+      <div class="perm-col glass">
+        <h3 class="perm-title no"><span class="perm-x" aria-hidden="true"></span><span data-i18n="pm_never">What Cinedor never asks for</span></h3>
+        <ul class="perm-never">
+          <li><span class="perm-x" aria-hidden="true"></span><span data-i18n="pn1">Camera</span></li>
+          <li><span class="perm-x" aria-hidden="true"></span><span data-i18n="pn2">Microphone</span></li>
+          <li><span class="perm-x" aria-hidden="true"></span><span data-i18n="pn3">Location</span></li>
+          <li><span class="perm-x" aria-hidden="true"></span><span data-i18n="pn4">Contacts</span></li>
+          <li><span class="perm-x" aria-hidden="true"></span><span data-i18n="pn5">SMS</span></li>
+          <li><span class="perm-x" aria-hidden="true"></span><span data-i18n="pn6">Phone calls &amp; call log</span></li>
+          <li><span class="perm-x" aria-hidden="true"></span><span data-i18n="pn7">Photos, videos &amp; your files</span></li>
+          <li><span class="perm-x" aria-hidden="true"></span><span data-i18n="pn8">Calendar</span></li>
+          <li><span class="perm-x" aria-hidden="true"></span><span data-i18n="pn9">Accounts on the phone</span></li>
+          <li><span class="perm-x" aria-hidden="true"></span><span data-i18n="pn10">Reading your screen (accessibility)</span></li>
+        </ul>
+        <p class="perm-note" data-i18n="pm_note">Screen brightness and volume swipes in the player need no permission. If an app called Cinedor asks for any of the things in this list, it is not ours: download only from this website.</p>
       </div>
     </div>
   </section>
