@@ -172,6 +172,17 @@ internal object SubtitleSidecars {
     }
 }
 
+/** The picked subtitles plus English (when the title has one), so offline viewing always has English. */
+internal fun withEnglish(all: List<CaptionTrack>, chosen: List<CaptionTrack>): List<CaptionTrack> {
+    fun isEn(c: CaptionTrack): Boolean {
+        val n = (c.label + " " + c.language).lowercase()
+        return "english" in n || c.language.lowercase().let { it == "en" || it.startsWith("en-") || it.startsWith("en_") }
+    }
+    if (chosen.any(::isEn)) return chosen
+    val en = all.firstOrNull(::isEn) ?: return chosen
+    return chosen + en
+}
+
 /** Downloads that keep going after the sheet closes (episode batches, subtitles). */
 internal object DownloadJobs {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -226,7 +237,7 @@ internal object DownloadJobs {
                     append(" S").append(s).append("E").append(e)
                     if (name.isNotBlank()) append(" · ").append(name)
                 }
-                val subs = got.second.filter { it.label.ifBlank { it.language } in subtitleNames }
+                val subs = withEnglish(got.second, got.second.filter { it.label.ifBlank { it.language } in subtitleNames })
                 val path = enqueueVideoDownloadFile(app, epTitle, pick, posterUrl)
                 if (path == null) { failed++; continue }
                 ok++
@@ -737,7 +748,7 @@ internal fun MovieDownloadBody(
         ) {
             val opt = p ?: return@BigDownloadButton
             if (PremiumAccess.isLocked(opt)) { PremiumAccess.ask(context); return@BigDownloadButton }
-            val chosen = captions.filter { it.label.ifBlank { it.language } in subs }
+            val chosen = withEnglish(captions, captions.filter { it.label.ifBlank { it.language } in subs })
             if (DownloadJobs.startOne(context, title, opt, posterUrl, chosen)) {
                 Toast.makeText(context, "Downloading · open Me › Downloads", Toast.LENGTH_SHORT).show()
                 onDismiss()

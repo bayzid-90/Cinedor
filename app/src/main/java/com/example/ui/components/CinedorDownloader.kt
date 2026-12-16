@@ -156,6 +156,7 @@ object CinedorDownloader {
         jobs.remove(id)?.cancel()
         if (t.state != DownloadState.DONE) t.state = DownloadState.PAUSED
         save(context)
+        startNext(context)
     }
 
     fun resume(context: Context, id: Long) {
@@ -173,13 +174,25 @@ object CinedorDownloader {
         jobs.remove(id)?.cancel()
         tasks.remove(id)?.let { runCatching { File(it.filePath).delete() } }
         save(context)
+        startNext(context)
     }
 
     /** Restarts downloads that were running when the app was closed. */
     fun resumeInterrupted(context: Context) {
         load(context)
         tasks.values.filter { it.state == DownloadState.RUNNING || it.state == DownloadState.QUEUED }
-            .forEach { if (jobs[it.id]?.isActive != true) start(context, it.id) }
+            .forEach { if (jobs[it.id]?.isActive != true) it.state = DownloadState.QUEUED }
+        save(context)
+        startNext(context)
+    }
+
+    /** Downloads run one file at a time: starts the oldest waiting one when nothing is running. */
+    private fun startNext(context: Context) {
+        val next = synchronized(this) {
+            if (jobs.values.any { it.isActive }) return
+            tasks.values.filter { it.state == DownloadState.QUEUED }.maxByOrNull { it.id } // ids are -time: max = oldest
+        } ?: return
+        start(context, next.id)
     }
 
     fun hasActive(context: Context): Boolean {
@@ -245,8 +258,11 @@ object CinedorDownloader {
     private fun start(context: Context, id: Long) {
         val app = context.applicationContext
         val t = tasks[id] ?: return
+        synchronized(this) {
         if (jobs[id]?.isActive == true) return
-        jobs[id] = scope.launch {
+        // Only one file downloads at a time; the rest wait as QUEUED and start in turn.
+        if (jobs.any { (k, j) -> k != id && j.isActive }) return
+        jobs[id] = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             if (AppSettings.wifiOnlyDownloads && isMetered(app)) {
                 t.state = DownloadState.PAUSED
                 save(app)
@@ -300,6 +316,9 @@ object CinedorDownloader {
             }
             save(app)
             jobs.remove(id)
+            startNext(app)
+        }
+        jobs[id]?.start()
         }
     }
 

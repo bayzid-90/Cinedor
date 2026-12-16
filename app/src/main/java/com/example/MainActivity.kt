@@ -995,6 +995,7 @@ fun CinedorMainShell() {
                 }
             ) {
                 DetailPlayerScreen(
+                    onSimilar = { viewModel.similarTo(it) },
                     miniMode = mini,
                     onExpandMini = {
                         com.example.ui.components.PipState.inAppMini = false

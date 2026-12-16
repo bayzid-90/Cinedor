@@ -563,10 +563,23 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
     }
     val speeds = remember { listOf(1f, 1.25f, 1.5f, 2f, 0.75f) }
 
+    // Subtitles saved next to the file ("<name>.<language>.vtt|srt"), English first, shown in the CC menu.
+    val subFiles = remember(record.filePath) {
+        SubtitleSidecars.find(record.filePath).sortedBy { f ->
+            val l = SubtitleSidecars.languageOf(record.filePath, f).lowercase()
+            if (l.startsWith("en")) 0 else 1
+        }
+    }
+    val offlineCaptions = remember(subFiles) {
+        subFiles.map { f ->
+            val label = SubtitleSidecars.languageOf(record.filePath, f)
+            com.example.data.model.CaptionTrack(id = f.absolutePath, language = label, label = label, url = Uri.fromFile(f).toString())
+        }
+    }
+    var offlineCaption by remember(offlineCaptions) { mutableStateOf(offlineCaptions.firstOrNull()) }
     val player = remember(record.filePath) {
         ExoPlayer.Builder(context).build().apply {
-            // Subtitles saved next to the file ("<name>.<language>.vtt|srt") play along; the first is on.
-            val subs = SubtitleSidecars.find(record.filePath).mapIndexed { i, f ->
+            val subs = subFiles.mapIndexed { i, f ->
                 MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(f))
                     .setMimeType(if (f.name.endsWith(".srt", true)) androidx.media3.common.MimeTypes.APPLICATION_SUBRIP else androidx.media3.common.MimeTypes.TEXT_VTT)
                     .setLabel(SubtitleSidecars.languageOf(record.filePath, f))
@@ -705,7 +718,7 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                 factory = { ctx -> androidx.media3.ui.SubtitleView(ctx).also { subView = it } },
                 update = { sv ->
                     sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subSizeFactor)
-                    sv.setBottomPaddingFraction(if (isFullscreen) 0.09f else 0.06f)
+                    sv.setBottomPaddingFraction(AppSettings.subtitleBottomFraction(isFullscreen))
                     sv.setApplyEmbeddedStyles(!subBg)
                     sv.setStyle(
                         androidx.media3.ui.CaptionStyleCompat(
@@ -744,8 +757,8 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                 resizeOption = resize,
                 streams = listOf(fakeStream),
                 selectedStream = fakeStream,
-                captions = emptyList(),
-                selectedCaption = null,
+                captions = offlineCaptions,
+                selectedCaption = offlineCaption,
                 onBack = { if (isFullscreen) isFullscreen = false else onClose() },
                 onTogglePlayPause = {
                     if (player.playbackState == Player.STATE_ENDED) {
@@ -781,7 +794,23 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                 onSetZoom = { pinchScale = it.coerceIn(1f, 3f) },
                 onSetResize = { resize = it; pinchScale = 1f },
                 onSelectStream = {},
-                onSelectCaption = {},
+                onSelectCaption = { c ->
+                    offlineCaption = c
+                    val text = androidx.media3.common.C.TRACK_TYPE_TEXT
+                    val b = player.trackSelectionParameters.buildUpon().clearOverridesOfType(text)
+                    if (c == null) {
+                        b.setTrackTypeDisabled(text, true)
+                    } else {
+                        b.setTrackTypeDisabled(text, false)
+                        player.currentTracks.groups.firstOrNull { g ->
+                            g.type == text && (0 until g.length).any { g.getTrackFormat(it).label == c.label }
+                        }?.let { g ->
+                            val idx = (0 until g.length).first { g.getTrackFormat(it).label == c.label }
+                            b.setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, idx))
+                        }
+                    }
+                    player.trackSelectionParameters = b.build()
+                },
                 modifier = if (isFullscreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding(),
                 // Like Netflix: pinch out = fill the screen, pinch in = whole picture.
                 onPinchZoom = { z ->

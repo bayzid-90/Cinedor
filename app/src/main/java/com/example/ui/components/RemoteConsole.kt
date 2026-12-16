@@ -114,7 +114,7 @@ object RemoteConsole {
 
     /** On coming back to the app: fetch the Admin settings again (at most once a minute). */
     suspend fun refreshIfOld() {
-        if (System.currentTimeMillis() - lastRefresh < 60_000L) return
+        if (System.currentTimeMillis() - lastRefresh < 10 * 60_000L) return
         refresh()
     }
 

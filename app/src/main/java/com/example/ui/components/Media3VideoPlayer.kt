@@ -1105,7 +1105,7 @@ fun CinePulseVideoPlayer(
                 },
                 update = { sv ->
                     sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subSizeFactor)
-                    sv.setBottomPaddingFraction(if (isFullscreen) 0.09f else 0.06f)
+                    sv.setBottomPaddingFraction(AppSettings.subtitleBottomFraction(isFullscreen))
                     sv.setApplyEmbeddedStyles(!subBg)
                     sv.setStyle(
                         CaptionStyleCompat(

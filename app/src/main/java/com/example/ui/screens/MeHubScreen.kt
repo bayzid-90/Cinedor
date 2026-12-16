@@ -1107,6 +1107,14 @@ private fun SettingsPage(
                 SmallChip(lbl, AppSettings.subtitleSize == i) { AppSettings.setSubtitleSize(context, i) }
             }
         }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text("Subtitle position", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TextPrimary)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppSettings.subtitlePositionLabels.forEachIndexed { i, lbl ->
+                SmallChip(lbl, AppSettings.subtitlePosition == i) { AppSettings.setSubtitlePosition(context, i) }
+            }
+        }
         Spacer(modifier = Modifier.height(4.dp))
         SettingSwitchRow(
             title = "Subtitle background",

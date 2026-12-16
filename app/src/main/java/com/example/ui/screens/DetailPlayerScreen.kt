@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
@@ -184,6 +186,8 @@ fun DetailPlayerScreen(
     onFindVersions: suspend (MediaItem) -> List<MediaItem> = { listOf(it) },
     /** Another language picked in the player: changes over inside the player (no page change). */
     onSwitchDub: (MediaItem) -> Unit = {},
+    /** Backup "For you" list (same-genre titles from Home) when the source has none. */
+    onSimilar: (MediaItem) -> List<MediaItem> = { emptyList() },
     miniMode: Boolean = false,
     onExpandMini: () -> Unit = {},
     onCloseMini: () -> Unit = {}
@@ -524,17 +528,41 @@ fun DetailPlayerScreen(
                     // Top: the name, then rating / year with "More" beside them, then the genres.
                     // The story stays folded away until "More" is tapped.
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = displayItem.title,
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 21.sp,
-                                lineHeight = 26.sp
-                            ),
-                            color = TextPrimary,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        // Name on one line with "More" at its right; More opens the full name and details.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = displayItem.title,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 21.sp,
+                                    lineHeight = 26.sp
+                                ),
+                                color = TextPrimary,
+                                maxLines = if (infoExpanded) 4 else 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { infoExpanded = !infoExpanded }
+                                    .padding(start = 8.dp, top = 2.dp, bottom = 2.dp)
+                                    .testTag("detail_more_button")
+                            ) {
+                                Text(
+                                    text = if (infoExpanded) "Less" else "More",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                                    color = AccentBright
+                                )
+                                Icon(
+                                    imageVector = if (infoExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = AccentBright,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
                         if (adminCaption.isNotBlank()) {
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
@@ -546,42 +574,17 @@ fun DetailPlayerScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(9.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                InfoChips(
-                                    rating = com.example.ui.components.rememberRating(displayItem),
-                                    // Languages live in the Dub button below, so they are not repeated here.
-                                    parts = buildList {
-                                        if (displayItem.year.isNotBlank()) add(displayItem.year)
-                                        if (seasonCount > 0) add("$seasonCount Season${if (seasonCount > 1) "s" else ""}")
-                                        else if (detail?.durationText?.isNotBlank() == true) add(detail.durationText)
-                                    },
-                                    genres = displayItem.genres.filter { it.isNotBlank() }.take(3)
-                                )
-                            }
-                            if (headerSynopsis.isNotBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable { infoExpanded = !infoExpanded }
-                                        .padding(start = 6.dp, end = 0.dp, top = 2.dp, bottom = 2.dp)
-                                        .testTag("detail_more_button")
-                                ) {
-                                    Text(
-                                        text = if (infoExpanded) "Less" else "More",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                                        color = AccentBright
-                                    )
-                                    Icon(
-                                        imageVector = if (infoExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                        contentDescription = null,
-                                        tint = AccentBright,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
-                            }
-                        }
+                        InfoChips(
+                            rating = com.example.ui.components.rememberRating(displayItem),
+                            // Languages live in the Dub button below, so they are not repeated here.
+                            parts = buildList {
+                                if (displayItem.year.isNotBlank()) add(displayItem.year)
+                                if (seasonCount > 0) add("$seasonCount Season${if (seasonCount > 1) "s" else ""}")
+                                else if (detail?.durationText?.isNotBlank() == true) add(detail.durationText)
+                            },
+                            genres = displayItem.genres.filter { it.isNotBlank() }.let { if (infoExpanded) it else it.take(3) },
+                            oneLine = !infoExpanded
+                        )
                         androidx.compose.animation.AnimatedVisibility(
                             visible = infoExpanded && headerSynopsis.isNotBlank(),
                             enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
@@ -892,7 +895,8 @@ fun DetailPlayerScreen(
                     }
 
                     if (selectedBottomTab == 0) {
-                        if (detail.related.isEmpty()) {
+                        val relatedList = detail.related.ifEmpty { onSimilar(detail.item) }
+                        if (relatedList.isEmpty()) {
                             item(key = "related_empty") {
                                 Text(
                                     text = "No similar titles listed yet.",
@@ -903,7 +907,7 @@ fun DetailPlayerScreen(
                             }
                         } else {
                             // Each title once, and never this same title again.
-                            val relatedOnce = com.example.data.remote.TitleVersions.collapse(detail.related)
+                            val relatedOnce = com.example.data.remote.TitleVersions.collapse(relatedList)
                                 .filter { com.example.data.remote.TitleVersions.key(it.title) != com.example.data.remote.TitleVersions.key(detail.item.title) }
                             items(relatedOnce.chunked(3)) { rowItems ->
                                 Row(
@@ -1398,12 +1402,21 @@ private fun GlassSectionTitle(title: String, count: String, modifier: Modifier =
 /** Small glass chips: ★ rating, languages, year, seasons or length. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InfoChips(rating: String, parts: List<String>, genres: List<String> = emptyList()) {
+private fun InfoChips(rating: String, parts: List<String>, genres: List<String> = emptyList(), oneLine: Boolean = false) {
     val shape = RoundedCornerShape(10.dp)
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
+    // One straight line (slides sideways if long); all of it wraps open after "More".
+    val wrap: @Composable (@Composable () -> Unit) -> Unit = { content ->
+        if (oneLine) Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.horizontalScroll(rememberScrollState())
+        ) { content() }
+        else FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) { content() }
+    }
+    wrap {
         val r = rating.trim().toDoubleOrNull()?.takeIf { it > 0 }
         if (r != null) {
             Row(

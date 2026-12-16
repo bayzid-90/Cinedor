@@ -286,9 +286,30 @@ internal fun CinedorPlayerControlsOverlay(
     var seekFeedbackText by remember { mutableStateOf<String?>(null) }
     var seekFeedbackRight by remember { mutableStateOf(true) }
     var seekFeedbackTick by remember { mutableIntStateOf(0) }
+    var containerWidthPx by remember { mutableIntStateOf(1) }
+    // Tapping fast on one side keeps adding: +10s, +20s, +30s… each tap counts at once and the
+    // controls stay hidden, like a run of taps should feel.
+    var streakDir by remember { mutableIntStateOf(0) }
+    var streakSec by remember { mutableIntStateOf(0) }
+    var streakAt by remember { mutableLongStateOf(0L) }
+    var tapTakenByStreak by remember { mutableStateOf(false) }
+    fun sideOf(x: Float): Int {
+        val f = x / containerWidthPx.toFloat()
+        return if (f < 0.36f) -1 else if (f > 0.64f) 1 else 0
+    }
+    fun streakLive() = streakDir != 0 && System.currentTimeMillis() - streakAt < 900L
+    fun streakSeek(dir: Int) {
+        val sec = AppSettings.doubleTapSkipSec
+        seekByNow(dir * sec * 1000L)
+        streakSec = if (streakLive() && dir == streakDir) streakSec + sec else sec
+        streakDir = dir
+        streakAt = System.currentTimeMillis()
+        seekFeedbackRight = dir > 0
+        seekFeedbackText = (if (dir > 0) "+" else "-") + streakSec + "s"
+        seekFeedbackTick++
+    }
     var resizeToastText by remember { mutableStateOf<String?>(null) }
     var resizeToastTick by remember { mutableIntStateOf(0) }
-    var containerWidthPx by remember { mutableIntStateOf(1) }
 
     // Auto-hide controls cleanly after 3.5s while playing (exact MovieBox clean playback look)
     LaunchedEffect(controlsVisible, isPlaying, isScrubbing, qualityMenuOpen, captionMenuOpen, interactionTick, isLocked, openPanel) {
@@ -300,7 +321,7 @@ internal fun CinedorPlayerControlsOverlay(
 
     LaunchedEffect(seekFeedbackTick) {
         if (seekFeedbackTick > 0) {
-            delay(750L)
+            delay(900L)
             seekFeedbackText = null
         }
     }
@@ -420,13 +441,22 @@ internal fun CinedorPlayerControlsOverlay(
             }
             .pointerInput(isLocked) {
                 detectTapGestures(
+                    onPress = { offset ->
+                        // In a run of seek taps, each new tap on that side seeks right away.
+                        if (!isLocked && streakLive() && sideOf(offset.x) == streakDir) {
+                            streakSeek(streakDir)
+                            tapTakenByStreak = true
+                        }
+                    },
                     onTap = {
+                        if (tapTakenByStreak) { tapTakenByStreak = false; return@detectTapGestures }
                         if (skipNextTap) { skipNextTap = false; return@detectTapGestures }
                         controlsVisible = !controlsVisible
                         interactionTick++
                     },
                     onDoubleTap = { offset ->
                         skipNextTap = false
+                        if (tapTakenByStreak) { tapTakenByStreak = false; return@detectTapGestures }
                         if (isLocked) {
                             controlsVisible = true
                             interactionTick++
@@ -434,18 +464,8 @@ internal fun CinedorPlayerControlsOverlay(
                         }
                         val fraction = offset.x / containerWidthPx.toFloat()
                         when {
-                            fraction < 0.36f -> {
-                                seekByNow(-AppSettings.doubleTapSkipSec * 1000L)
-                                seekFeedbackRight = false
-                                seekFeedbackText = "-${AppSettings.doubleTapSkipSec}s"
-                                seekFeedbackTick++
-                            }
-                            fraction > 0.64f -> {
-                                seekByNow(AppSettings.doubleTapSkipSec * 1000L)
-                                seekFeedbackRight = true
-                                seekFeedbackText = "+${AppSettings.doubleTapSkipSec}s"
-                                seekFeedbackTick++
-                            }
+                            fraction < 0.36f -> streakSeek(-1)
+                            fraction > 0.64f -> streakSeek(1)
                             else -> {
                                 togglePlayNow()
                                 controlsVisible = true
@@ -1610,6 +1630,27 @@ internal fun CinedorPlayerControlsOverlay(
                             Text("Background", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
                         }
                     }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Position", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+                        AppSettings.subtitlePositionLabels.forEachIndexed { idx, lbl ->
+                            val sel = AppSettings.subtitlePosition == idx
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (sel) CinedorMagenta else Color.White.copy(alpha = 0.14f))
+                                    .clickable { AppSettings.setSubtitlePosition(ctx, idx); interactionTick++ }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(lbl, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                            }
+                        }
+                    }
         }
 
         // The same subtitle size / background choice, small enough for the full-screen menu.
@@ -1647,6 +1688,24 @@ internal fun CinedorPlayerControlsOverlay(
                         tint = if (AppSettings.subtitleBackground) Color.Black else Color.White,
                         modifier = Modifier.size(17.dp)
                     )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppSettings.subtitlePositionLabels.forEachIndexed { idx, lbl ->
+                    val sel = AppSettings.subtitlePosition == idx
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (sel) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.12f))
+                            .clickable { AppSettings.setSubtitlePosition(ctx, idx); interactionTick++ }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Text(lbl, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = if (sel) Color.Black else Color.White)
+                    }
                 }
             }
         }

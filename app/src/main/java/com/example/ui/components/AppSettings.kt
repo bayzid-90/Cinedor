@@ -36,6 +36,17 @@ object AppSettings {
         private set
     var subtitleBackground by mutableStateOf(true)
         private set
+    /** Where subtitles sit: 0 = bottom, 1 = a little up, 2 = middle, 3 = top. */
+    var subtitlePosition by mutableIntStateOf(0)
+        private set
+    val subtitlePositionLabels = listOf("Bottom", "Raised", "Middle", "Top")
+    /** The gap under the subtitle text, as a share of the screen height. */
+    fun subtitleBottomFraction(fullscreen: Boolean): Float = when (subtitlePosition) {
+        1 -> 0.20f
+        2 -> 0.45f
+        3 -> 0.80f
+        else -> if (fullscreen) 0.09f else 0.06f
+    }
     /** In-app DNS bypass (see SmartDns). */
     var dnsMode by mutableStateOf(com.example.data.remote.SmartDns.Mode.AUTO)
         private set
@@ -52,6 +63,7 @@ object AppSettings {
         pipEnabled = p.getBoolean("pip", true)
         subtitleSize = p.getInt("subSize", 1).coerceIn(0, 3)
         subtitleBackground = p.getBoolean("subBg", true)
+        subtitlePosition = p.getInt("subPos", 0).coerceIn(0, 3)
         dnsMode = runCatching { com.example.data.remote.SmartDns.Mode.valueOf(p.getString("dns", "AUTO") ?: "AUTO") }
             .getOrDefault(com.example.data.remote.SmartDns.Mode.AUTO)
         com.example.data.remote.SmartDns.mode = dnsMode
@@ -70,6 +82,7 @@ object AppSettings {
             .putBoolean("pip", pipEnabled)
             .putInt("subSize", subtitleSize)
             .putBoolean("subBg", subtitleBackground)
+            .putInt("subPos", subtitlePosition)
             .putString("dns", dnsMode.name)
             .apply()
     }
@@ -98,6 +111,7 @@ object AppSettings {
     fun setPip(context: Context, on: Boolean) { pipEnabled = on; save(context) }
     fun setSubtitleSize(context: Context, size: Int) { subtitleSize = size.coerceIn(0, 3); save(context) }
     fun setSubtitleBackground(context: Context, on: Boolean) { subtitleBackground = on; save(context) }
+    fun setSubtitlePosition(context: Context, pos: Int) { subtitlePosition = pos.coerceIn(0, 3); save(context) }
 
     fun reset(context: Context) {
         doubleTapSkipSec = 10
@@ -106,6 +120,7 @@ object AppSettings {
         pipEnabled = true
         subtitleSize = 1
         subtitleBackground = true
+        subtitlePosition = 0
         themeIndex = DEFAULT_THEME_INDEX
         ThemeState.current = CinedorPalettes[themeIndex]
         save(context)

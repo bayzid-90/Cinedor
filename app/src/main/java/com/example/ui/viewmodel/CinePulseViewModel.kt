@@ -209,6 +209,29 @@ class CinePulseViewModel(
     private val _homeState = MutableStateFlow(HomeUiState())
     // Every poster row shows one poster per title (its dubs are inside, under Dub).
     // Folding runs off the main thread so loading Home never stutters.
+    /** "For you" backup when a title has no related list: titles from Home with the same genres. */
+    fun similarTo(item: MediaItem): List<MediaItem> {
+        val h = _homeState.value
+        val pool = buildList {
+            (h.feedState as? UiState.Success)?.data?.let { f ->
+                addAll(f.trendingItems); f.sections.forEach { addAll(it.items) }
+            }
+            addAll(h.trendingAll); addAll(h.ranking); addAll(h.newUploads); addAll(h.updates24h)
+        }
+        val myKey = com.example.data.remote.TitleVersions.key(item.title)
+        val myGenres = item.genres.map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+        val series = item.isSeriesLike
+        return com.example.data.remote.TitleVersions.collapse(pool.filter { it.title.isNotBlank() && it.posterUrl.isNotBlank() })
+            .filter { com.example.data.remote.TitleVersions.key(it.title) != myKey }
+            .map { m ->
+                val g = m.genres.count { it.trim().lowercase() in myGenres }
+                m to (g * 3 + (if (m.isSeriesLike == series) 1 else 0))
+            }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .take(18)
+    }
+
     val homeState: StateFlow<HomeUiState> = _homeState.map { it.folded() }
         .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, _homeState.value.folded())
