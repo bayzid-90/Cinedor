@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.ui.theme.CinetorRed
+import androidx.compose.foundation.border
 import com.example.ui.theme.CinetorRedSoft
 import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.OnAccent
@@ -557,6 +558,31 @@ fun AppUpdatePrompt(manualCheck: Boolean = false, onFinished: () -> Unit = {}) {
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
                         color = OnAccent
+                    )
+                }
+                // If the download inside the app doesn't work, get the new version from the website.
+                Spacer(modifier = Modifier.height(10.dp))
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, CinetorRed.copy(alpha = 0.7f), CircleShape)
+                        .clickable {
+                            val page = RemoteConsole.config?.updateUrl.orEmpty().ifBlank { "https://cinedor.netlify.app/#/app" }
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page))
+                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        },
+                    contentAlignment = androidx.compose.ui.Alignment.Center
+                ) {
+                    Text(
+                        "Update in browser",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = androidx.compose.ui.graphics.Color.White
                     )
                 }
                 if (!forced && downloadId < 0) {

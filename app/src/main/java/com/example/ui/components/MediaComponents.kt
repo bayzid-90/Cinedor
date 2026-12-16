@@ -270,23 +270,41 @@ fun HeroBannerCarousel(
     onPlayClick: (MediaItem) -> Unit,
     onToggleWatchlist: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
-    onTint: (Color?) -> Unit = {}
+    onTint: (Color?) -> Unit = {},
+    sponsored: List<com.example.data.remote.AdItem> = emptyList()
 ) {
-    if (banners.isEmpty()) return
+    // Sponsored posters go in after the 2nd title, then after every 5 titles.
+    val ads = sponsored.filter { it.id !in SponsoredClosed.ids }
+    val slides: List<Any> = remember(banners, ads) {
+        if (ads.isEmpty()) banners else buildList {
+            var next = 0
+            banners.forEachIndexed { i, m ->
+                add(m)
+                if ((i == 1 || (i > 1 && (i - 1) % 5 == 0)) && next < ads.size) add(ads[next++])
+            }
+            if (banners.size < 2) while (next < ads.size) add(ads[next++])
+        }
+    }
+    if (slides.isEmpty()) return
+    fun imageOf(x: Any?): String = when (x) {
+        is MediaItem -> x.heroImage()
+        is com.example.data.remote.AdItem -> x.image
+        else -> ""
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val pagerState = rememberPagerState(pageCount = { banners.size })
-    val current = banners[pagerState.currentPage.coerceIn(0, banners.lastIndex)]
+    val pagerState = rememberPagerState(pageCount = { slides.size })
+    val current = slides[pagerState.currentPage.coerceIn(0, slides.lastIndex)]
 
     // Colours of the current poster and its neighbours.
     val tints = remember { androidx.compose.runtime.mutableStateMapOf<String, Color>() }
-    LaunchedEffect(pagerState.currentPage, banners) {
+    LaunchedEffect(pagerState.currentPage, slides) {
         val p = pagerState.currentPage
-        listOf(p, p + 1, p - 1).mapNotNull { banners.getOrNull(it) }.forEach { m ->
-            val url = m.heroImage()
+        listOf(p, p + 1, p - 1).mapNotNull { slides.getOrNull(it) }.forEach { m ->
+            val url = imageOf(m)
             if (url.isNotBlank() && url !in tints) PosterColors.of(context, url)?.let { tints[url] = it }
         }
     }
-    val rawTint = tints[current.heroImage()] ?: PosterColors.cached(current.heroImage())
+    val rawTint = tints[imageOf(current)] ?: PosterColors.cached(imageOf(current))
     val tint by animateColorAsState(rawTint ?: CinetorBlush, animationSpec = tween(700), label = "hero_tint")
     LaunchedEffect(rawTint) { onTint(rawTint) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onTint(null) } }
@@ -296,11 +314,11 @@ fun HeroBannerCarousel(
     val dragging by pagerState.interactionSource.collectIsDraggedAsState()
     // Keyed on the page it has settled on: while a slide is moving nothing restarts, so a slide is
     // never stopped halfway between two posters.
-    LaunchedEffect(pagerState.settledPage, dragging, banners.size) {
+    LaunchedEffect(pagerState.settledPage, dragging, slides.size) {
         progress.snapTo(0f)
-        if (dragging || banners.size < 2) return@LaunchedEffect
+        if (dragging || slides.size < 2) return@LaunchedEffect
         progress.animateTo(1f, tween(5000, easing = androidx.compose.animation.core.LinearEasing))
-        val next = (pagerState.settledPage + 1) % banners.size
+        val next = (pagerState.settledPage + 1) % slides.size
         if (next == 0) pagerState.scrollToPage(0)
         else pagerState.animateScrollToPage(next, animationSpec = tween(550))
     }
@@ -318,15 +336,34 @@ fun HeroBannerCarousel(
             beyondViewportPageCount = 1,
             // Each slide is its own title: when the list changes while Home loads, a tap never opens the
             // title that slid into its place.
-            key = { i -> banners.getOrNull(i)?.let { "${it.source}:${it.id}:$i" } ?: "hero_$i" },
+            key = { i ->
+                when (val x = slides.getOrNull(i)) {
+                    is MediaItem -> "${x.source}:${x.id}:$i"
+                    is com.example.data.remote.AdItem -> "sponsored:${x.id}"
+                    else -> "hero_$i"
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(436.dp)
         ) { page ->
-            val item = banners[page]
+            val slide = slides[page]
             val signed = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
             val off = signed.absoluteValue.coerceIn(0f, 1f)
             val focus = 1f - off
+            if (slide is com.example.data.remote.AdItem) {
+                SponsoredSlide(
+                    ad = slide,
+                    focus = focus,
+                    drift = if (page == pagerState.settledPage) progress.value else 0f,
+                    shift = signed.coerceIn(-1f, 1f),
+                    tint = tints[slide.image] ?: tint,
+                    onOpen = { openCinedorLink(context, slide.link) },
+                    onClose = { SponsoredClosed.ids.add(slide.id) }
+                )
+                return@HorizontalPager
+            }
+            val item = slide as MediaItem
             val pageTint = tints[item.heroImage()] ?: tint
             val cardShape = RoundedCornerShape(28.dp)
             Box(
@@ -481,15 +518,15 @@ fun HeroBannerCarousel(
             }
         }
 
-        if (banners.size > 1) {
+        if (slides.size > 1) {
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Up to 7 marks sliding along; the current one is a bar that fills until the next slide.
-                val windowSize = minOf(7, banners.size)
-                val firstDot = (pagerState.currentPage - windowSize / 2).coerceIn(0, banners.size - windowSize)
+                val windowSize = minOf(7, slides.size)
+                val firstDot = (pagerState.currentPage - windowSize / 2).coerceIn(0, slides.size - windowSize)
                 repeat(windowSize) { i ->
                     val index = firstDot + i
                     val active = pagerState.currentPage == index
@@ -833,7 +870,7 @@ fun SportsMatchCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = match.league,
+                    text = match.league.ifBlank { "Match" },
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                     color = OnMediaTextSecondary,
                     maxLines = 1,
@@ -970,18 +1007,19 @@ private fun TeamColumn(
                 .background(Color.White.copy(alpha = 0.1f)),
             contentAlignment = Alignment.Center
         ) {
+            // Initials sit underneath, so a logo that fails to load never leaves an empty circle.
+            Text(
+                text = name.split(' ', '-').filter { it.isNotBlank() }.take(2)
+                    .joinToString("") { it.take(1) }.uppercase().ifBlank { name.take(2).uppercase() },
+                style = MaterialTheme.typography.labelMedium,
+                color = OnMediaText
+            )
             if (logoUrl.isNotBlank()) {
                 AsyncImage(
                     model = logoUrl,
                     contentDescription = name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Text(
-                    text = name.take(2).uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = OnMediaText
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(4.dp)
                 )
             }
         }
@@ -1460,4 +1498,91 @@ internal fun FastPosterImage(
         onError = { if (!useOriginal) useOriginal = true },
         modifier = modifier
     )
+}
+
+
+/** Sponsored posters the viewer closed: hidden until the app is opened again. */
+object SponsoredClosed {
+    val ids = androidx.compose.runtime.mutableStateListOf<String>()
+}
+
+/** One sponsored poster in the Home slider: same card size as a title, tap opens the sponsor's link. */
+@Composable
+private fun SponsoredSlide(
+    ad: com.example.data.remote.AdItem,
+    focus: Float,
+    drift: Float,
+    shift: Float,
+    tint: Color,
+    onOpen: () -> Unit,
+    onClose: () -> Unit
+) {
+    val cardShape = RoundedCornerShape(28.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(vertical = 8.dp)
+            .graphicsLayer {
+                val sc = 0.90f + 0.10f * focus
+                scaleX = sc
+                scaleY = sc
+                alpha = 0.6f + 0.4f * focus
+            }
+            .shadow(elevation = (6 + 16 * focus).dp, shape = cardShape, ambientColor = tint, spotColor = tint)
+            .clip(cardShape)
+            .background(MediaCardDark)
+            .clickable(onClick = onOpen)
+    ) {
+        FastPosterImage(
+            url = ad.image,
+            contentDescription = ad.title.ifBlank { "Sponsored" },
+            thumbWidth = 720,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val z = 1.02f + 0.03f * drift
+                    scaleX = z
+                    scaleY = z
+                    translationX = shift * size.width * 0.12f
+                }
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.06f))), cardShape)
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopStart)
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Sponsored",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                color = Color.White,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            )
+            Spacer(Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .clickable(onClick = onClose),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Hide sponsored poster",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
 }

@@ -422,9 +422,8 @@ class MovieBoxDirectClient {
 
         val parsed = homeDeferred.await()
         val trending = withTimeoutOrNull(2200L) { trendingDeferred.await() }.orEmpty()
-        val sports = parsed?.sportsMatches.orEmpty().ifEmpty {
-            withTimeoutOrNull(1800L) { sportsDeferred.await() }.orEmpty()
-        }
+        val sports = SportsTidy.tidy(withTimeoutOrNull(1800L) { sportsDeferred.await() }.orEmpty())
+            .ifEmpty { SportsTidy.tidy(parsed?.sportsMatches.orEmpty()) }
         val upcoming = parsed?.upcomingItems.orEmpty().ifEmpty {
             withTimeoutOrNull(1800L) { upcomingDeferred.await() }.orEmpty()
         }
@@ -503,7 +502,7 @@ class MovieBoxDirectClient {
             path = "/wefeed-h5api-bff/live/match-list-v5",
             sports = true
         )
-        return CinePulseJsonParser.parseSportsMatches(body)
+        return SportsTidy.tidy(CinePulseJsonParser.parseSportsMatches(body))
     }
 
     suspend fun getHotSearch(lang: String = "en", safeMode: Boolean = true): List<String> {

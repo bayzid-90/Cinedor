@@ -56,6 +56,10 @@ data class ConsoleConfig(
     val sharePrompt: PopupConfig? = null,
     val spotlight: PopupConfig? = null,
     val ads: AdsConfig = AdsConfig(),
+    /** Sponsored posters inside the Home slider ("sponsored" in the config); empty when turned off. */
+    val sponsored: List<AdItem> = emptyList(),
+    /** Web page where the app can be downloaded again ("updateUrl" in the config). */
+    val updateUrl: String = "",
     val audioDubsOn: Boolean = true,
     val audioDubsTitle: String = "Audio & Dubs",
     /** Link of the Server 2 worker (set in the Console's config as "server2Url"). */
@@ -247,11 +251,15 @@ object ConsoleSource {
     fun parse(source: JSONObject, platform: Platform = Platform.PHONE): ConsoleConfig {
         val root = if (platform == Platform.TV) withTvOverrides(source) else source
         val m = root.optJSONObject("maintenance")
-        Server2Client.baseUrl = root.optString("server2Url", "").trim()
+        // The Cinedor API ("apiUrl" + "apiKey"): when set, Cinedor 2-5 are asked through it first,
+        // their own addresses following as backups. MovieBox and AniList are always asked directly.
+        CinedorApi.configure(root.optString("apiUrl", ""), root.optString("apiKey", ""))
+        Server2Client.baseUrl = CinedorApi.route("s2", root.optString("server2Url", ""))
         // Server 3's worker address can be changed from the Console too ("server3Url"); empty = built-in.
-        Server3Client.baseUrl = root.optString("server3Url", "").trim()
-        root.optString("server4Url", "").trim().takeIf { it.isNotEmpty() }?.let { Server4Client.baseUrl = it }
-        root.optString("server5Url", "").trim().takeIf { it.isNotEmpty() }?.let { Server5Client.baseUrl = it }
+        Server3Client.baseUrl = CinedorApi.route("s4", root.optString("server3Url", ""))
+        // (Empty = the built-in addresses.)
+        Server4Client.baseUrl = CinedorApi.route("s3", root.optString("server4Url", ""))
+        Server5Client.baseUrl = CinedorApi.route("rt", root.optString("server5Url", ""))
         // Servers switched on / off from the Admin panel ("serversOn"). Cinedor 4 is on unless turned off;
         // Cinedor 3 (Server 4) and Cinedor 5 stay off until the Admin panel turns them on.
         val on = root.optJSONObject("serversOn")
@@ -293,6 +301,8 @@ object ConsoleSource {
             sharePrompt = popup(root.optJSONObject("sharePrompt")),
             spotlight = popup(root.optJSONObject("spotlight")),
             ads = parseAds(root.optJSONObject("ads")),
+            sponsored = parseSponsored(root.optJSONObject("sponsored")),
+            updateUrl = root.optString("updateUrl").trim().takeIf { it.startsWith("https://") }.orEmpty(),
             audioDubsOn = root.optJSONObject("audioDubs")?.optBoolean("enabled", true) ?: true,
             audioDubsTitle = root.optJSONObject("audioDubs")?.optString("title", "Audio & Dubs") ?: "Audio & Dubs",
             server2Url = root.optString("server2Url", "").trim(),
@@ -426,6 +436,22 @@ object ConsoleSource {
             image = o.optString("image"),
             backdrop = o.optString("backdrop")
         )
+    }
+
+    private fun parseSponsored(o: JSONObject?): List<AdItem> {
+        if (o == null || !o.optBoolean("enabled", false)) return emptyList()
+        val arr = o.optJSONArray("items") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val a = arr.optJSONObject(i) ?: return@mapNotNull null
+            AdItem(
+                id = a.optString("id").ifBlank { "sp$i" },
+                type = "sponsored",
+                title = a.optString("title").trim(),
+                image = a.optString("image").trim(),
+                link = a.optString("link").trim(),
+                enabled = a.optBoolean("enabled", true)
+            )
+        }.filter { it.enabled && it.image.startsWith("http") }
     }
 
     private fun parseAds(o: JSONObject?): AdsConfig {

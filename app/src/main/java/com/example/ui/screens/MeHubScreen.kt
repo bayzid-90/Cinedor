@@ -988,32 +988,11 @@ private fun SettingsPage(
     val context = LocalContext.current
     var confirmClearHistory by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmClearImages by remember { mutableStateOf(false) }
     var storageTick by remember { mutableIntStateOf(0) }
     val downloadsSize = remember(storageTick) { downloadedBytes(context) }
     val cacheSize = remember(storageTick) {
         runCatching { context.imageLoader.diskCache?.size ?: 0L }.getOrDefault(0L)
-    }
-
-    SettingsCard("Cinedor Ai") {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenAi)
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.cinedor_logo),
-                contentDescription = null,
-                modifier = Modifier.size(46.dp).clip(CircleShape).background(Color.White).padding(5.dp)
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Cinedor Ai", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text("কোনো মুভি খুঁজে না পেলে গল্পটা বলুন, AI খুঁজে দেবে", color = TextSecondary, fontSize = 12.5.sp)
-            }
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = 180f })
-        }
     }
 
     SettingsCard("Internet speed") {
@@ -1215,12 +1194,7 @@ private fun SettingsPage(
             "Clear image cache",
             "Artwork cache · ${Formatter.formatShortFileSize(context, cacheSize)} used"
         ) {
-            runCatching {
-                context.imageLoader.memoryCache?.clear()
-                context.imageLoader.diskCache?.clear()
-            }
-            storageTick++
-            Toast.makeText(context, "Image cache cleared", Toast.LENGTH_SHORT).show()
+            confirmClearImages = true
         }
     }
 
@@ -1260,6 +1234,23 @@ private fun SettingsPage(
             confirm = "Clear",
             onConfirm = { onClearHistory(); confirmClearHistory = false },
             onDismiss = { confirmClearHistory = false }
+        )
+    }
+    if (confirmClearImages) {
+        ConfirmDialog(
+            title = "Clear image cache?",
+            body = "Saved posters and pictures (${Formatter.formatShortFileSize(context, cacheSize)}) will be removed. They load again when you open a page.",
+            confirm = "Clear",
+            onConfirm = {
+                runCatching {
+                    context.imageLoader.memoryCache?.clear()
+                    context.imageLoader.diskCache?.clear()
+                }
+                storageTick++
+                confirmClearImages = false
+                Toast.makeText(context, "Image cache cleared", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { confirmClearImages = false }
         )
     }
     if (confirmReset) {

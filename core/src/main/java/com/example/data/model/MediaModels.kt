@@ -177,7 +177,8 @@ data class SportsMatch(
     val statusText: String = "",
     val startTime: String = "",
     val isLive: Boolean = false,
-    val streamUrl: String = ""
+    val streamUrl: String = "",
+    val endTime: String = ""
 )
 
 data class HomeFeed(

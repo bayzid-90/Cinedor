@@ -363,9 +363,11 @@ class CinePulseApiClient(
                 primary.copy(
                     banners = mergedBanners,
                     sections = mergedSections,
-                    sportsMatches = primary.sportsMatches
-                        .ifEmpty { if (source != ContentSource.MOVIELINKBD) directFeed?.sportsMatches.orEmpty() else emptyList() }
-                        .ifEmpty { withTimeoutOrNull(1500L) { sportsDeferred.await() }.orEmpty() },
+                    // The match list (real leagues, logos, times) comes first; the rest only fills in.
+                    sportsMatches = SportsTidy.tidy(
+                        withTimeoutOrNull(2500L) { sportsDeferred.await() }.orEmpty()
+                    ).ifEmpty { SportsTidy.tidy(primary.sportsMatches) }
+                        .ifEmpty { if (source != ContentSource.MOVIELINKBD) SportsTidy.tidy(directFeed?.sportsMatches.orEmpty()) else emptyList() },
                     upcomingItems = primary.upcomingItems
                         .ifEmpty { if (source != ContentSource.MOVIELINKBD) directFeed?.upcomingItems.orEmpty() else emptyList() }
                         .ifEmpty { withTimeoutOrNull(4000L) { upcomingDeferred.await() }.orEmpty() },
@@ -380,7 +382,7 @@ class CinePulseApiClient(
                     HomeFeed(
                         banners = fallbackTrending.take(6),
                         trendingItems = fallbackTrending,
-                        sportsMatches = sportsDeferred.await(),
+                        sportsMatches = SportsTidy.tidy(sportsDeferred.await()),
                         upcomingItems = upcomingDeferred.await()
                     )
                 } else {
@@ -461,11 +463,11 @@ class CinePulseApiClient(
         if (isApiKeyConfigured) {
             val workerSports = runCatching {
                 val (body, _) = getJson("/api/v1/sports/matches")
-                CinePulseJsonParser.parseSportsMatches(body)
+                SportsTidy.tidy(CinePulseJsonParser.parseSportsMatches(body))
             }.getOrDefault(emptyList())
             if (workerSports.isNotEmpty()) return workerSports
         }
-        return runCatching { movieBoxDirect.getSportsMatches() }.getOrDefault(emptyList())
+        return SportsTidy.tidy(runCatching { movieBoxDirect.getSportsMatches() }.getOrDefault(emptyList()))
     }
 
     suspend fun getReels(page: Int, safeMode: Boolean, lang: String = "en"): List<ReelItem> {

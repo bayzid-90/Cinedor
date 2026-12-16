@@ -43,7 +43,7 @@ object Server5Client {
     val DEFAULT_URLS = listOf("https://rtally.site", "https://rtally.lol", "https://rtally.link")
     private const val IMAGE_HOST = "https://img.rtally.xyz"
 
-    private val http = OkHttpClient.Builder().dns(SmartDns).addInterceptor(MultiNet)
+    private val http = OkHttpClient.Builder().dns(SmartDns).addInterceptor(CinedorApi).addInterceptor(MultiNet)
         .connectionPool(HttpPools.register(okhttp3.ConnectionPool()))
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -76,7 +76,8 @@ object Server5Client {
     private fun fetch(path: String, ttl: Long = LIST_TTL, accept: (String) -> Boolean): String? {
         if (!enabled) return null
         pageCache[path]?.let { if (System.currentTimeMillis() - it.at < ttl) return it.body }
-        val order = (listOfNotNull(working) + addresses).distinct()
+        // The Cinedor API (when set) is always tried first; then the address that answered last.
+        val order = ((if (CinedorApi.on) addresses.take(1) else emptyList()) + listOfNotNull(working) + addresses).distinct()
         for (base in order) {
             val req = Request.Builder().url(base + path)
                 .header("User-Agent", MovieBoxDirectClient.CHROME_USER_AGENT)

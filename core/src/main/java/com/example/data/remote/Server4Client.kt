@@ -32,7 +32,7 @@ object Server4Client {
     /** The site moves between addresses: the first that answers is used. */
     val DEFAULT_URLS = listOf("https://bdhdmusic23.hair", "https://bdhdmusic23.casa", "https://bdhdmusic23.com")
 
-    private val http = OkHttpClient.Builder().dns(SmartDns).addInterceptor(MultiNet)
+    private val http = OkHttpClient.Builder().dns(SmartDns).addInterceptor(CinedorApi).addInterceptor(MultiNet)
         .connectionPool(HttpPools.register(okhttp3.ConnectionPool()))
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -64,7 +64,8 @@ object Server4Client {
 
     private fun fetch(path: String): String? {
         if (!enabled) return null
-        val order = (listOfNotNull(working) + addresses).distinct()
+        // The Cinedor API (when set) is always tried first; then the address that answered last.
+        val order = ((if (CinedorApi.on) addresses.take(1) else emptyList()) + listOfNotNull(working) + addresses).distinct()
         for (base in order) {
             val req = Request.Builder().url(base + path)
                 .header("Accept", "application/json")

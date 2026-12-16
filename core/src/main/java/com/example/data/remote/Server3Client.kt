@@ -30,7 +30,7 @@ object Server3Client {
     const val DEFAULT_URL = "https://serverofficial3.cinedor.workers.dev"
     private const val ID_PREFIX = "s3:"
 
-    private val http = OkHttpClient.Builder().dns(SmartDns).addInterceptor(MultiNet)
+    private val http = OkHttpClient.Builder().dns(SmartDns).addInterceptor(CinedorApi).addInterceptor(MultiNet)
         .connectionPool(HttpPools.register(okhttp3.ConnectionPool()))
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)

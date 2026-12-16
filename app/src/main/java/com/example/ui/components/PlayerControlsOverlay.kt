@@ -256,6 +256,13 @@ internal fun CinedorPlayerControlsOverlay(
     var translateLabel by remember { mutableStateOf("") }
     var controlsVisible by remember { mutableStateOf(true) }
     var isHolding2x by remember { mutableStateOf(false) }
+    // The player is rebuilt when the quality, episode, server or subtitle changes. Gesture
+    // handlers live longer than that, so they must always call the newest callbacks.
+    val holdSpeedNow by androidx.compose.runtime.rememberUpdatedState(onHoldSpeed)
+    val seekByNow by androidx.compose.runtime.rememberUpdatedState(onSeekBy)
+    val togglePlayNow by androidx.compose.runtime.rememberUpdatedState(onTogglePlayPause)
+    val pinchNow by androidx.compose.runtime.rememberUpdatedState(onPinchZoom)
+    var skipNextTap by remember { mutableStateOf(false) }
     val skipSec = AppSettings.doubleTapSkipSec
     val skipMs = skipSec * 1000L
     val rewindIcon = when (skipSec) {
@@ -340,7 +347,7 @@ internal fun CinedorPlayerControlsOverlay(
                             val a = down[0].position
                             val b = down[1].position
                             val span = (a - b).getDistance()
-                            if (twoFingers && lastSpan > 0f && span > 0f) onPinchZoom(span / lastSpan)
+                            if (twoFingers && lastSpan > 0f && span > 0f) pinchNow(span / lastSpan)
                             lastSpan = span
                             twoFingers = true
                             event.changes.forEach { it.consume() }
@@ -377,25 +384,49 @@ internal fun CinedorPlayerControlsOverlay(
                 }
             }
             .pointerInput(isLocked) {
-                detectTapGestures(
-                    onPress = {
-                        tryAwaitRelease()
-                        if (isHolding2x) {
+                if (isLocked) return@pointerInput
+                // Hold for 2x. Its own detector: a slightly shaky finger, or the swipe detector
+                // seeing tiny movement, no longer cancels the hold.
+                val slop = 18.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var holding = false
+                    var cancelled = false
+                    val stillDown = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull { it.id == down.id }
+                            if (c == null || !c.pressed || ev.changes.count { it.pressed } > 1) { cancelled = true; break }
+                            if ((c.position - down.position).getDistance() > slop) { cancelled = true; break }
+                        }
+                    }
+                    if (stillDown == null && !cancelled && AppSettings.holdFor2x) {
+                        holding = true
+                        skipNextTap = true
+                        isHolding2x = true
+                        holdSpeedNow(true)
+                    }
+                    if (holding) {
+                        try {
+                            do {
+                                val ev = awaitPointerEvent()
+                            } while (ev.changes.any { it.id == down.id && it.pressed })
+                        } finally {
                             isHolding2x = false
-                            onHoldSpeed(false)
+                            holdSpeedNow(false)
                         }
-                    },
-                    onLongPress = {
-                        if (AppSettings.holdFor2x && !isLocked) {
-                            isHolding2x = true
-                            onHoldSpeed(true)
-                        }
-                    },
+                    }
+                }
+            }
+            .pointerInput(isLocked) {
+                detectTapGestures(
                     onTap = {
+                        if (skipNextTap) { skipNextTap = false; return@detectTapGestures }
                         controlsVisible = !controlsVisible
                         interactionTick++
                     },
                     onDoubleTap = { offset ->
+                        skipNextTap = false
                         if (isLocked) {
                             controlsVisible = true
                             interactionTick++
@@ -404,19 +435,19 @@ internal fun CinedorPlayerControlsOverlay(
                         val fraction = offset.x / containerWidthPx.toFloat()
                         when {
                             fraction < 0.36f -> {
-                                onSeekBy(-AppSettings.doubleTapSkipSec * 1000L)
+                                seekByNow(-AppSettings.doubleTapSkipSec * 1000L)
                                 seekFeedbackRight = false
                                 seekFeedbackText = "-${AppSettings.doubleTapSkipSec}s"
                                 seekFeedbackTick++
                             }
                             fraction > 0.64f -> {
-                                onSeekBy(AppSettings.doubleTapSkipSec * 1000L)
+                                seekByNow(AppSettings.doubleTapSkipSec * 1000L)
                                 seekFeedbackRight = true
                                 seekFeedbackText = "+${AppSettings.doubleTapSkipSec}s"
                                 seekFeedbackTick++
                             }
                             else -> {
-                                onTogglePlayPause()
+                                togglePlayNow()
                                 controlsVisible = true
                                 interactionTick++
                             }

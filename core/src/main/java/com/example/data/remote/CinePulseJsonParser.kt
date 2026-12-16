@@ -480,15 +480,21 @@ object CinePulseJsonParser {
                 if (score1.isNotBlank() || score2.isNotBlank()) "${score1.ifBlank { "0" }} - ${score2.ifBlank { "0" }}" else "VS"
             }
 
-            val status = obj.firstNonBlank("statusText", "status", "matchStatus", "state")
-            val isLive = obj.optBoolean("isLive", false) ||
+            val rawStatus = obj.firstNonBlank("statusText", "status", "matchStatus", "state")
+            // MovieBox marks finished games with statusLive = 3 ("MatchEnded").
+            val ended = obj.optInt("statusLive", -1) == 3 || SportsTidy.looksEnded(rawStatus)
+            val status = if (ended) "Ended" else rawStatus
+            val isLive = !ended && (obj.optBoolean("isLive", false) ||
                 status.contains("live", ignoreCase = true) ||
-                status.contains("playing", ignoreCase = true)
+                status.contains("living", ignoreCase = true) ||
+                status.contains("playing", ignoreCase = true) ||
+                status.contains("progress", ignoreCase = true))
 
             out.add(
                 SportsMatch(
                     id = obj.firstNonBlank("id", "matchId").ifBlank { "${homeName}_${awayName}_$i" },
-                    league = obj.firstNonBlank("league", "leagueName", "tournament", "competition").ifBlank { "Live Sports" },
+                    league = obj.firstNonBlank("league", "leagueName", "tournament", "competition")
+                        .ifBlank { obj.firstNonBlank("type", "sportType").replaceFirstChar { it.uppercase() } },
                     homeTeam = homeName.ifBlank { "Home" },
                     awayTeam = awayName.ifBlank { "Away" },
                     homeLogo = team1Obj?.extractImageUrl("logo", "avatar", "icon", "image").orEmpty(),
@@ -496,6 +502,7 @@ object CinePulseJsonParser {
                     scoreText = scoreText,
                     statusText = status.ifBlank { if (isLive) "LIVE" else "Upcoming" },
                     startTime = obj.firstNonBlank("startTime", "time", "kickoff", "date"),
+                    endTime = obj.firstNonBlank("endTime"),
                     isLive = isLive,
                     streamUrl = obj.firstNonBlank("streamUrl", "url", "playUrl", "liveUrl", "hlsUrl", "m3u8", "playPath")
                         .takeIf { it.startsWith("http") } ?: findStreamUrl(obj, 0)

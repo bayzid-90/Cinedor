@@ -394,7 +394,9 @@ fun HomeScreen(
                                 SectionHeaderRow(title = "Live")
                                 Spacer(modifier = Modifier.height(10.dp))
                             }
-                            if (feed.sportsMatches.isEmpty()) {
+                            // Tidy again here so an old saved feed can't bring back finished games.
+                            val shownMatches = com.example.data.remote.SportsTidy.tidy(feed.sportsMatches)
+                            if (shownMatches.isEmpty()) {
                                 item(key = "sports_empty") {
                                     Text(
                                         text = "No live matches scheduled right now. Check back soon.",
@@ -404,7 +406,7 @@ fun HomeScreen(
                                     )
                                 }
                             } else {
-                                items(feed.sportsMatches.distinctBy { it.id }, key = { it.id }) { match ->
+                                items(shownMatches, key = { it.id }) { match ->
                                     SportsMatchCard(
                                         match = match,
                                         onClick = { onSportsClick(match) },
@@ -572,7 +574,10 @@ fun HomeScreen(
                                         watchlistIds = watchlistIds,
                                         onPlayClick = onOpenMedia,
                                         onToggleWatchlist = onToggleWatchlist,
-                                        onTint = { heroTint = it }
+                                        onTint = { heroTint = it },
+                                        // Sponsored posters from the Admin panel (none for Premium users).
+                                        sponsored = if (com.example.ui.components.PremiumState.isActive) emptyList()
+                                            else com.example.ui.components.RemoteConsole.config?.sponsored.orEmpty()
                                     )
                                     Spacer(modifier = Modifier.height(14.dp))
                                 }
