@@ -3,12 +3,15 @@
 import {
   cfg, loadConfig, sectionOn, store, enc, merge, s2Home, s2List, s2Search, s2Detail, s2Qualities,
   s4List, s4Detail, findOnS2, findOnS3, isAdultTitle, searchAll, s1Home, s1Detail, s3List, s3Detail, channels, cleanName, yearOf, langOf, isDub, storyEdit,
-  webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey, infoFor, ratingFor, rtFor, rtLinks, rtList, rtTitle, s1Genre, keyOf, onlyAnime, adultList,
+  webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey, infoFor, ratingFor, rtFor, rtLinks, rtList, rtTitle, s1Genre, keyOf, onlyAnime, adultList, s1Total,
 } from "./api.js";
 import { play, qNum, closePlayer, preparePlayer } from "./player.js";
 
 const view = document.getElementById("view");
 const PHONE_APK = "/app.apk";
+// The website shows the catalog only: no video plays and nothing downloads here, every title is
+// watched in the Cinedor app (the owner's choice). Set to true to bring playing back.
+const WEB_PLAY = false;
 const TV_APK = "/tv.apk";
 const PKG = "com.aistudio.cinepulse.kxmrvq";
 
@@ -180,7 +183,7 @@ const CHIPS = [
   ["#/anime", "Anime", "#f5c518"], ["#/c/hindi", "Hindi", "#ff8a3d"], ["#/c/hollywood", "Hollywood", "#6ea8ff"],
   ["#/c/south", "South Hindi", "#ff6b6b"], ["#/bangla", "Bangla", "#22c55e"], ["#/c/korean", "Korean", "#f472b6"],
   ["#/series", "Web Series", "#a78bfa"], ["#/movies", "Movies", "#38bdf8"], ["#/tv", "Live TV", "#ef4444", "live"],
-  ["#/c/adult", "18+", "#e50914"], ["#/list", "My List", "#94a3b8"], ["#/howto", "How to Download", "#22d3ee", "info"],
+  ["#/c/adult", "18+", "#e50914"], ["#/list", "My List", "#94a3b8"],
 ];
 function catChips() {
   return '<nav class="cats" aria-label="Categories">' + CHIPS.map(([href, label, color, kind]) =>
@@ -193,12 +196,11 @@ async function home() {
   const notice = cfg.raw.announcement;
   view.innerHTML =
     catChips() +
-    '<section class="hero" id="hero"><div class="skel" style="height:100%;aspect-ratio:auto;border-radius:0"></div></section>' +
     '<div id="rows"></div>';
   const rows = document.getElementById("rows");
   const plan = [];
   const cont = store.get("cd_cont", []);
-  if (sectionOn("continueWatching") && cont.length) plan.push({ id: "cont", title: "Continue Watching", items: Promise.resolve(cont), more: "#/list" });
+  if (WEB_PLAY && sectionOn("continueWatching") && cont.length) plan.push({ id: "cont", title: "Continue Watching", items: Promise.resolve(cont), more: "#/list" });
   // New uploads as a big grid, the Admin's pinned titles first.
   const pinned = (cfg.raw.pinned || []).filter((p) => p && p.title);
   const s2h = s2Home();
@@ -230,10 +232,17 @@ async function home() {
         card(it, r.id === "cont" && it.pct ? '<span class="bar"><i style="width:' + Math.round(it.pct * 100) + '%"></i></span>' : "")).join("");
     });
   }
-  s2List(1).then((r) => { const el = document.getElementById("newCount"); if (el && r.total > 100) { el.textContent = (Math.floor(r.total / 100) * 100).toLocaleString("en-US") + "+"; el.hidden = false; } });
-  // Hero: the newest titles with a poster.
-  s2h.then((items) => hero(items.filter((x) => x.poster && !x.adult).slice(0, 7)));
+  // Titles on the site: the biggest server's own count (the others share most of their titles with it),
+  // so the number is never more than what is really there.
+  Promise.all([s2List(1).then((r) => r.total || 0).catch(() => 0), s1Total().catch(() => 0)]).then(([a, b]) => {
+    const el = document.getElementById("newCount");
+    const n = Math.max(a, b);
+    if (el && n > 100) { el.textContent = (n >= 1e5 ? Math.floor(n / 1000) * 1000 : Math.floor(n / 100) * 100).toLocaleString("en-US") + "+ titles"; el.hidden = false; }
+  });
+  // (No sliding poster banner on top: the user asked for none.)
+  clearInterval(heroTimer);
   if (notice && notice.enabled && notice.message && store.get("cd_seen_notice", "") !== notice.id) showNotice(notice);
+  setTimeout(() => { if (document.getElementById("rows")) appPopup(); }, 5000);
 }
 
 async function pinnedItems(pins) {
@@ -252,6 +261,56 @@ function showNotice(n) {
     ' <button class="btn" style="height:34px;margin-top:8px" type="button">' + esc(n.buttonText || "OK") + "</button>";
   el.hidden = false;
   el.querySelector("button").onclick = () => { el.hidden = true; store.set("cd_seen_notice", n.id || "x"); };
+}
+
+// ---------- "Get the app" popup ----------
+// Shown on Home a few seconds after the page opens, at most once in two days. Two phone frames
+// on top show real posters from the site.
+function appPopup() {
+  if (document.getElementById("appPop") || Date.now() - store.get("cd_apppop", 0) < 2 * 864e5) return;
+  const released = Date.now() >= releaseAt();
+  s2Home().then((list) => {
+    const ps = list.filter((x) => x.poster && !x.adult).slice(0, 7);
+    if (ps.length < 3 || !document.getElementById("rows") || document.getElementById("appPop")) return;
+    store.set("cd_apppop", Date.now());
+    const img = (it, w) => '<img src="' + esc(thumb(it.poster, w)) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()">';
+    const feats = [
+      [icon.tv, "Live TV channels, one tap away"],
+      [icon.bolt, "Every quality up to 4K · Bangla, Hindi, English audio"],
+      [icon.down, "Download movies and episodes, watch offline"],
+      [icon.play, "Every Cinedor server in one place"],
+    ];
+    const el = document.createElement("div");
+    el.id = "appPop";
+    el.className = "app-pop";
+    el.innerHTML = '<div class="ap-card" role="dialog" aria-modal="true" aria-label="Get the Cinedor app">' +
+      '<button class="ap-x" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
+      '<div class="ap-top">' +
+        '<div class="ap-phone back"><div class="ap-bar"><img src="/assets/logo.png" alt=""><b>Cinedor</b></div><div class="ap-grid">' + ps.slice(3, 7).map((it) => img(it, 160)).join("") + "</div></div>" +
+        '<div class="ap-phone front"><div class="ap-bar"><img src="/assets/logo.png" alt=""><b>Cinedor</b></div><div class="ap-hero">' + img(ps[0], 360) +
+          '<div class="ap-hero-t"><b>' + esc(ps[0].name) + "</b><span>" + icon.play + " Watch Now</span></div></div>" +
+          '<div class="ap-row">' + ps.slice(1, 3).map((it) => img(it, 160)).join("") + "</div></div>" +
+        '<span class="ap-live"><i></i>Live TV inside</span>' +
+      "</div>" +
+      '<div class="ap-body"><p class="ap-kicker">THE CINEDOR APP</p>' +
+      "<h2>Everything you watch here, <em>better</em> in the app.</h2>" +
+      "<p class=\"ap-sub\">Faster and smoother on your phone, and free.</p>" +
+      '<ul class="ap-list">' + feats.map((f) => '<li><span class="ic">' + f[0] + "</span>" + esc(f[1]) + "</li>").join("") + "</ul>" +
+      '<div class="ap-actions">' + (released
+        ? '<a class="btn red ap-go" href="' + PHONE_APK + '">' + icon.down + " Get the free app</a>"
+        : '<a class="btn red ap-go" href="#/app">' + icon.phone + " See the release time</a>") +
+      '<button class="ap-later" type="button">Not now</button></div>' +
+      '<p class="ap-foot"><b>Free</b> · No signup · No Play Store needed</p></div></div>';
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add("on"));
+    const close = () => { el.classList.remove("on"); setTimeout(() => el.remove(), 250); document.removeEventListener("keydown", esc1); };
+    const esc1 = (e) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", esc1);
+    el.querySelector(".ap-x").onclick = close;
+    el.querySelector(".ap-later").onclick = close;
+    el.querySelector(".ap-go").addEventListener("click", () => setTimeout(close, 300));
+    el.addEventListener("click", (e) => { if (e.target === el) close(); });
+  }).catch(() => {});
 }
 
 let heroTimer = 0;
@@ -562,6 +621,8 @@ function watchMode() {
   }
   requestAnimationFrame(() => watch.scrollIntoView({ behavior: "smooth", block: "start" }));
 }
+// A server that does not answer must not keep the page loading: give up on it after a while.
+const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((ok) => setTimeout(() => ok(null), ms))]);
 async function titlePage(src, path) {
   setNav("");
   const base = known.get(src + ":" + path) || store.get("cd_list", []).concat(store.get("cd_cont", [])).find((x) => x.src === src && x.path === path);
@@ -569,35 +630,35 @@ async function titlePage(src, path) {
   const token = route.token;
   let it = base, d = null, playable = null, rtDirect = null;
   if (src === "s2") {
-    d = await s2Detail(path);
+    d = await within(s2Detail(path), 20000);
     if (d) it = it || { src, id: path, path, title: d.title, name: cleanName(d.title), year: yearOf(d.title), poster: d.poster, kind: path.startsWith("/series/") ? "series" : "movie", lang: langOf(d.title), dub: isDub(d.title) };
     playable = d && { path, detail: d };
   } else if (src === "s1") {
-    const m = await s1Detail(path);
+    const m = await within(s1Detail(path), 15000);
     if (m) { it = it || m.item; it.rating = it.rating || m.item.rating; d = { synopsis: m.synopsis, poster: m.item.poster, country: m.country }; }
     if (it) {
-      const twin = await findOnS2(it);
-      if (twin) { const td = await s2Detail(twin.path); if (td) playable = { path: twin.path, detail: td }; }
+      const twin = WEB_PLAY ? await within(findOnS2(it), 9000) : null;
+      if (twin) { const td = await within(s2Detail(twin.path), 12000); if (td) playable = { path: twin.path, detail: td }; }
     }
   } else if (src === "rt") {
-    const r = await rtTitle(path);
+    const r = await within(rtTitle(path), 15000);
     if (r && r.item) {
       it = { ...r.item, ...(it || {}) };
       d = { synopsis: r.item.story, poster: r.item.poster };
       rtDirect = r.rt;
-      const twin = await findOnS2(it);
-      if (twin) { const td = await s2Detail(twin.path); if (td) playable = { path: twin.path, detail: td }; }
+      const twin = WEB_PLAY ? await within(findOnS2(it), 9000) : null;
+      if (twin) { const td = await within(s2Detail(twin.path), 12000); if (td) playable = { path: twin.path, detail: td }; }
     }
   } else if (src === "s3") {
-    const b3 = await s3Detail(path);
+    const b3 = await within(s3Detail(path), 15000);
     if (b3) { it = { ...(it || {}), ...b3 }; d = { poster: b3.poster }; }
   } else {
-    d = await s4Detail(path);
+    d = await within(s4Detail(path), 15000);
     const x = d && d.item;
     if (x) it = it || { src, id: x.id, path, title: x.title, name: cleanName(d.title || x.title), year: x.year, poster: x.poster, kind: x.type === "series" ? "series" : "movie", lang: langOf(x.title), dub: isDub(x.title) };
     if (it) {
-      const twin = await findOnS2(it);
-      if (twin) { const td = await s2Detail(twin.path); if (td) playable = { path: twin.path, detail: td }; }
+      const twin = WEB_PLAY ? await within(findOnS2(it), 9000) : null;
+      if (twin) { const td = await within(s2Detail(twin.path), 12000); if (td) playable = { path: twin.path, detail: td }; }
     }
   }
   if (token !== route.token) return;
@@ -609,7 +670,7 @@ async function titlePage(src, path) {
   // The site's own text is often only "Download … in HEVC 1080p…": that is not a story.
   const siteText = (d && d.synopsis) || "";
   const story = storyEdit(it.title) || it.story || (/^download\b/i.test(siteText) ? "" : siteText);
-  const pd = playable && playable.detail;
+  const pd = WEB_PLAY && playable && playable.detail;
   // Seasons and episodes (Cinedor 2 lists every episode with its own video).
   const eps = (pd && pd.episodes || []).filter((e) => e.episode > 0);
   const isSeries = eps.length > 1 || (it.kind !== "movie" && eps.length > 0);
@@ -618,7 +679,7 @@ async function titlePage(src, path) {
   const lastKey = "cd_last:" + itemKey(it);
   const last = store.get(lastKey, null);
   if (last && seasons.includes(last.se)) state.se = last.se;
-  const s3files = src === "s3" ? it.files || [] : [];
+  const s3files = WEB_PLAY && src === "s3" ? it.files || [] : [];
   const metas = [it.rating && Number(it.rating) > 0 ? "IMDb " + Number(it.rating).toFixed(1) : "", d && d.country, it.year, it.dub ? (langBn(it.lang) + " Dubbed").trim() : langBn(it.lang), isSeries ? seasons.length + (seasons.length === 1 ? " season · " : " seasons · ") + eps.length + " episodes" : kindLabel[it.kind],
     ...((d && d.qualities) || []).slice(0, 3)].filter(Boolean);
   view.innerHTML =
@@ -644,13 +705,13 @@ async function titlePage(src, path) {
     (s3files.length ? '<section class="box" id="s3box"><h3>Download</h3><p class="note" style="margin-bottom:12px">Save the file, then watch it in any video player on your phone or computer.</p><div class="files">' +
       s3files.map((f, i) => '<div class="file"><div><b>' + esc(f.quality) + "</b><br><span>" + esc([langBn(it.lang), f.size].filter(Boolean).join(" · ") || "MP4") + '</span></div><div class="file-btns">' +
         '<a class="btn primary" href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer" download>' + icon.down + " Download</a></div></div>").join("") + "</div></section>" : "") +
-    (pd || s3files.length ? "" : '<section class="box" id="appbox"><h3>Watch in the Cinedor App</h3><p class="note">This video doesn’t play on the website, only in the Cinedor app.</p><div class="actions" style="margin-top:14px"><a class="btn primary" href="' + esc(appLink(it)) + '">' + icon.phone + " Open in App</a></div></section>") +
+    (pd || s3files.length ? "" : '<section class="box" id="appbox"><h3>Watch in the Cinedor App</h3><p class="note">Watch and download it in the Cinedor app, free, in every quality.</p><div class="actions" style="margin-top:14px"><a class="btn primary" href="' + esc(appLink(it)) + '">' + icon.phone + " Open in App</a></div></section>") +
     '<section class="box" id="langBox"><h3>Audio</h3><div class="audio-row" id="audioRow">' + audioLine(it) + "</div></section>" +
     '<section class="box" id="castBox" hidden><h3>Cast</h3><div class="cast" id="castRow"></div></section>' +
     '<section class="row" id="similar"></section>';
 
   // Nothing plays it here: the embed server's own web players, in an iframe.
-  if (!pd) (rtDirect && rtLinks(rtDirect.post, rtDirect.series ? 1 : 0).length ? Promise.resolve(rtDirect) : rtFor(it)).then((rt) => { if (rt && token === route.token) embedSetup(it, rt); }).catch(() => {});
+  if (!pd && WEB_PLAY) (rtDirect && rtLinks(rtDirect.post, rtDirect.series ? 1 : 0).length ? Promise.resolve(rtDirect) : rtFor(it)).then((rt) => { if (rt && token === route.token) embedSetup(it, rt); }).catch(() => {});
 
   // Rating, genre, story and cast from the same title on MovieBox.
   infoFor(it).then((m) => {
@@ -1070,7 +1131,7 @@ function router() {
   else if (parts[0] === "list") listPage();
   else if (parts[0] === "app") appPage();
   else if (parts[0] === "about") aboutPage();
-  else if (parts[0] === "howto") howtoPage();
+  else if (parts[0] === "howto") appPage();
   else notFound();
   view.focus({ preventScroll: true });
 }

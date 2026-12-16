@@ -1219,3 +1219,45 @@ body.sub main { padding-top: 10px !important; }
 /* 18+ mark in the poster's top-right corner (the quality tag makes room) */
 .card .b-18 { left: auto; right: 6px; top: 6px; transform: none; min-width: 0; height: 22px; padding: 0 7px; border-radius: 6px; font-size: 11px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
 .card.adult .b-q { display: none; }
+
+/* ---------- Get the app popup ---------- */
+.app-pop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.62); opacity: 0; transition: opacity 0.25s; }
+.app-pop.on { opacity: 1; }
+.ap-card { position: relative; width: 100%; max-width: 420px; max-height: calc(100dvh - 32px); overflow: auto; border-radius: 26px; background: var(--card); border: 1px solid var(--line, rgba(255,255,255,.1)); box-shadow: 0 24px 60px rgba(0,0,0,.55); transform: translateY(18px) scale(.98); transition: transform .25s; }
+.app-pop.on .ap-card { transform: none; }
+.ap-x { position: absolute; top: 12px; right: 12px; z-index: 3; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.14); background: rgba(10,10,14,.7); color: #fff; display: grid; place-items: center; }
+.ap-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.ap-top { position: relative; height: 250px; overflow: hidden; background: radial-gradient(120% 90% at 70% 10%, rgba(229,9,20,.45), transparent 60%), linear-gradient(160deg, #1d0a0c, #0d0d12 70%); }
+.ap-phone { position: absolute; width: 150px; border-radius: 22px; padding: 8px; background: #0b0b0f; border: 3px solid #2a2a33; box-shadow: 0 18px 40px rgba(0,0,0,.6); }
+.ap-phone.back { left: 26px; top: 46px; transform: rotate(-9deg); opacity: .85; }
+.ap-phone.front { right: 34px; top: 22px; width: 170px; transform: rotate(5deg); }
+.ap-bar { display: flex; align-items: center; gap: 5px; padding: 2px 4px 7px; }
+.ap-bar img { width: 14px; height: 14px; border-radius: 4px; }
+.ap-bar b { font-size: 10px; color: #fff; letter-spacing: .3px; }
+.ap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.ap-grid img, .ap-row img { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 7px; background: #1b1b22; display: block; }
+.ap-hero { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 4/5; background: #1b1b22; }
+.ap-hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ap-hero-t { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 7px 7px; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+.ap-hero-t b { display: block; color: #fff; font-size: 11px; line-height: 1.2; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-hero-t span { display: inline-flex; align-items: center; gap: 3px; font-size: 8px; font-weight: 700; color: #fff; background: var(--btn, #e50914); padding: 3px 6px; border-radius: 999px; }
+.ap-hero-t svg { width: 8px; height: 8px; }
+.ap-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 5px; }
+.ap-live { position: absolute; left: 16px; bottom: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: rgba(10,10,14,.82); border: 1px solid rgba(229,9,20,.5); color: #fff; font-weight: 700; font-size: 13px; }
+.ap-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--btn, #e50914); box-shadow: 0 0 0 4px rgba(229,9,20,.25); }
+.ap-body { padding: 20px 22px 22px; }
+.ap-kicker { margin: 0 0 8px; font-size: 12px; font-weight: 800; letter-spacing: 2.4px; color: var(--btn, #e50914); }
+.ap-body h2 { margin: 0 0 8px; font-size: 26px; line-height: 1.18; }
+.ap-body h2 em { font-style: normal; color: var(--btn, #e50914); }
+.ap-sub { margin: 0 0 16px; color: var(--muted, #a1a1aa); font-size: 15px; }
+.ap-list { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 10px; }
+.ap-list li { display: flex; align-items: center; gap: 12px; font-size: 14.5px; font-weight: 600; }
+.ap-list .ic { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: rgba(229,9,20,.12); color: var(--btn, #e50914); border: 1px solid rgba(229,9,20,.25); }
+.ap-list .ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ap-list .ic svg path[fill] { fill: currentColor; stroke: none; }
+.ap-actions { display: flex; align-items: center; gap: 10px; }
+.ap-go { flex: 1; height: 52px; justify-content: center; font-size: 16px; border-radius: 16px; }
+.ap-later { flex: none; height: 52px; padding: 0 14px; background: none; border: 0; color: var(--muted, #a1a1aa); font-weight: 700; font-size: 15px; }
+.ap-foot { margin: 14px 0 0; font-size: 13px; color: var(--muted, #a1a1aa); }
+.ap-foot b { color: var(--text, #fff); }
+@media (max-width: 360px) { .ap-phone.back { left: 8px; } .ap-phone.front { right: 12px; } .ap-body h2 { font-size: 23px; } }

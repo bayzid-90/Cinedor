@@ -365,6 +365,16 @@ export async function s1Genre(channelId, genre, sort, page) {
   });
   return r ? { items: clean(r.items), more: r.more } : { items: [], more: false };
 }
+// How many movies and series Cinedor 1 (MovieBox) lists in all (kept a day).
+export async function s1Total() {
+  const old = store.get("cd_s1total", null);
+  if (old && Date.now() - old.at < 864e5) return old.n;
+  await mbSession();
+  const [m, t] = await Promise.all([1, 2].map((ch) => mbFetch("/wefeed-h5api-bff/subject/filter", { channelId: ch, page: 1, perPage: 1, sort: "Latest" })));
+  const n = (Number(m && m.pager && m.pager.totalCount) || 0) + (Number(t && t.pager && t.pager.totalCount) || 0);
+  if (n) store.set("cd_s1total", { at: Date.now(), n });
+  return n;
+}
 export async function s1Search(q) {
   if (!cfg.s1On) return [];
   return cached("s1q" + q, 10, async () => {
@@ -661,12 +671,26 @@ export function merge(...lists) {
 const isGoogleThumb = (u) => GOOGLE_THUMB.test(u);
 
 // Looks for the same title on Cinedor 2 (it plays on the web).
+// A series is matched on its name and season (each season of a show has its own year there);
+// a movie on its name and year (one year either way: release vs. upload year).
+const noSeason = (t) => String(t || "").replace(/\s*\b(S(?:eason)?\s?\d{1,2}|Season\s*\d+)\b.*$/i, "").trim();
+const seasonWanted = (it) => seasonOf(it.title || "") || seasonOf(it.name || "") || Number((String(it.path || it.id || "").match(/-s(\d{1,2})$/) || [])[1]) || 0;
 export async function findOnS2(it) {
-  const hits = await s2Search(it.name);
+  const base = noSeason(it.name || cleanName(it.title));
+  const hits = await s2Search(base);
   const k = matchKey(it);
-  return hits.find((h) => matchKey(h) === k)
-    || hits.find((h) => keyOf(h.name) === keyOf(it.name) && (!h.year || !it.year || h.year === it.year) && seasonOf(h.title) === seasonOf(it.title))
-    || null;
+  const exact = hits.find((h) => matchKey(h) === k);
+  if (exact) return exact;
+  const want = keyOf(base);
+  const same = hits.filter((h) => keyOf(noSeason(h.name)) === want);
+  const series = it.kind !== "movie" || seasonWanted(it) > 0;
+  if (series) {
+    const shows = same.filter((h) => h.kind !== "movie" || seasonOf(h.title));
+    const se = seasonWanted(it);
+    return shows.find((h) => (seasonOf(h.title) || 1) === (se || 1)) || (se ? null : shows.sort((a, b) => (seasonOf(a.title) || 1) - (seasonOf(b.title) || 1))[0]) || null;
+  }
+  const y = Number(it.year) || 0;
+  return same.find((h) => h.kind === "movie" && (!y || !Number(h.year) || Math.abs(Number(h.year) - y) <= 1)) || null;
 }
 
 // Looks for the same movie on Cinedor 3. Its files carry a plain name (no other site's name in it),
@@ -797,8 +821,22 @@ export async function onlyAnime(items) {
 // Never: titles about force or about anyone who may be under 18.
 const NOT_OK = /\brap(e|ed|ist)\b|forced|\bforce\b|abuse|drugged|sleeping|\bteen|\byoung|school|student|college|campus|innocent|virgin|\bstep|sister|brother|daughter|\bniece|\bminor|\bkid|\bchild|\bbaby|\blittle\b|\bpetite\b|incest|family|teacher|tutor|schoolgirl/i;
 const DRAWN = /animation|anime|\bova\b|\bona\b|hentai|cartoon|3d\s*cg|\bcg\b|manga|doujin/i;
+const hostOf = (u) => (String(u || "").match(/^https?:\/\/([^/]+)/i) || [])[1] || "";
+// Picture hosts of anime / hentai sites, and hosts that only carry live-action 18+ films.
+const DRAWN_HOST = /myanimelist|wikia|nocookie|hentai|doujin|animeoshi|pmgstatic|anilist|kitsu|anidb/i;
+const LIVE_HOST = /xprimehub|themoviedb|tmdb\.org|atrangii|ullu|kooku|primeplay|rogmovies|maza18|imageflix/i;
+// Japanese-looking names ("Akane wa Tsumare...", "Hitori Tsuma"): in this list they are hentai.
+const JAPANESE = /tsu|\bshi|chi\b|ryo|kyo|\b(no|wa|ga|wo|ni|de|to|ka)\b|(zuma|suke|hime|chan|kun|sama|sensei|onee|nii)\b/i;
 async function noAnimation(items) {
-  const left = items.filter((it) => !NOT_OK.test((it.title || "") + " " + (it.path || "")) && !DRAWN.test((it.title || "") + " " + (it.path || "") + " " + (it.poster || "")));
+  const left = items.filter((it) => {
+    const t = (it.title || "") + " " + (it.path || "");
+    return !NOT_OK.test(t) && !DRAWN.test(t + " " + (it.poster || "")) && !DRAWN_HOST.test(hostOf(it.poster)) && !JAPANESE.test(it.name || it.title || "");
+  });
   const { memo } = await alVerdicts(left);
-  return left.filter((it) => { const k = alKey(it.name || it.title); return k && k in memo && memo[k] === false; });
+  return left.filter((it) => {
+    const k = alKey(it.name || it.title);
+    if (k && k in memo) return memo[k] === false;
+    // AniList could not be asked: only films whose picture comes from a live-action 18+ host.
+    return LIVE_HOST.test(hostOf(it.poster));
+  });
 }
