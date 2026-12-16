@@ -582,7 +582,7 @@ fun DetailPlayerScreen(
                                 if (seasonCount > 0) add("$seasonCount Season${if (seasonCount > 1) "s" else ""}")
                                 else if (detail?.durationText?.isNotBlank() == true) add(detail.durationText)
                             },
-                            genres = displayItem.genres.filter { it.isNotBlank() }.let { if (infoExpanded) it else it.take(3) },
+                            genres = displayItem.genres.filter { it.isNotBlank() },
                             oneLine = !infoExpanded
                         )
                         androidx.compose.animation.AnimatedVisibility(
@@ -1406,10 +1406,18 @@ private fun InfoChips(rating: String, parts: List<String>, genres: List<String> 
     val shape = RoundedCornerShape(10.dp)
     // One straight line (slides sideways if long); all of it wraps open after "More".
     val wrap: @Composable (@Composable () -> Unit) -> Unit = { content ->
+        // The line runs to both screen edges (past the page's 16dp margin) and slides sideways.
         if (oneLine) Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.horizontalScroll(rememberScrollState())
+            modifier = Modifier
+                .layout { m, c ->
+                    val edge = 16.dp.roundToPx()
+                    val p = m.measure(c.copy(minWidth = c.maxWidth + edge * 2, maxWidth = c.maxWidth + edge * 2))
+                    layout(c.maxWidth, p.height) { p.place(-edge, 0) }
+                }
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
         ) { content() }
         else FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),

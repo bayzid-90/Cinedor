@@ -164,6 +164,15 @@ object DlnaCast {
         } catch (_: Exception) { false } finally { c.disconnect() }
     }
 
+    /** The DLNA TV last sent a video, so it can be stopped. */
+    var last: DlnaDevice? = null
+
+    suspend fun stop(): Boolean = withContext(Dispatchers.IO) {
+        val d = last ?: return@withContext false
+        last = null
+        soap(d, "Stop", "<InstanceID>0</InstanceID>")
+    }
+
     suspend fun cast(d: DlnaDevice, url: String, title: String): Boolean = withContext(Dispatchers.IO) {
         val mime = if (url.contains(".m3u8", true)) "application/vnd.apple.mpegurl" else "video/mp4"
         val didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
@@ -171,6 +180,7 @@ object DlnaCast {
             "<dc:title>${esc(title)}</dc:title><upnp:class>object.item.videoItem</upnp:class>" +
             "<res protocolInfo=\"http-get:*:$mime:*\">${esc(url)}</res></item></DIDL-Lite>"
         soap(d, "Stop", "<InstanceID>0</InstanceID>")
+        last = d
         val set = soap(d, "SetAVTransportURI",
             "<InstanceID>0</InstanceID><CurrentURI>${esc(url)}</CurrentURI><CurrentURIMetaData>${esc(didl)}</CurrentURIMetaData>")
         set && soap(d, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
@@ -223,6 +233,33 @@ fun CastSheet(
                         .clickable(enabled = !scanning) { scanTick++ },
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Rounded.Refresh, "Refresh", tint = TextPrimary, modifier = Modifier.size(20.dp)) }
+            }
+            // Something is playing on a TV: one tap stops it there.
+            var castingOn by remember { mutableStateOf(GoogleCast.activeName(context) ?: DlnaCast.last?.name) }
+            castingOn?.let { tvName ->
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CinetorRed.copy(alpha = 0.12f))
+                        .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Cast, null, tint = CinetorRed, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Playing on TV", color = TextMuted, fontSize = 11.sp)
+                        Text(tvName, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(20.dp)).background(CinetorRed)
+                            .clickable {
+                                GoogleCast.stop(context)
+                                scope.launch { DlnaCast.stop() }
+                                castingOn = null
+                                Toast.makeText(context, "Stopped casting", Toast.LENGTH_SHORT).show()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) { Text("Stop", color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                }
             }
             Spacer(Modifier.height(16.dp))
             Text("Nearby Smart TVs & Receivers", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

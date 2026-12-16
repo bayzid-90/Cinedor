@@ -30,6 +30,17 @@ object GoogleCast {
         MediaRouteSelector.Builder().addControlCategory(CastMediaControlIntent.categoryForCast(APP_ID)).build()
     }
 
+    /** The TV a video is being cast to right now, or null. */
+    fun activeName(c: Context): String? = runCatching {
+        context(c)?.sessionManager?.currentCastSession?.takeIf { it.isConnected }?.castDevice?.friendlyName
+    }.getOrNull()
+
+    /** Stops the video on the TV and lets the TV go. */
+    fun stop(c: Context) {
+        runCatching { context(c)?.sessionManager?.endCurrentSession(true) }
+        runCatching { MediaRouter.getInstance(c).unselect(MediaRouter.UNSELECT_REASON_STOPPED) }
+    }
+
     /** Sends the video to the TV; [done] gets true once the TV accepted it. Runs on the main thread. */
     fun cast(context: Context, route: MediaRouter.RouteInfo, url: String, title: String, done: (Boolean) -> Unit) {
         val cc = context(context) ?: return done(false)
