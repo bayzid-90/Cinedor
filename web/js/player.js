@@ -18,6 +18,7 @@ const pBack10 = $("pBack10"), pFwd10 = $("pFwd10"), pSubFile = $("pSubFile");
 let hls = null;
 let now = null; // { key, options, cur, live, lang, dl, onNext, onProgress }
 let lastSave = 0;
+let loadTimer = 0;
 let backTo = null;
 
 export const qNum = (q) => {
@@ -82,7 +83,7 @@ export function play(title, options, extra = {}) {
   subPick = store.get("cd_sub_on", false) ? "auto" : "off";
   const seen = new Set();
   const list = options.filter((o) => o && o.url && !seen.has(o.url) && seen.add(o.url));
-  now = { key: extra.key, dl: extra.dl || [], options: list, live: !!extra.live, lang: extra.lang || langIn(title), onNext: extra.onNext, onProgress: extra.onProgress, cur: -1 };
+  now = { key: extra.key, dl: extra.dl || [], options: list, live: !!extra.live, lang: extra.lang || langIn(title), onNext: extra.onNext, onProgress: extra.onProgress, onFail: extra.onFail, cur: -1 };
   list.sort((a, b) => rank(a) - rank(b));
   if (!list.length) {
     pDown.hidden = true;
@@ -550,16 +551,23 @@ function load(i, at, tries, direct, chosen) {
   if (now.live || opt.noCors) video.removeAttribute("crossorigin"); else video.crossOrigin = "anonymous";
   lastSubHtml = "";
   pSub.innerHTML = "";
-  const fail = () => {
+  const fail = (stuck) => {
+    clearTimeout(loadTimer);
     if (!now || now.cur !== i) return;
     // A copy that refuses CORS: try it once more without (sound boost then stays off for it).
-    if (!opt.hls && !opt.noCors && !now.live && !fx) { opt.noCors = true; load(i, at, tries, direct, chosen); return; }
+    if (stuck !== true && !opt.hls && !opt.noCors && !now.live && !fx) { opt.noCors = true; load(i, at, tries, direct, chosen); return; }
     if (opt.hls && direct === false && window.Hls && Hls.isSupported()) { load(i, at, tries, true, chosen); return; }
     // A copy the person picked that fails: say so instead of jumping elsewhere.
     if (!chosen && i + 1 < now.options.length && tries < 6) { load(i + 1, video.currentTime || at, tries + 1); return; }
+    // Every copy failed: the title page can still offer its other servers.
+    if (!chosen && now.onFail && !now.failed) { now.failed = true; now.onFail(); return; }
     msg(now && now.live ? "This channel isn’t playing right now. Try another channel, or watch in the Cinedor app." : "This video isn’t playing. Pick another quality, or watch in the Cinedor app.", true);
   };
+  // A copy that never starts (stuck on loading) is given up after a while so the next one is tried.
+  clearTimeout(loadTimer);
+  loadTimer = setTimeout(() => { if (now && now.cur === i && video.readyState < 1) fail(true); }, now.live ? 20000 : 10000);
   const ready = () => {
+    clearTimeout(loadTimer);
     if (!now || now.cur !== i) return;
     // Sound but no picture: this browser cannot show this copy.
     if (!now.live && video.videoWidth === 0 && video.videoHeight === 0 && !opt.hls) { fail(); return; }
@@ -622,7 +630,10 @@ video.addEventListener("playing", () => { if (!pMsg.classList.contains("err")) m
 video.addEventListener("ended", () => { if (now && now.onNext) now.onNext(); });
 pNext.addEventListener("click", () => { if (now && now.onNext) now.onNext(); });
 
+/** Every copy and every other server failed. */
+export function showFail() { msg("This video isn’t playing. Pick another quality, or watch in the Cinedor app.", true); }
 export function closePlayer() {
+  clearTimeout(loadTimer);
   if (box.hidden) return;
   const wasInline = box.classList.contains("inline");
   const holder = wasInline && box.parentElement ? box.parentElement.closest(".watch") : null;

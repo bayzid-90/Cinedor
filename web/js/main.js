@@ -5,13 +5,13 @@ import {
   s4List, s4Detail, findOnS2, findOnS3, isAdultTitle, searchAll, s1Home, s1Detail, s3List, s3Detail, channels, cleanName, yearOf, langOf, isDub, storyEdit,
   webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey, infoFor, ratingFor, rtFor, rtLinks, rtList, rtTitle, s1Genre, keyOf, onlyAnime, adultList, s1Total,
 } from "./api.js";
-import { play, qNum, closePlayer, preparePlayer } from "./player.js";
+import { play, qNum, closePlayer, preparePlayer, showFail } from "./player.js";
 
 const view = document.getElementById("view");
 const PHONE_APK = "/app.apk";
 // The website shows the catalog only: no video plays and nothing downloads here, every title is
 // watched in the Cinedor app (the owner's choice). Set to true to bring playing back.
-const WEB_PLAY = false;
+const WEB_PLAY = true;
 const TV_APK = "/tv.apk";
 const PKG = "com.aistudio.cinepulse.kxmrvq";
 
@@ -856,6 +856,13 @@ async function titlePage(src, path) {
       key: itemKey(it) + ":" + se + ":" + ep,
       onProgress: keep,
       onNext: isSeries && nextEp ? () => { state.ep = nextEp.episode; start(); } : null,
+      // No copy played here: try the same title on the embed servers before giving up.
+      onFail: () => within(rtDirect || rtFor(it), 12000).then((rt) => {
+        if (token !== route.token) return;
+        const pb2 = document.getElementById("playBtn");
+        if (rt && pb2 && rtLinks(rt.post, rt.series ? ep : 0).length) { toast("Trying another server…"); embedSetup(it, rt, { btn: pb2, ep }); }
+        else showFail();
+      }),
     });
   }
   const pb = document.getElementById("playBtn");
@@ -927,8 +934,9 @@ function shotView(url, at, name) {
 }
 
 // ---------- embed player (for titles only the embed server has) ----------
-function embedSetup(it, rt) {
-  const btn = document.getElementById("s4Jump") || document.getElementById("s3Play");
+// now: called when the site's own player could not play any copy; the embed servers open at once.
+function embedSetup(it, rt, now) {
+  const btn = (now && now.btn) || document.getElementById("s4Jump") || document.getElementById("s3Play");
   const watch = document.getElementById("watchBox");
   if (!btn || !watch) return;
   const app = document.getElementById("appbox");
@@ -937,8 +945,8 @@ function embedSetup(it, rt) {
   btn.innerHTML = icon.play + " Watch Now";
   const key = "cd_last:" + itemKey(it);
   const last = store.get(key, null);
-  const state = { ep: rt.series ? (last && last.ep <= rt.episodes ? last.ep : 1) : 0, srv: store.get("cd_srv", 0) };
-  if (rt.series) {
+  const state = { ep: rt.series ? (now && now.ep && now.ep <= rt.episodes ? now.ep : last && last.ep <= rt.episodes ? last.ep : 1) : 0, srv: store.get("cd_srv", 0) };
+  if (rt.series && !(now && document.getElementById("eps"))) {
     watch.insertAdjacentHTML("afterend", '<section class="box" id="embedEps"><h3>Episodes' + (rt.season ? " · Season " + rt.season : "") + '</h3><div class="chips" id="eps"></div></section>');
   }
   const drawEps = () => {
@@ -967,6 +975,7 @@ function embedSetup(it, rt) {
     watch.scrollIntoView({ behavior: "smooth", block: "center" });
   }
   btn.onclick = (e) => { e.preventDefault(); show(); };
+  if (now) { show(); return; }
   drawEps();
 }
 
