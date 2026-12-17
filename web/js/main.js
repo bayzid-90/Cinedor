@@ -1256,11 +1256,20 @@ document.addEventListener("click", (e) => {
   let host = "";
   try { host = new URL(url).hostname; } catch (err) {}
   // Only the film hosts get a Cinedor name (sw.js and /dl allow just those); any other file opens as it is.
-  if (navigator.serviceWorker && navigator.serviceWorker.controller && DL_HOSTS.test(host)) {
+  if (navigator.serviceWorker && DL_HOSTS.test(host)) {
     // Opened in this tab: the file is saved and the page stays. sw.js gives it the Cinedor name;
     // where the phone skips sw.js, /dl sends it to the host's file as it is.
     e.preventDefault();
     toast("Starting download…");
-    location.href = "/dl?u=" + encodeURIComponent(url) + "&n=" + encodeURIComponent(a.dataset.n || "Cinedor");
+    const go = () => { location.href = "/dl?u=" + encodeURIComponent(url) + "&n=" + encodeURIComponent(a.dataset.n || "Cinedor"); };
+    // First visit: sw.js may still be starting; wait a moment for it so the name is given.
+    if (navigator.serviceWorker.controller) go();
+    else {
+      let sent = false;
+      const once = () => { if (!sent) { sent = true; go(); } };
+      navigator.serviceWorker.addEventListener("controllerchange", once, { once: true });
+      navigator.serviceWorker.ready.then(() => setTimeout(once, navigator.serviceWorker.controller ? 0 : 1500)).catch(once);
+      setTimeout(once, 4000);
+    }
   } else { a.href = url; a.target = "_blank"; }
 }, true);
