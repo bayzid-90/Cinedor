@@ -83,7 +83,7 @@ export function play(title, options, extra = {}) {
   subPick = store.get("cd_sub_on", false) ? "auto" : "off";
   const seen = new Set();
   const list = options.filter((o) => o && o.url && !seen.has(o.url) && seen.add(o.url));
-  now = { key: extra.key, dl: extra.dl || [], options: list, live: !!extra.live, lang: extra.lang || langIn(title), onNext: extra.onNext, onProgress: extra.onProgress, onFail: extra.onFail, cur: -1 };
+  now = { key: extra.key, dl: extra.dl || [], options: list, live: !!extra.live, lang: extra.lang || langIn(title), onNext: extra.onNext, onProgress: extra.onProgress, onFail: extra.onFail, dlName: extra.dlName || title, cur: -1 };
   list.sort((a, b) => rank(a) - rank(b));
   if (!list.length) {
     pDown.hidden = true;
@@ -136,7 +136,7 @@ function drawDown() {
   const alt = now && now.dl.length ? now.dl.slice().sort((a, b) => Math.abs(qNum(a.quality) - q) - Math.abs(qNum(b.quality) - q))[0] : null;
   // Only a Recommended (plain-name) file downloads from the player; other copies are in the app.
   pDown.hidden = !o || now.live || !alt;
-  if (alt) pDown.href = alt.url;
+  if (alt) { pDown.href = alt.url; pDown.dataset.dl = alt.url; pDown.dataset.n = now.dlName + " " + (alt.quality || ""); }
 }
 function drawMenu() {
   drawChips();

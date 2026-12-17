@@ -704,7 +704,7 @@ async function titlePage(src, path) {
       "") +
     (s3files.length ? '<section class="box" id="s3box"><h3>Download</h3><p class="note" style="margin-bottom:12px">Save the file, then watch it in any video player on your phone or computer.</p><div class="files">' +
       s3files.map((f, i) => '<div class="file"><div><b>' + esc(f.quality) + "</b><br><span>" + esc([langBn(it.lang), f.size].filter(Boolean).join(" · ") || "MP4") + '</span></div><div class="file-btns">' +
-        '<a class="btn primary" href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer" download>' + icon.down + " Download</a></div></div>").join("") + "</div></section>" : "") +
+        '<a class="btn primary" href="' + esc(f.url) + '" data-dl="' + esc(f.url) + '" data-n="' + esc("Cinedor - " + it.name + (it.year ? " (" + it.year + ")" : "") + " " + f.quality) + '" rel="noopener noreferrer" download>' + icon.down + " Download</a></div></div>").join("") + "</div></section>" : "") +
     (pd || s3files.length ? "" : '<section class="box" id="appbox"><h3>Watch in the Cinedor App</h3><p class="note">Watch and download it in the Cinedor app, free, in every quality.</p><div class="actions" style="margin-top:14px"><a class="btn primary" href="' + esc(appLink(it)) + '">' + icon.phone + " Open in App</a></div></section>") +
     '<section class="box" id="langBox"><h3>Audio</h3><div class="audio-row" id="audioRow">' + audioLine(it) + "</div></section>" +
     '<section class="box" id="castBox" hidden><h3>Cast</h3><div class="cast" id="castRow"></div></section>' +
@@ -777,11 +777,25 @@ async function titlePage(src, path) {
 
   // Only the Recommended (plain-name) files download on the website; every other copy is in the app.
   const appHd = (head, text) => '<div class="app-hd"><div><b>' + head + "</b><span>" + text + '</span></div><a class="btn red" href="' + esc(appLink(it)) + '">' + icon.phone + " Open in App</a></div>";
+  // Downloads: every MP4 copy of the film or episode, saved with a Cinedor file name.
+  const fileRow = (quality, sub, url, name) => '<div class="file"><div><b>' + esc(quality) + "</b><br><span>" + esc(sub || "MP4") + "</span></div>" +
+    '<a class="btn primary" href="' + esc(url) + '" data-dl="' + esc(url) + '" data-n="' + esc(name) + '" rel="noopener noreferrer" download>' + icon.down + " Download</a></div>";
+  const dlBase = (se, ep) => "Cinedor - " + (isSeries ? epTitle(it, true, se, ep).replace(" · ", " ") : it.name + (it.year ? " (" + it.year + ")" : ""));
+  let filesAsk = 0;
   function filesFor(se, ep) {
     const box = document.getElementById("fileList");
     if (!box) return;
-    box.innerHTML = isSeries ? appHd("Download in the Cinedor App", "Episode downloads" + (ep ? " (S" + se + " E" + ep + ")" : "") + " are in the Cinedor app, in every quality.")
-      : '<div class="spin"></div>';
+    if (isSeries && !ep) { box.innerHTML = '<p class="note">Pick an episode to see its files here.</p>'; return; }
+    box.innerHTML = '<div class="spin"></div>';
+    const ask = ++filesAsk;
+    s2Qualities(playable.path, se, isSeries ? ep : 0).then((list) => {
+      if (ask !== filesAsk) return;
+      const files = list.filter((f) => f && f.url && !/m3u8/i.test(f.url)).sort((a, b) => qNum(b.quality) - qNum(a.quality));
+      box.hidden = false;
+      box.innerHTML = files.length ? (isSeries ? '<p class="note" style="margin-bottom:10px">Season ' + se + " · Episode " + ep + "</p>" : "") +
+        '<div class="files">' + files.map((f) => fileRow(f.quality || "HD", [langBn(it.lang), f.size].filter(Boolean).join(" · "), f.url, dlBase(se, ep) + " " + (f.quality || ""))).join("") + "</div>"
+        : appHd("Download in the Cinedor App", "Downloads for this " + (isSeries ? "episode" : "title") + " are in the Cinedor app.");
+    }).catch(() => { if (ask === filesAsk) box.innerHTML = appHd("Download in the Cinedor App", "Downloads are in the Cinedor app."); });
   }
   if (pd && !isSeries) filesFor(0, 0);
   // Screenshots taken from the video itself when the section comes into view.
@@ -805,14 +819,9 @@ async function titlePage(src, path) {
   const cleanReady = pd && !isSeries ? findOnS3(it).then((c) => {
     cleanFiles = (c && c.files) || [];
     const box = document.getElementById("cleanList");
-    const more = document.getElementById("fileList");
-    if (!cleanFiles.length) { if (more) more.innerHTML = appHd("Download in the Cinedor App", "Downloads for this title are in the Cinedor app, in every quality."); return; }
-    if (!box) return;
+    if (!cleanFiles.length || !box) return;
     box.innerHTML = '<p class="note" style="margin-bottom:10px">Recommended</p><div class="files" style="margin-bottom:14px">' + cleanFiles.map((f) =>
-      '<div class="file"><div><b>' + esc(f.quality) + "</b><br><span>" + esc([langBn(c.lang), f.size].filter(Boolean).join(" · ") || "MP4") + "</span></div>" +
-      '<a class="btn primary" href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer" download>' + icon.down + " Download</a></div>").join("") +
-      "</div>" + appHd("Want Full HD 1080p?", "Every quality is in the Cinedor app.");
-    if (more) more.hidden = true;
+      fileRow(f.quality, [langBn(c.lang), f.size].filter(Boolean).join(" · "), f.url, dlBase(0, 0) + " " + f.quality)).join("") + "</div>";
   }).catch(() => {}) : Promise.resolve();
   // Ask for the episode that would play next now, so Watch Now starts without waiting.
   if (pd && isSeries) { const e0 = last && last.se === state.se ? last.ep : (epList(state.se)[0] || {}).episode; if (e0) s2Qualities(playable.path, state.se, e0); }
@@ -850,7 +859,8 @@ async function titlePage(src, path) {
     countView(it);
     await Promise.race([cleanReady, new Promise((r) => setTimeout(r, 1500))]);
     play(title, opts, {
-      dl: cleanFiles,
+      dl: cleanFiles.concat(more.filter((f) => f.url && !/m3u8/i.test(f.url))),
+      dlName: dlBase(se, ep),
       lang: it.lang,
       inline: document.getElementById("inlineSlot"),
       key: itemKey(it) + ":" + se + ":" + ep,
@@ -1169,3 +1179,21 @@ ready.then(() => {
   const down = !!(cfg.raw.maintenance && cfg.raw.maintenance.enabled);
   if (!hadConfig || down !== wasDown) router();
 });
+
+// ---------- downloads with a Cinedor name ----------
+// sw.js names the file while it comes straight from its host. Without it, the host's own link is used.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest("a[data-dl]");
+  if (!a) return;
+  const url = a.dataset.dl;
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+    // A hidden frame opens the named file (links with "download" skip the worker in Chrome).
+    e.preventDefault();
+    const f = document.createElement("iframe");
+    f.hidden = true;
+    f.src = "/dl?u=" + encodeURIComponent(url) + "&n=" + encodeURIComponent(a.dataset.n || "Cinedor");
+    document.body.appendChild(f);
+    toast("Download started");
+  } else { a.href = url; a.target = "_blank"; }
+}, true);
