@@ -1,7 +1,7 @@
 // Cinedor website: pages and navigation (hash routes, so any static host works).
 { const fy = document.getElementById("footYear"); if (fy) fy.textContent = String(new Date().getFullYear()); }
 import {
-  cfg, loadConfig, sectionOn, store, enc, merge, s2Home, s2List, s2Search, s2Detail, s2Qualities, mkvOnly, dubsOnS2,
+  cfg, loadConfig, sectionOn, store, enc, merge, s2Home, s2List, s2Search, s2Detail, s2Qualities, mkvOnly, dubsOnS2, vixFor, vixUrl,
   s4List, s4Detail, findOnS2, findOnS3, isAdultTitle, searchAll, s1Home, s1Detail, s3List, s3Detail, channels, cleanName, yearOf, langOf, isDub, storyEdit,
   webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey, infoFor, ratingFor, rtFor, rtLinks, rtList, rtTitle, s1Genre, keyOf, onlyAnime, adultList, s1Total,
 } from "./api.js";
@@ -727,7 +727,12 @@ async function titlePage(src, path) {
     '<section class="row" id="similar"></section>';
 
   // Nothing plays it here: the embed server's own web players, in an iframe.
-  if (!pd && WEB_PLAY) (rtDirect && rtLinks(rtDirect.post, rtDirect.series ? 1 : 0).length ? Promise.resolve(rtDirect) : rtFor(it)).then((rt) => { if (rt && token === route.token) embedSetup(it, rt); }).catch(() => {});
+  if (!pd && WEB_PLAY) (rtDirect && rtLinks(rtDirect.post, rtDirect.series ? 1 : 0).length ? Promise.resolve(rtDirect) : rtFor(it)).then((rt) => {
+    if (token !== route.token) return;
+    if (rt) { embedSetup(it, rt); return; }
+    // Not on any of our servers: vixsrc's player, if it has the title.
+    vixFor(it).then((v) => { if (v && token === route.token) vixSetup(it, v); }).catch(() => {});
+  }).catch(() => {});
 
   // Rating, genre, story and cast from the same title on MovieBox.
   infoFor(it).then((m) => {
@@ -889,7 +894,10 @@ async function titlePage(src, path) {
         if (token !== route.token) return;
         const pb2 = document.getElementById("playBtn");
         if (rt && pb2 && rtLinks(rt.post, rt.series ? ep : 0).length) { toast("Trying another server…"); embedSetup(it, rt, { btn: pb2, ep }); }
-        else showFail();
+        else within(vixFor(it), 15000).then((v) => {
+          if (token !== route.token) return;
+          if (v && pb2) { toast("Trying another server…"); vixSetup(it, v, { btn: pb2, ep }); } else showFail();
+        });
       }),
     });
     // Films: other language copies (Hindi, Bangla dubbed…) go in the player's Audio menu.
@@ -1052,6 +1060,38 @@ function embedSetup(it, rt, now) {
   btn.onclick = (e) => { e.preventDefault(); show(); };
   if (now) { show(); return; }
   drawEps();
+}
+
+// ---------- vixsrc player (last try) ----------
+function vixSetup(it, v, now) {
+  const btn = (now && now.btn) || document.getElementById("s4Jump") || document.getElementById("s3Play");
+  const watch = document.getElementById("watchBox");
+  if (!btn || !watch) return;
+  const app = document.getElementById("appbox");
+  if (app) app.hidden = true;
+  btn.id = "embedBtn";
+  btn.innerHTML = icon.play + " Watch Now";
+  const tv = v.type === "tv";
+  const key = "cd_last:" + itemKey(it);
+  const last = store.get(key, null);
+  let ep = tv ? (now && now.ep) || (last && last.ep) || 1 : 0;
+  function show() {
+    closePlayer();
+    const title = epTitle(it, tv, v.season || 1, ep);
+    watch.hidden = false; watchMode();
+    watch.innerHTML = '<div class="embed-box"><div class="embed-bar"><b>' + esc(title) + '</b><button class="p-ic" type="button" id="embedClose" aria-label="Close">' +
+      '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>' +
+      '<div class="embed"><iframe src="' + esc(vixUrl(v, ep)) + '" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="origin" title="' + esc(title) + '"></iframe></div>' +
+      (tv ? '<div class="srv"><span>Episode ' + ep + '</span>' + (ep > 1 ? '<button class="chip" type="button" data-e="-1">Previous</button>' : "") + '<button class="chip" type="button" data-e="1">Next</button></div>' : "") +
+      '<p class="note">This is another site’s player. Every quality is in the Cinedor app.</p></div>';
+    watch.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => { ep = Math.max(1, ep + Number(b.dataset.e)); show(); }));
+    document.getElementById("embedClose").onclick = () => { watch.hidden = true; watch.innerHTML = '<div id="inlineSlot"></div>'; };
+    if (tv) store.set(key, { se: v.season || 1, ep });
+    countView(it);
+    watch.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  btn.onclick = (e) => { e.preventDefault(); show(); };
+  if (now) show();
 }
 
 // ---------- live tv ----------

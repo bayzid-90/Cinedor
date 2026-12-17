@@ -905,3 +905,46 @@ async function noAnimation(items) {
     return LIVE_HOST.test(hostOf(it.poster));
   });
 }
+
+// ---------- vixsrc (embed player, last try) ----------
+// vixsrc lists only its TMDB/IMDb numbers. A title's IMDb number comes from IMDb's search; both
+// are read through Netlify (/vx/, /imdb/) because neither lets another site read them directly.
+const VX = OVERRIDE.vx || "/vx";
+const IMDB = OVERRIDE.imdb || "/imdb";
+const vxLists = {};
+function vxList(type) {
+  if (!vxLists[type]) {
+    vxLists[type] = getJson(VX + "/list/" + type + "/?lang=", 30000).then((l) => {
+      const m = new Map();
+      (Array.isArray(l) ? l : []).forEach((x) => { if (x && x.imdb_id && x.tmdb_id) m.set(x.imdb_id, x.tmdb_id); });
+      if (!m.size) delete vxLists[type];
+      return m;
+    }).catch(() => { delete vxLists[type]; return new Map(); });
+  }
+  return vxLists[type];
+}
+/** {type: "movie"|"tv", tmdb, season} for a title vixsrc has, or null. */
+export async function vixFor(it) {
+  const series = it.kind !== "movie";
+  const raw = String(it.name || it.title || "");
+  const se = Number((String(it.title || raw).match(/\bS(\d{1,2})\b|season\s*(\d{1,2})/i) || [])[1] || (String(it.title || raw).match(/season\s*(\d{1,2})/i) || [])[1] || 1);
+  const base = raw.replace(/\s*\b(S\d{1,2}|Season\s*\d+)\b.*$/i, "").replace(/\s*\(\d{4}\)\s*$/, "").replace(/\s*\[[^\]]*\]/g, "").trim();
+  if (!base) return null;
+  const k = "cd_vx:" + keyOf(base) + "|" + (it.year || "") + "|" + (series ? "tv" : "movie");
+  const old = store.get(k, null);
+  if (old && Date.now() - old.at < 3 * 864e5) return old.v ? { ...old.v, season: se } : null;
+  const q = base.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
+  const d = await getJson(IMDB + "/" + (q[0] || "x") + "/" + encodeURIComponent(q) + ".json", 12000);
+  const want = keyOf(base), y = Number(it.year) || 0;
+  const kinds = series ? /tvSeries|tvMiniSeries/ : /^movie$|tvMovie/;
+  const hit = ((d && d.d) || []).find((h) => h.id && /^tt/.test(h.id) && kinds.test(h.qid || "") && keyOf(h.l) === want &&
+    (series || !y || !h.y || Math.abs(h.y - y) <= 1));
+  let v = null;
+  if (hit) {
+    const tmdb = (await vxList(series ? "tv" : "movie")).get(hit.id);
+    if (tmdb) v = { type: series ? "tv" : "movie", tmdb };
+  }
+  store.set(k, { at: Date.now(), v });
+  return v ? { ...v, season: se } : null;
+}
+export const vixUrl = (v, ep) => "https://vixsrc.to/" + (v.type === "tv" ? "tv/" + v.tmdb + "/" + (v.season || 1) + "/" + (ep || 1) : "movie/" + v.tmdb);
