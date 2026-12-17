@@ -14,6 +14,7 @@ const pQText = $("pQText"), pAText = $("pAText"), pSText = $("pSText"), pSub = $
 const pTap = $("pTap"), pFlash = $("pFlash"), pBig = $("pBig"), pPlay = $("pPlay"), pMute = $("pMute"), pTime = $("pTime"), pLive = $("pLive");
 const pSeek = $("pSeek"), pFill = $("pFill"), pBuf = $("pBuf"), pFull = $("pFull");
 const pBack10 = $("pBack10"), pFwd10 = $("pFwd10"), pSubFile = $("pSubFile");
+const pPromo = $("pPromo");
 
 let hls = null;
 let now = null; // { key, options, cur, live, lang, dl, onNext, onProgress }
@@ -90,7 +91,7 @@ export function play(title, options, extra = {}) {
     msg("This video isn’t available right now. Try again later or watch in the app.", true);
     return;
   }
-  const at = extra.key ? (store.get("cd_pos", {})[extra.key] || 0) : 0;
+  const at = extra.at > 0 ? extra.at : extra.key ? (store.get("cd_pos", {})[extra.key] || 0) : 0;
   load(0, at, 0);
   pClose.focus();
 }
@@ -153,7 +154,20 @@ function audioList() {
   if (at && at.length > 1) {
     return Array.from(at).map((t, i) => ({ name: trackName(t, i), on: t.enabled, pick: () => { Array.from(at).forEach((x, n) => (x.enabled = n === i)); } }));
   }
+  // Other language copies of the same film: picking one plays that copy from the same second.
+  if (now && now.dubs && now.dubs.length > 1) {
+    return now.dubs.map((d) => ({ name: d.name, on: d.path === now.dubPath, pick: () => { if (d.path !== now.dubPath && now.onDub) now.onDub(d, video.currentTime || 0); } }));
+  }
   return [{ name: (now && now.lang) || "Original", on: true, pick: () => {} }];
+}
+/** The film's language copies for the Audio menu (see dubsOnS2). */
+export function setDubs(list, onDub, current) {
+  if (!now || now.live) return;
+  now.dubs = list || [];
+  now.onDub = onDub;
+  now.dubPath = current;
+  drawChips();
+  drawMenu();
 }
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const AC = window.AudioContext || window.webkitAudioContext;
@@ -572,6 +586,7 @@ function load(i, at, tries, direct, chosen) {
     // Sound but no picture: this browser cannot show this copy.
     if (!now.live && video.videoWidth === 0 && video.videoHeight === 0 && !opt.hls) { fail(); return; }
     msg("");
+    promo();
     subAuto();
     drawMenu();
     if (at > 5 && !now.live) { try { video.currentTime = at; } catch (e) {} }
@@ -597,6 +612,52 @@ function load(i, at, tries, direct, chosen) {
     video.onerror = fail;
     video.src = opt.hls && !direct ? relay(opt.url, opt.ref) : opt.url;
   }
+}
+
+// "Watch in Full HD in the app": shown once at the start of each film for a few seconds.
+let promoTimer = 0;
+function promo() {
+  if (!pPromo || !now || now.live || now.promoed) return;
+  now.promoed = true;
+  pPromo.hidden = false;
+  requestAnimationFrame(() => pPromo.classList.add("on"));
+  clearTimeout(promoTimer);
+  promoTimer = setTimeout(hidePromo, 9000);
+  sayPromo();
+}
+// The same line said out loud, like the app's voice (the Admin's Voice switch turns it off).
+// A Bangla voice is used when the phone has one, else the clearest English voice.
+const SAY_BN = "ফুল এইচডি তে এই মুভিটি দেখতে চাইলে, সিনেডর অ্যাপ ইনস্টল করুন।";
+const SAY_EN = "To watch this movie in Full HD, install the Cinedor app.";
+function sayPromo() {
+  const v = cfg.raw && cfg.raw.voiceIntro;
+  if ((v && v.enabled === false) || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  try {
+    const voices = speechSynthesis.getVoices();
+    const bn = voices.find((x) => /^bn/i.test(x.lang));
+    const en = voices.find((x) => /^en/i.test(x.lang) && /google|natural|neural|samantha/i.test(x.name)) || voices.find((x) => /^en/i.test(x.lang));
+    const u = new SpeechSynthesisUtterance(bn ? SAY_BN : SAY_EN);
+    u.lang = bn ? bn.lang : "en-US";
+    if (bn || en) u.voice = bn || en;
+    u.rate = bn ? 0.95 : 1;
+    // The film plays quietly while Cinedor is talking.
+    const was = video.volume;
+    u.onstart = () => { video.volume = Math.min(was, 0.25); };
+    u.onend = u.onerror = () => { video.volume = was; };
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+if (window.speechSynthesis) { try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); } catch (e) {} }
+function hidePromo() {
+  clearTimeout(promoTimer);
+  if (!pPromo) return;
+  pPromo.classList.remove("on");
+  setTimeout(() => { if (!pPromo.classList.contains("on")) pPromo.hidden = true; }, 400);
+}
+if (pPromo) {
+  $("pPromoX").onclick = (e) => { e.stopPropagation(); hidePromo(); };
+  pPromo.addEventListener("click", (e) => e.stopPropagation());
 }
 
 // Silent start: the first 3.5 seconds of a film play without sound (the source's voice line
@@ -634,6 +695,8 @@ pNext.addEventListener("click", () => { if (now && now.onNext) now.onNext(); });
 export function showFail() { msg("This video isn’t playing. Pick another quality, or watch in the Cinedor app.", true); }
 export function closePlayer() {
   clearTimeout(loadTimer);
+  hidePromo();
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
   if (box.hidden) return;
   const wasInline = box.classList.contains("inline");
   const holder = wasInline && box.parentElement ? box.parentElement.closest(".watch") : null;

@@ -709,14 +709,41 @@ const isGoogleThumb = (u) => GOOGLE_THUMB.test(u);
 // a movie on its name and year (one year either way: release vs. upload year).
 const noSeason = (t) => String(t || "").replace(/\s*\b(S(?:eason)?\s?\d{1,2}|Season\s*\d+)\b.*$/i, "").trim();
 const seasonWanted = (it) => seasonOf(it.title || "") || seasonOf(it.name || "") || Number((String(it.path || it.id || "").match(/-s(\d{1,2})$/) || [])[1]) || 0;
+// Names that differ only in spaces or "and"/"&" are the same title ("DeSu 7" / "DeSu7").
+const tight = (t) => keyOf(t).replace(/\band\b/g, "").replace(/\s+/g, "");
+// Every language copy of a film on Cinedor 2 ("… Hindi ORG", "… [ORG Bengali Dubbed]"), for the
+// player's Audio menu. The copy playing now is in the list too.
+export async function dubsOnS2(it, path, title) {
+  // Copies differ by language words ("Hindi ORG", "Bengali Dubbed"), and Cinedor 2 gives a new
+  // address each time, so copies are matched on the name without those words.
+  const bare = (t) => tight(noSeason(cleanName(t)).replace(/\b(hindi|bangla|bengali|tamil|telugu|english|korean|org|original|dubbed|dub|dual|audio|multi|full\s*hd|hd)\b/gi, " "));
+  const base = noSeason(it.name || cleanName(it.title));
+  const hits = await s2Search(base);
+  const want = bare(title || it.title), y = Number(it.year) || 0;
+  const seen = new Set();
+  const out = [];
+  const add = (p, t) => {
+    const name = langOf(t) || "Original";
+    if (seen.has(name)) return;
+    seen.add(name);
+    out.push({ name, path: p });
+  };
+  add(path, title || it.title);
+  for (const h of hits) {
+    if (h.path === path || h.kind !== "movie" || bare(h.title) !== want) continue;
+    if (y && Number(h.year) && Math.abs(Number(h.year) - y) > 1) continue;
+    add(h.path, h.title);
+  }
+  return out.length > 1 ? out : [];
+}
 export async function findOnS2(it) {
   const base = noSeason(it.name || cleanName(it.title));
   const hits = await s2Search(base);
   const k = matchKey(it);
   const exact = hits.find((h) => matchKey(h) === k);
   if (exact) return exact;
-  const want = keyOf(base);
-  const same = hits.filter((h) => keyOf(noSeason(h.name)) === want);
+  const want = tight(base);
+  const same = hits.filter((h) => tight(noSeason(h.name)) === want);
   const series = it.kind !== "movie" || seasonWanted(it) > 0;
   if (series) {
     const shows = same.filter((h) => h.kind !== "movie" || seasonOf(h.title));

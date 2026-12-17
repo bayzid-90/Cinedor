@@ -1,11 +1,11 @@
 // Cinedor website: pages and navigation (hash routes, so any static host works).
 { const fy = document.getElementById("footYear"); if (fy) fy.textContent = String(new Date().getFullYear()); }
 import {
-  cfg, loadConfig, sectionOn, store, enc, merge, s2Home, s2List, s2Search, s2Detail, s2Qualities, mkvOnly,
+  cfg, loadConfig, sectionOn, store, enc, merge, s2Home, s2List, s2Search, s2Detail, s2Qualities, mkvOnly, dubsOnS2,
   s4List, s4Detail, findOnS2, findOnS3, isAdultTitle, searchAll, s1Home, s1Detail, s3List, s3Detail, channels, cleanName, yearOf, langOf, isDub, storyEdit,
   webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey, infoFor, ratingFor, rtFor, rtLinks, rtList, rtTitle, s1Genre, keyOf, onlyAnime, adultList, s1Total,
 } from "./api.js";
-import { play, qNum, closePlayer, preparePlayer, showFail } from "./player.js";
+import { play, qNum, closePlayer, preparePlayer, showFail, setDubs } from "./player.js";
 
 const view = document.getElementById("view");
 const PHONE_APK = "/app.apk";
@@ -179,11 +179,10 @@ async function catPage(key, page, noS4) {
 
 // ---------- home ----------
 // Category buttons under the hero (each with its own colour dot).
+// Only what the tabs above do not already have (All, Movies, Series, Anime, Bangla, Live TV, My List).
 const CHIPS = [
-  ["#/anime", "Anime", "#f5c518"], ["#/c/hindi", "Hindi", "#ff8a3d"], ["#/c/hollywood", "Hollywood", "#6ea8ff"],
-  ["#/c/south", "South Hindi", "#ff6b6b"], ["#/bangla", "Bangla", "#22c55e"], ["#/c/korean", "Korean", "#f472b6"],
-  ["#/series", "Web Series", "#a78bfa"], ["#/movies", "Movies", "#38bdf8"], ["#/tv", "Live TV", "#ef4444", "live"],
-  ["#/c/adult", "18+", "#e50914"], ["#/list", "My List", "#94a3b8"],
+  ["#/c/hindi", "Hindi", "#ff8a3d"], ["#/c/hollywood", "Hollywood", "#6ea8ff"], ["#/c/south", "South Hindi", "#ff6b6b"],
+  ["#/c/korean", "Korean", "#f472b6"], ["#/c/adult", "18+", "#e50914"],
 ];
 function catChips() {
   return '<nav class="cats" aria-label="Categories">' + CHIPS.map(([href, label, color, kind]) =>
@@ -204,8 +203,14 @@ async function home() {
   // New uploads as a big grid, the Admin's pinned titles first.
   const pinned = (cfg.raw.pinned || []).filter((p) => p && p.title);
   const s2h = s2Home();
-  const fresh = Promise.all([s2h, s4List("/home", 1)]).then(([a, b]) => { const l = merge(a, b.items); reportSeen(l); return l; });
-  plan.push({ id: "new", title: "Latest Updates", grid: true, items: Promise.all([pinned.length ? pinnedItems(pinned) : [], fresh]).then(([p, l]) => merge(p, l).slice(0, 12)), more: "#/c/new" });
+  const s4h = s4List("/home", 1).then((r) => r.items);
+  const fresh = Promise.all([s2h, s4h]).then(([a, b]) => { const l = merge(a, b); reportSeen(l); return l; });
+  const pinP = pinned.length ? pinnedItems(pinned) : Promise.resolve([]);
+  // Latest Updates fills in as each server answers (the fastest first), pinned titles on top.
+  const got = { s2: null, s4: null, pin: null };
+  const newNow = () => merge(got.pin || [], got.s2 || [], got.s4 || []).slice(0, 12);
+  const partial = [s2h.then((l) => (got.s2 = l)), s4h.then((l) => (got.s4 = l)), pinP.then((l) => (got.pin = l))].map((p) => p.catch(() => null).then(newNow));
+  plan.push({ id: "new", title: "Latest Updates", grid: true, items: Promise.all([pinP, fresh]).then(([p, l]) => merge(p, l).slice(0, 12)), partial, more: "#/c/new" });
   if (sectionOn("banglaLatest")) plan.push({ id: "bangla", title: "New Bangla & Dubbed", items: Promise.all([s2h, s2List(1), s2List(2), s4List("/language/bengali", 1)]).then(([h, a, b, c]) => merge(h.filter(isBangla), a.items.filter(isBangla), b.items.filter(isBangla), c.items)), more: "#/bangla" });
   // Cinedor 1 (MovieBox) sections, then Cinedor 3 (download-only) when the Admin turned it on.
   const mbRows = s1Home();
@@ -218,19 +223,28 @@ async function home() {
     '<section class="row" id="row-' + r.id + '"><div class="row-head"><h3>' + esc(r.title) + "</h3>" + (r.id === "new" ? '<span class="count" id="newCount" hidden></span>' : "") +
     (r.more ? '<a href="' + r.more + '">VIEW ALL' + icon.right + "</a>" : "") +
     '</div><div class="' + (r.grid ? "grid big" : "strip") + '">' + skeletons(r.grid ? 6 : 8) + "</div></section>").join("");
+  // Each row shows what it had last visit at once (saved in this browser), then the fresh list.
+  const saved = store.get("cd_home", {});
+  const keep = {};
+  const fill = (r, items, final) => {
+    items = (items || []).filter((x) => !x.adult);
+    const sec = document.getElementById("row-" + r.id);
+    if (!sec) return;
+    if (!items.length) { if (final && !sec.dataset.filled) sec.remove(); return; }
+    remember(items);
+    sec.dataset.filled = "1";
+    // The first posters on the page load straight away; the rest when scrolled to.
+    eagerLeft = r.id === "new" ? 6 : 0;
+    sec.querySelector(".strip, .grid").innerHTML = items.slice(0, 24).map((it) =>
+      card(it, r.id === "cont" && it.pct ? '<span class="bar"><i style="width:' + Math.round(it.pct * 100) + '%"></i></span>' : "")).join("");
+    if (final && r.id !== "cont") { keep[r.id] = items.slice(0, 24).map(slim); store.set("cd_home", { ...store.get("cd_home", {}), ...keep }); }
+  };
   for (const r of plan) {
     if (r.titleFrom) r.titleFrom.then((t) => { const h = document.querySelector("#row-" + r.id + " h3"); if (h && t) h.textContent = t; });
-    r.items.then((items) => {
-      items = items.filter((x) => !x.adult);
-      const sec = document.getElementById("row-" + r.id);
-      if (!sec) return;
-      remember(items);
-      if (!items.length) { sec.remove(); return; }
-      // The first posters on the page load straight away; the rest when scrolled to.
-      eagerLeft = r.id === "new" ? 6 : 0;
-      sec.querySelector(".strip, .grid").innerHTML = items.slice(0, 24).map((it) =>
-        card(it, r.id === "cont" && it.pct ? '<span class="bar"><i style="width:' + Math.round(it.pct * 100) + '%"></i></span>' : "")).join("");
-    });
+    let done = false;
+    if (saved[r.id] && saved[r.id].length) fill(r, saved[r.id], false);
+    (r.partial || []).forEach((p) => p.then((items) => { if (!done && items.length) fill(r, items, false); }));
+    r.items.then((items) => { done = true; fill(r, items, true); }).catch(() => { done = true; });
   }
   // Titles on the site: the biggest server's own count (the others share most of their titles with it),
   // so the number is never more than what is really there.
@@ -733,7 +747,7 @@ async function titlePage(src, path) {
     const box = document.getElementById("castBox");
     if (box && cast.length) {
       document.getElementById("castRow").innerHTML = cast.map((c) => '<div class="person"><span class="face">' +
-        (c.photo ? '<img src="' + esc(c.photo) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + esc(c.name.slice(0, 1)) + "</span>" +
+        (c.photo ? '<img src="' + esc(thumb(c.photo, 120)) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + esc(c.name.slice(0, 1)) + "</span>" +
         "<b>" + esc(c.name) + "</b>" + (c.role ? "<span>" + esc(c.role) + "</span>" : "") + "</div>").join("");
       box.hidden = false;
     }
@@ -871,6 +885,22 @@ async function titlePage(src, path) {
         else showFail();
       }),
     });
+    // Films: other language copies (Hindi, Bangla dubbed…) go in the player's Audio menu.
+    if (!isSeries) {
+      const base = { dlName: dlBase(0, 0), inline: document.getElementById("inlineSlot"), key: itemKey(it) + ":0:0", onProgress: keep };
+      const pickDub = (list) => async (d, at) => {
+        toast(d.name + "…");
+        const files = await s2Qualities(d.path, 0, 0);
+        const o2 = files.filter((f) => f.url).map((f) => ({ url: f.url, label: f.quality || "HD", size: f.size || "", hls: false }));
+        if (!o2.length) { toast("This audio isn’t available right now"); return; }
+        const mkv2 = await within(mkvOnly(files), 4000);
+        play(title, o2, { ...base, lang: d.name, at, dl: mkv2 || [] });
+        setDubs(list, pickDub(list), d.path);
+      };
+      within(dubsOnS2(it, playable.path, (pd && pd.title) || it.title), 10000).then((list) => {
+        if (list && list.length > 1 && token === route.token) setDubs(list, pickDub(list), playable.path);
+      });
+    }
   }
   const pb = document.getElementById("playBtn");
   if (pb) pb.onclick = () => { start(); };
@@ -906,14 +936,30 @@ function shotsFrom(url, name) {
     if (i >= tiles.length || !tiles[i].isConnected) { done(); return; }
     const t = tiles[i];
     const v = document.createElement("video");
-    v.muted = true; v.playsInline = true; v.preload = "metadata"; v.setAttribute("playsinline", "");
+    v.muted = true; v.playsInline = true; v.preload = "metadata"; v.crossOrigin = "anonymous"; v.setAttribute("playsinline", "");
     let finished = false;
     const end = (good) => {
       if (finished) return;
       finished = true; clearTimeout(timer);
-      if (good) { t.classList.remove("skel"); ok++; t.dataset.at = String(v.currentTime); }
-      else t.remove();
-      done(); one(i + 1);
+      if (good) {
+        // Keep a small picture of the frame and let the video go, so the phone is not
+        // holding five video decoders open while the page scrolls.
+        t.dataset.at = String(v.currentTime);
+        try {
+          const w = 640, h = Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16));
+          const cv = document.createElement("canvas");
+          cv.width = w; cv.height = h;
+          cv.getContext("2d").drawImage(v, 0, 0, w, h);
+          const img = new Image();
+          img.alt = ""; img.decoding = "async";
+          img.src = cv.toDataURL("image/jpeg", 0.8);
+          t.replaceChildren(img);
+        } catch (e) { good = false; }
+        v.removeAttribute("src"); v.load();
+      }
+      if (good) { t.classList.remove("skel"); ok++; }
+      else { v.removeAttribute("src"); v.load(); t.remove(); }
+      done(); setTimeout(() => one(i + 1), 150);
     };
     const timer = setTimeout(() => end(false), 20000);
     v.onloadedmetadata = () => { if (v.duration > 60) v.currentTime = Math.floor(v.duration * marks[i]); else end(false); };

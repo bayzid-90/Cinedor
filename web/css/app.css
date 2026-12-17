@@ -789,6 +789,7 @@ body::before {
   box-shadow: 0 10px 24px rgba(20, 10, 60, 0.2), 0 0 0 1px rgba(255, 255, 255, 0.5); }
 .shot video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
 .shot:not(.skel) video { opacity: 1; }
+.shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; display: block; }
 .shot.skel { cursor: default; }
 .shot:not(.skel):hover { transform: translateY(-2px); transition: transform 0.2s; }
 @media (max-width: 600px) {
@@ -1261,3 +1262,24 @@ body.sub main { padding-top: 10px !important; }
 .ap-foot { margin: 14px 0 0; font-size: 13px; color: var(--muted, #a1a1aa); }
 .ap-foot b { color: var(--text, #fff); }
 @media (max-width: 360px) { .ap-phone.back { left: 8px; } .ap-phone.front { right: 12px; } .ap-body h2 { font-size: 23px; } }
+
+/* ---------- player: Full HD in the app ---------- */
+.player .p-promo { position: absolute; z-index: 4; left: 50%; top: 58px; transform: translate(-50%, -12px); opacity: 0; transition: opacity 0.35s, transform 0.35s;
+  display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(560px, calc(100% - 24px)); padding: 10px 10px 10px 12px; border-radius: 18px;
+  background: rgba(16, 16, 20, 0.86); border: 1px solid rgba(255, 255, 255, 0.12); color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.player .p-promo.on { opacity: 1; transform: translate(-50%, 0); }
+.player .p-promo[hidden] { display: none; }
+.player .p-promo img { width: 40px; height: 40px; border-radius: 11px; flex: none; object-fit: cover; }
+.player .p-promo-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.35; }
+.player .p-promo-tx b { font-size: 15px; font-weight: 700; }
+.player .p-promo-tx span { font-size: 12.5px; color: rgba(255, 255, 255, 0.72); }
+.player .p-promo-btn { flex: none; background: #e50914; color: #fff; font-weight: 700; font-size: 14px; padding: 9px 16px; border-radius: 999px; text-decoration: none; box-shadow: 0 6px 16px rgba(229, 9, 20, 0.45); }
+.player .p-promo-x { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.1); color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.player .p-promo-x svg { width: 15px; height: 15px; stroke: currentColor; stroke-width: 2.4; fill: none; stroke-linecap: round; }
+@media (max-width: 560px) {
+  .player .p-promo { top: 52px; gap: 9px; padding: 8px 8px 8px 10px; border-radius: 14px; }
+  .player .p-promo img { width: 32px; height: 32px; border-radius: 9px; }
+  .player .p-promo-tx b { font-size: 13px; }
+  .player .p-promo-tx span { font-size: 11px; }
+  .player .p-promo-btn { font-size: 13px; padding: 8px 12px; }
+}
