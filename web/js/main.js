@@ -630,6 +630,8 @@ async function titlePage(src, path) {
   const token = route.token;
   let it = base, d = null, playable = null, rtDirect = null;
   if (src === "s2") {
+    // The film's files are asked for together with its page, so Download is ready with it.
+    if (WEB_PLAY && path.startsWith("/movie/")) s2Qualities(path, 0, 0);
     d = await within(s2Detail(path), 20000);
     if (d) it = it || { src, id: path, path, title: d.title, name: cleanName(d.title), year: yearOf(d.title), poster: d.poster, kind: path.startsWith("/series/") ? "series" : "movie", lang: langOf(d.title), dub: isDub(d.title) };
     playable = d && { path, detail: d };
@@ -638,7 +640,7 @@ async function titlePage(src, path) {
     if (m) { it = it || m.item; it.rating = it.rating || m.item.rating; d = { synopsis: m.synopsis, poster: m.item.poster, country: m.country }; }
     if (it) {
       const twin = WEB_PLAY ? await within(findOnS2(it), 9000) : null;
-      if (twin) { const td = await within(s2Detail(twin.path), 12000); if (td) playable = { path: twin.path, detail: td }; }
+      if (twin) { if (it.kind === "movie" && twin.path.startsWith("/movie/")) s2Qualities(twin.path, 0, 0); const td = await within(s2Detail(twin.path), 12000); if (td) playable = { path: twin.path, detail: td }; }
     }
   } else if (src === "rt") {
     const r = await within(rtTitle(path), 15000);
@@ -647,7 +649,7 @@ async function titlePage(src, path) {
       d = { synopsis: r.item.story, poster: r.item.poster };
       rtDirect = r.rt;
       const twin = WEB_PLAY ? await within(findOnS2(it), 9000) : null;
-      if (twin) { const td = await within(s2Detail(twin.path), 12000); if (td) playable = { path: twin.path, detail: td }; }
+      if (twin) { if (it.kind === "movie" && twin.path.startsWith("/movie/")) s2Qualities(twin.path, 0, 0); const td = await within(s2Detail(twin.path), 12000); if (td) playable = { path: twin.path, detail: td }; }
     }
   } else if (src === "s3") {
     const b3 = await within(s3Detail(path), 15000);
@@ -658,7 +660,7 @@ async function titlePage(src, path) {
     if (x) it = it || { src, id: x.id, path, title: x.title, name: cleanName(d.title || x.title), year: x.year, poster: x.poster, kind: x.type === "series" ? "series" : "movie", lang: langOf(x.title), dub: isDub(x.title) };
     if (it) {
       const twin = WEB_PLAY ? await within(findOnS2(it), 9000) : null;
-      if (twin) { const td = await within(s2Detail(twin.path), 12000); if (td) playable = { path: twin.path, detail: td }; }
+      if (twin) { if (it.kind === "movie" && twin.path.startsWith("/movie/")) s2Qualities(twin.path, 0, 0); const td = await within(s2Detail(twin.path), 12000); if (td) playable = { path: twin.path, detail: td }; }
     }
   }
   if (token !== route.token) return;
@@ -1188,12 +1190,10 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   const url = a.dataset.dl;
   if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-    // A hidden frame opens the named file (links with "download" skip the worker in Chrome).
+    // Opened in this tab: the file is saved and the page stays. sw.js gives it the Cinedor name;
+    // where the phone skips sw.js, /dl sends it to the host's file as it is.
     e.preventDefault();
-    const f = document.createElement("iframe");
-    f.hidden = true;
-    f.src = "/dl?u=" + encodeURIComponent(url) + "&n=" + encodeURIComponent(a.dataset.n || "Cinedor");
-    document.body.appendChild(f);
-    toast("Download started");
+    toast("Starting download…");
+    location.href = "/dl?u=" + encodeURIComponent(url) + "&n=" + encodeURIComponent(a.dataset.n || "Cinedor");
   } else { a.href = url; a.target = "_blank"; }
 }, true);

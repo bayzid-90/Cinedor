@@ -257,9 +257,22 @@ export async function s2Search(q) {
 export async function s2Detail(path) {
   return cached("s2d" + path, 20, () => getJson(cfg.s2 + "/detail?path=" + enc(path), 25000));
 }
-export async function s2Qualities(path, se, ep) {
-  const j = await getJson(cfg.s2 + "/qualities?path=" + enc(path) + (ep ? "&season=" + se + "&ep=" + ep : ""), 20000);
-  return (j && j.streams) || [];
+// One request per film or episode: the download list, screenshots and the player share it
+// (links stay good for a while, so it is kept for 20 minutes).
+const qAsk = new Map();
+export function s2Qualities(path, se, ep) {
+  const url = cfg.s2 + "/qualities?path=" + enc(path) + (ep ? "&season=" + se + "&ep=" + ep : "");
+  const hit = qAsk.get(url);
+  let p = hit && Date.now() - hit.at < 20 * 60000 ? hit.p : null;
+  if (!p) {
+    p = getJson(url, 20000).then((j) => {
+      const list = (j && j.streams) || [];
+      if (!list.length) qAsk.delete(url);
+      return list;
+    });
+    qAsk.set(url, { at: Date.now(), p });
+  }
+  return p.then((l) => l.map((x) => ({ ...x })));
 }
 export function relay(url, ref) { return cfg.s2 + "/stream?url=" + enc(url) + "&ref=" + enc(ref || ""); }
 
