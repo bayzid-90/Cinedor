@@ -1,7 +1,7 @@
 // Cinedor website: pages and navigation (hash routes, so any static host works).
 { const fy = document.getElementById("footYear"); if (fy) fy.textContent = String(new Date().getFullYear()); }
 import {
-  cfg, loadConfig, sectionOn, store, enc, merge, s2Home, s2List, s2Search, s2Detail, s2Qualities,
+  cfg, loadConfig, sectionOn, store, enc, merge, s2Home, s2List, s2Search, s2Detail, s2Qualities, mkvOnly,
   s4List, s4Detail, findOnS2, findOnS3, isAdultTitle, searchAll, s1Home, s1Detail, s3List, s3Detail, channels, cleanName, yearOf, langOf, isDub, storyEdit,
   webOpt, webStats, countView, reportSeen, pinOf, qualityTag, viewKey, infoFor, ratingFor, rtFor, rtLinks, rtList, rtTitle, s1Genre, keyOf, onlyAnime, adultList, s1Total,
 } from "./api.js";
@@ -702,7 +702,7 @@ async function titlePage(src, path) {
     (isSeries ? '<section class="box"><h3>Episodes</h3>' + (seasons.length > 1 ? '<div class="chips" id="seasons" style="margin-bottom:12px"></div>' : "") + '<div class="chips" id="eps"></div></section>' : "") +
     (pd ? '<section class="box" id="shots"><div class="shots-head"><h3>Screenshots</h3><span class="count" id="shotCount" hidden></span></div><div class="shots" id="shotRow">' +
       '<div class="shot skel"></div>'.repeat(4) + "</div></section>" : "") +
-    (pd ? '<section class="box" id="files"><h3>Download</h3><div id="cleanList"></div><div id="fileList"><p class="note">' + (isSeries ? "Pick an episode to see its files here." : "Finding files…") + "</p></div></section>" :
+    (pd ? '<section class="box" id="files"><h3>Download</h3><div id="fileList"><p class="note">' + (isSeries ? "Pick an episode to see its files here." : "Finding files…") + "</p></div></section>" :
       "") +
     (s3files.length ? '<section class="box" id="s3box"><h3>Download</h3><p class="note" style="margin-bottom:12px">Save the file, then watch it in any video player on your phone or computer.</p><div class="files">' +
       s3files.map((f, i) => '<div class="file"><div><b>' + esc(f.quality) + "</b><br><span>" + esc([langBn(it.lang), f.size].filter(Boolean).join(" · ") || "MP4") + '</span></div><div class="file-btns">' +
@@ -790,9 +790,9 @@ async function titlePage(src, path) {
     if (isSeries && !ep) { box.innerHTML = '<p class="note">Pick an episode to see its files here.</p>'; return; }
     box.innerHTML = '<div class="spin"></div>';
     const ask = ++filesAsk;
-    s2Qualities(playable.path, se, isSeries ? ep : 0).then((list) => {
+    s2Qualities(playable.path, se, isSeries ? ep : 0).then(mkvOnly).then((files) => {
       if (ask !== filesAsk) return;
-      const files = list.filter((f) => f && f.url && f.type !== "hls" && !/m3u8/i.test(f.url)).sort((a, b) => qNum(b.quality) - qNum(a.quality));
+      files.sort((a, b) => qNum(b.quality) - qNum(a.quality));
       box.hidden = false;
       box.innerHTML = files.length ? (isSeries ? '<p class="note" style="margin-bottom:10px">Season ' + se + " · Episode " + ep + "</p>" : "") +
         '<div class="files">' + files.map((f) => fileRow(f.quality || "HD", [langBn(it.lang), f.size].filter(Boolean).join(" · "), f.url, dlBase(se, ep) + " " + (f.quality || ""))).join("") + "</div>"
@@ -816,15 +816,9 @@ async function titlePage(src, path) {
       ob.observe(sec);
     } else go();
   }
-  // Movies: a Cinedor 3 copy has a plain file name, so it is offered first.
-  let cleanFiles = [];
-  const cleanReady = pd && !isSeries ? findOnS3(it).then((c) => {
-    cleanFiles = (c && c.files) || [];
-    const box = document.getElementById("cleanList");
-    if (!cleanFiles.length || !box) return;
-    box.innerHTML = '<p class="note" style="margin-bottom:10px">Recommended</p><div class="files" style="margin-bottom:14px">' + cleanFiles.map((f) =>
-      fileRow(f.quality, [langBn(c.lang), f.size].filter(Boolean).join(" · "), f.url, dlBase(0, 0) + " " + f.quality)).join("") + "</div>";
-  }).catch(() => {}) : Promise.resolve();
+  // Downloads are MKV files only (other copies are left to the app).
+  const cleanFiles = [];
+  const cleanReady = Promise.resolve();
   // Ask for the episode that would play next now, so Watch Now starts without waiting.
   if (pd && isSeries) { const e0 = last && last.se === state.se ? last.ep : (epList(state.se)[0] || {}).episode; if (e0) s2Qualities(playable.path, state.se, e0); }
 
@@ -860,8 +854,9 @@ async function titlePage(src, path) {
     watch.hidden = false;
     countView(it);
     await Promise.race([cleanReady, new Promise((r) => setTimeout(r, 1500))]);
+    const mkv = await within(mkvOnly(more), 4000);
     play(title, opts, {
-      dl: cleanFiles.concat(more.filter((f) => f.url && f.type !== "hls" && !/m3u8/i.test(f.url))),
+      dl: mkv || [],
       dlName: dlBase(se, ep),
       lang: it.lang,
       inline: document.getElementById("inlineSlot"),

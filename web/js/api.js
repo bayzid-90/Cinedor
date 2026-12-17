@@ -276,6 +276,27 @@ export function s2Qualities(path, se, ep) {
 }
 export function relay(url, ref) { return cfg.s2 + "/stream?url=" + enc(url) + "&ref=" + enc(ref || ""); }
 
+// Which copies are MKV files: the host says so in the first byte's answer (type and file name).
+// Only these are offered as downloads. Each file is asked once.
+const mkvAsk = new Map();
+function isMkv(url) {
+  if (!mkvAsk.has(url)) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 8000);
+    mkvAsk.set(url, fetch(url, { headers: { Range: "bytes=0-0" }, signal: ctl.signal, credentials: "omit" }).then((r) => {
+      const type = r.headers.get("content-type") || "", cd = r.headers.get("content-disposition") || "";
+      try { ctl.abort(); } catch (e) {}
+      return r.ok && (/matroska/i.test(type) || /\.mkv\b/i.test(cd));
+    }).catch(() => { mkvAsk.delete(url); return false; }).finally(() => clearTimeout(t)));
+  }
+  return mkvAsk.get(url);
+}
+export async function mkvOnly(files) {
+  const list = (files || []).filter((f) => f && f.url && f.type !== "hls" && !/m3u8/i.test(f.url));
+  const ok = await Promise.all(list.map((f) => isMkv(f.url)));
+  return list.filter((f, i) => ok[i]);
+}
+
 // ---------- Cinedor 4 ----------
 // TV shows that the sites file as movies (wrestling weeks and the like).
 export const isShow = (t) => /\bWWE\b|smackdown|night raw\b|\bAEW\b|wrestlemania|royal rumble/i.test(String(t || ""));
