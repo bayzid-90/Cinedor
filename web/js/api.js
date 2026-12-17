@@ -286,8 +286,12 @@ function isMkv(url) {
     mkvAsk.set(url, fetch(url, { headers: { Range: "bytes=0-0" }, signal: ctl.signal, credentials: "omit" }).then((r) => {
       const type = r.headers.get("content-type") || "", cd = r.headers.get("content-disposition") || "";
       try { ctl.abort(); } catch (e) {}
-      return r.ok && (/matroska/i.test(type) || /\.mkv\b/i.test(cd));
-    }).catch(() => { mkvAsk.delete(url); return false; }).finally(() => clearTimeout(t)));
+      // Only a clear answer leaves a file out: a check that fails or is slow (phones on a weak
+      // connection) keeps the file, since nearly every copy on this host is MKV.
+      if (!r.ok) return true;
+      if (/matroska/i.test(type) || /\.mkv\b/i.test(cd)) return true;
+      return !(/video\/mp4|\.mp4\b/i.test(type + " " + cd));
+    }).catch(() => { mkvAsk.delete(url); return true; }).finally(() => clearTimeout(t)));
   }
   return mkvAsk.get(url);
 }

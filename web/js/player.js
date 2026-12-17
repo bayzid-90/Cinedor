@@ -46,7 +46,11 @@ function msg(text, err) {
 // Phones start at 720p (starts much faster than 1080p); a quality picked by hand is remembered.
 function target() {
   const saved = Number(store.get("cd_q", 0));
-  return saved || (Math.min(screen.width, screen.height) < 700 || innerWidth < 900 ? 720 : 1080);
+  if (saved) return saved;
+  // A slow or data-saving connection starts at 480p: a big copy may not even begin there.
+  const net = navigator.connection || {};
+  if (net.saveData || /(^|-)2g|3g/.test(net.effectiveType || "") || (net.downlink && net.downlink < 1.5)) return 480;
+  return Math.min(screen.width, screen.height) < 700 || innerWidth < 900 ? 720 : 1080;
 }
 function rank(o) {
   if (now && now.live) return 0;
@@ -579,12 +583,22 @@ function load(i, at, tries, direct, chosen) {
   };
   // A copy that never starts (stuck on loading) is given up after a while so the next one is tried.
   clearTimeout(loadTimer);
-  loadTimer = setTimeout(() => { if (now && now.cur === i && video.readyState < 1) fail(true); }, now.live ? 20000 : 10000);
+  // Phones on a slow connection need longer to read the start of a big MKV file.
+  loadTimer = setTimeout(() => { if (now && now.cur === i && video.readyState < 1) fail(true); }, now.live ? 20000 : 25000);
   const ready = () => {
     clearTimeout(loadTimer);
     if (!now || now.cur !== i) return;
-    // Sound but no picture: this browser cannot show this copy.
-    if (!now.live && video.videoWidth === 0 && video.videoHeight === 0 && !opt.hls) { fail(); return; }
+    // Sound but no picture: this browser cannot show this copy. Phones often report the picture
+    // size only once the first frame is out, so this is judged a few seconds into playback.
+    if (!now.live && !opt.hls && video.videoWidth === 0) {
+      const look = () => {
+        if (!now || now.cur !== i) { video.removeEventListener("timeupdate", look); return; }
+        if (video.currentTime < 3) return;
+        video.removeEventListener("timeupdate", look);
+        if (video.videoWidth === 0 && video.videoHeight === 0) fail(true);
+      };
+      video.addEventListener("timeupdate", look);
+    }
     msg("");
     promo();
     subAuto();

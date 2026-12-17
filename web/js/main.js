@@ -822,7 +822,11 @@ async function titlePage(src, path) {
       s2Qualities(playable.path, isSeries ? state.se : 0, e0).then((list) => {
         const mp4 = list.filter((f) => f && f.url && !/m3u8/i.test(f.url) && !/hevc|x265/i.test(f.quality || ""))
           .sort((a, b) => Math.abs(qNum(a.quality) - 600) - Math.abs(qNum(b.quality) - 600))[0];
-        if (mp4) shotsFrom(mp4.url, it.name); else if (sec) sec.remove();
+        // Not while the film plays, and not on a slow connection: the pictures would take
+        // the bandwidth the film needs.
+        const net = navigator.connection || {};
+        const slow = net.saveData || /(^|-)2g|3g/.test(net.effectiveType || "") || (net.downlink && net.downlink < 1.5);
+        if (mp4 && !slow && !playing()) shotsFrom(mp4.url, it.name); else if (sec) sec.remove();
       }).catch(() => sec && sec.remove());
     };
     if (sec && "IntersectionObserver" in window) {
@@ -868,9 +872,12 @@ async function titlePage(src, path) {
     watch.hidden = false;
     countView(it);
     await Promise.race([cleanReady, new Promise((r) => setTimeout(r, 1500))]);
-    const mkv = await within(mkvOnly(more), 4000);
+    // The film starts at once; the download list follows when the file check answers.
+    const noHls = (l) => (l || []).filter((f) => f && f.url && f.type !== "hls" && !/m3u8/i.test(f.url));
+    const mkv = await within(mkvOnly(more), 1200);
+    stopShots();
     play(title, opts, {
-      dl: mkv || [],
+      dl: mkv || noHls(more),
       dlName: dlBase(se, ep),
       lang: it.lang,
       inline: document.getElementById("inlineSlot"),
@@ -893,8 +900,8 @@ async function titlePage(src, path) {
         const files = await s2Qualities(d.path, 0, 0);
         const o2 = files.filter((f) => f.url).map((f) => ({ url: f.url, label: f.quality || "HD", size: f.size || "", hls: false }));
         if (!o2.length) { toast("This audio isn’t available right now"); return; }
-        const mkv2 = await within(mkvOnly(files), 4000);
-        play(title, o2, { ...base, lang: d.name, at, dl: mkv2 || [] });
+        const mkv2 = await within(mkvOnly(files), 1200);
+        play(title, o2, { ...base, lang: d.name, at, dl: mkv2 || noHls(files) });
         setDubs(list, pickDub(list), d.path);
       };
       within(dubsOnS2(it, playable.path, (pd && pd.title) || it.title), 10000).then((list) => {
@@ -918,7 +925,20 @@ async function titlePage(src, path) {
 // ---------- screenshots ----------
 // Frames from the video: each tile is a paused video sought to a point in the film
 // (no download of the file, only the bit around that point). Loaded one after another.
+let shotStop = null;
+const stopShots = () => { if (shotStop) shotStop(); shotStop = null; };
+const playing = () => { const v = document.getElementById("video"); return !!(v && v.currentSrc && !v.closest("[hidden]")); };
 function shotsFrom(url, name) {
+  let stopped = false, cur = null;
+  stopShots();
+  shotStop = () => {
+    stopped = true;
+    if (cur) { cur.removeAttribute("src"); cur.load(); }
+    const row = document.getElementById("shotRow");
+    if (row) row.querySelectorAll(".shot.skel").forEach((t) => t.remove());
+    const sec = document.getElementById("shots");
+    if (sec && row && !row.querySelector(".shot")) sec.remove();
+  };
   const row = document.getElementById("shotRow");
   const sec = document.getElementById("shots");
   if (!row || !sec) return;
@@ -933,6 +953,7 @@ function shotsFrom(url, name) {
     if (c && ok) { c.textContent = ok + " shots"; c.hidden = false; }
   };
   const one = (i) => {
+    if (stopped) return;
     if (i >= tiles.length || !tiles[i].isConnected) { done(); return; }
     const t = tiles[i];
     const v = document.createElement("video");
@@ -961,6 +982,7 @@ function shotsFrom(url, name) {
       else { v.removeAttribute("src"); v.load(); t.remove(); }
       done(); setTimeout(() => one(i + 1), 150);
     };
+    cur = v;
     const timer = setTimeout(() => end(false), 20000);
     v.onloadedmetadata = () => { if (v.duration > 60) v.currentTime = Math.floor(v.duration * marks[i]); else end(false); };
     v.onseeked = () => end(true);
