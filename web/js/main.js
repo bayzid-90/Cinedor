@@ -792,7 +792,7 @@ async function titlePage(src, path) {
     const ask = ++filesAsk;
     s2Qualities(playable.path, se, isSeries ? ep : 0).then((list) => {
       if (ask !== filesAsk) return;
-      const files = list.filter((f) => f && f.url && !/m3u8/i.test(f.url)).sort((a, b) => qNum(b.quality) - qNum(a.quality));
+      const files = list.filter((f) => f && f.url && f.type !== "hls" && !/m3u8/i.test(f.url)).sort((a, b) => qNum(b.quality) - qNum(a.quality));
       box.hidden = false;
       box.innerHTML = files.length ? (isSeries ? '<p class="note" style="margin-bottom:10px">Season ' + se + " · Episode " + ep + "</p>" : "") +
         '<div class="files">' + files.map((f) => fileRow(f.quality || "HD", [langBn(it.lang), f.size].filter(Boolean).join(" · "), f.url, dlBase(se, ep) + " " + (f.quality || ""))).join("") + "</div>"
@@ -861,7 +861,7 @@ async function titlePage(src, path) {
     countView(it);
     await Promise.race([cleanReady, new Promise((r) => setTimeout(r, 1500))]);
     play(title, opts, {
-      dl: cleanFiles.concat(more.filter((f) => f.url && !/m3u8/i.test(f.url))),
+      dl: cleanFiles.concat(more.filter((f) => f.url && f.type !== "hls" && !/m3u8/i.test(f.url))),
       dlName: dlBase(se, ep),
       lang: it.lang,
       inline: document.getElementById("inlineSlot"),
@@ -1184,12 +1184,16 @@ ready.then(() => {
 
 // ---------- downloads with a Cinedor name ----------
 // sw.js names the file while it comes straight from its host. Without it, the host's own link is used.
+const DL_HOSTS = /(^|\.)movielinkbdcdn\d*\.workers\.dev$|(^|\.)xdl\./i;
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 document.addEventListener("click", (e) => {
   const a = e.target.closest && e.target.closest("a[data-dl]");
   if (!a) return;
   const url = a.dataset.dl;
-  if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+  let host = "";
+  try { host = new URL(url).hostname; } catch (err) {}
+  // Only the film hosts get a Cinedor name (sw.js and /dl allow just those); any other file opens as it is.
+  if (navigator.serviceWorker && navigator.serviceWorker.controller && DL_HOSTS.test(host)) {
     // Opened in this tab: the file is saved and the page stays. sw.js gives it the Cinedor name;
     // where the phone skips sw.js, /dl sends it to the host's file as it is.
     e.preventDefault();

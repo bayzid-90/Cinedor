@@ -6,6 +6,10 @@ const HOSTS = /(^|\.)movielinkbdcdn\d*\.workers\.dev$|(^|\.)xdl\./i;
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
+// A file from another host is not named here: a short page says so and names the host.
+const notHere = (host) => new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:16px sans-serif;padding:24px;background:#111;color:#eee">' +
+  "<h3>This file can’t be downloaded here</h3><p>Server: " + String(host || "unknown").replace(/[<>&"]/g, "") + '</p><p><a style="color:#e50914" href="javascript:history.back()">Go back</a></p>',
+  { status: 403, headers: { "Content-Type": "text/html; charset=utf-8" } });
 const safeName = (s) => String(s || "Cinedor").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 150) || "Cinedor";
 function extOf(res, url) {
   const cd = res.headers.get("content-disposition") || "";
@@ -21,7 +25,7 @@ self.addEventListener("fetch", (e) => {
   const src = url.searchParams.get("u") || "";
   let host = "";
   try { host = new URL(src).hostname; } catch (err) {}
-  if (!host || !HOSTS.test(host)) { e.respondWith(new Response("Not allowed", { status: 403 })); return; }
+  if (!host || !HOSTS.test(host)) { e.respondWith(notHere(host)); return; }
   e.respondWith((async () => {
     try {
       const res = await fetch(src, { mode: "cors", credentials: "omit", redirect: "follow" });
