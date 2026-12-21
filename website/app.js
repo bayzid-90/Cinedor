@@ -125,8 +125,13 @@
     pn1: "ক্যামেরা", pn2: "মাইক্রোফোন", pn3: "লোকেশন", pn4: "কন্টাক্ট", pn5: "SMS", pn6: "ফোন কল আর কল লিস্ট",
     pn7: "ছবি, ভিডিও আর আপনার ফাইল", pn8: "ক্যালেন্ডার", pn9: "ফোনের অ্যাকাউন্ট", pn10: "স্ক্রিন পড়া (অ্যাক্সেসিবিলিটি)",
     pm_note: "প্লেয়ারে ব্রাইটনেস আর ভলিউম সোয়াইপে কোনো পারমিশন লাগে না। Cinedor নামে কোনো অ্যাপ এই তালিকার কিছু চাইলে সেটা আমাদের না: শুধু এই ওয়েবসাইট থেকে ডাউনলোড করুন।",
-    cd_t: "নতুন Cinedor অ্যাপ আসছে আজ রাত ৮টায়", cd_h: "ঘণ্টা", cd_m: "মিনিট", cd_s: "সেকেন্ড",
-    cd_done: "নতুন অ্যাপ চলে এসেছে! এখনই ডাউনলোড করুন",
+    cd_t: "চালু হচ্ছে আগামীকাল দুপুর ২টায়", cd_h: "ঘণ্টা", cd_m: "মিনিট", cd_s: "সেকেন্ড",
+    cd_done: "cinedor.fun এখন চালু!",
+    cd_date: "২২ ডিসেম্বর · দুপুর ২:০০ (বাংলাদেশ সময়)",
+    of_badge: "অফিসিয়াল ডোমেইন", of_h1: "মুভি আর সিরিজ দেখার", of_h2: "নতুন ঠিকানা", of_ok: "অফিসিয়াল",
+    of_text: "এটাই Cinedor এর অফিসিয়াল ওয়েবসাইট, মুভি আর সিরিজ দেখার জন্য। আমাদের নাম দিয়ে অন্য কোনো ঠিকানা থাকলে সেটা আমাদের না।",
+    of_go: "এখনই দেখুন cinedor.fun এ",
+    rc1: "ওয়েবসাইট ভিজিটর", rc2: "অ্যাপ ডাউনলোড",
     g7_3: "সাবটাইটেলের সাইজ, ডাবল-ট্যাপ স্কিপ আর আরও অনেক কিছু বদলান <b>Me → Settings</b> এ।",
   };
 
@@ -152,30 +157,50 @@
     const two = (n) => String(n).padStart(2, "0");
     const parts = { h: $('[data-cd="h"]', box), m: $('[data-cd="m"]', box), s: $('[data-cd="s"]', box) };
     const head = $(".cd-head span:last-child", box);
-    EN.cd_done = "The new app is out! Download it now";
+    EN.cd_done = "cinedor.fun is live!";
     let timer = 0;
     function tick() {
       const left = at - Date.now();
       if (left <= 0) {
         clearInterval(timer);
-        // Released: say so for the rest of the night, then the box stays away.
-        if (left > -6 * 3600e3) {
-          head.dataset.i18n = "cd_done";
-          head.innerHTML = document.documentElement.lang === "bn" ? BN.cd_done : EN.cd_done;
-          $(".cd-row", box).hidden = true;
-          box.classList.add("done");
-          box.hidden = false;
-        } else box.hidden = true;
+        // Open: the timer gives way to the button; the official address stays on the page.
+        head.dataset.i18n = "cd_done";
+        head.innerHTML = document.documentElement.lang === "bn" ? BN.cd_done : EN.cd_done;
+        $(".cd-row", box).hidden = true;
+        const d = $(".cd-date", box); if (d) d.hidden = true;
+        const go = $(".of-go", box); if (go) go.hidden = false;
+        box.classList.add("done");
         return;
       }
       const sec = Math.floor(left / 1000);
       parts.h.textContent = two(Math.floor(sec / 3600));
       parts.m.textContent = two(Math.floor(sec / 60) % 60);
       parts.s.textContent = two(sec % 60);
-      box.hidden = false;
     }
     tick();
     timer = setInterval(tick, 1000);
+  })();
+
+  /* ---------------- Numbers count up when they come into view ---------------- */
+  (function () {
+    const nums = $$("[data-count]");
+    if (!nums.length) return;
+    const fmt = (n) => n.toLocaleString("en-US");
+    const run = (el) => {
+      const end = Number(el.dataset.count) || 0;
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = fmt(end); return; }
+      const t0 = performance.now(), dur = 1600;
+      const step = (t) => {
+        const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = fmt(Math.round(end * e));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      el.textContent = "0";
+      requestAnimationFrame(step);
+    };
+    if (!("IntersectionObserver" in window)) return;
+    const ob = new IntersectionObserver((list) => list.forEach((x) => { if (x.isIntersecting) { ob.unobserve(x.target); run(x.target); } }), { threshold: 0.4 });
+    nums.forEach((el) => ob.observe(el));
   })();
 
   /* ---------------- Donate ---------------- */
