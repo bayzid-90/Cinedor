@@ -64,5 +64,11 @@
     "telegramGroup": "https://t.me/+ZugC8jtFLA40NDQ1",
     "facebookPage": "https://www.facebook.com/share/14xMMKwGXhN/",
     "facebookGroup": "https://www.facebook.com/share/g/1HLZR9KBGH/"
+  },
+  "premiumSystem": {
+    "enabled": false
+  },
+  "voiceIntro": {
+    "enabled": false
   }
 }
