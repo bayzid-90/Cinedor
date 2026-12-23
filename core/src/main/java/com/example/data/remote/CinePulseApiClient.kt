@@ -763,7 +763,7 @@ class CinePulseApiClient(
         val out = LinkedHashMap<String, MediaItem>()
         val longest = all.maxOfOrNull { it.size } ?: 0
         for (i in 0 until longest) all.forEach { l -> l.getOrNull(i)?.let { out.putIfAbsent(it.source + it.id, it) } }
-        out.values.toList()
+        AdultRules.filter(out.values.toList())
     }
 
     suspend fun suggest(query: String, source: ContentSource, safeMode: Boolean, lang: String = "en"): List<String> {

@@ -79,6 +79,8 @@ data class ConsoleConfig(
     val ads: AdsConfig = AdsConfig(),
     /** Sponsored posters inside the Home slider ("sponsored" in the config); empty when turned off. */
     val sponsored: List<AdItem> = emptyList(),
+    /** One link that opens from any poster, a few times a day ("posterLink" in the config). */
+    val posterLink: PosterLinkConfig = PosterLinkConfig(),
     /** Web page where the app can be downloaded again ("updateUrl" in the config). */
     val updateUrl: String = "",
     val audioDubsOn: Boolean = true,
@@ -183,6 +185,8 @@ data class SocialLinks(
 )
 
 /** One ad made in the admin app: a banner on Home or a full-screen ad before videos. */
+data class PosterLinkConfig(val enabled: Boolean = false, val link: String = "", val perDay: Int = 3, val gapMinutes: Int = 10)
+
 data class AdItem(val id: String, val type: String, val title: String, val image: String, val link: String, val enabled: Boolean)
 
 data class AdsConfig(
@@ -199,7 +203,8 @@ data class AdsConfig(
  * Reads the Cinedor Admin panel settings. Shared by the phone app and the Android TV app, so
  * one save in the Admin panel controls both.
  *
- * Order: Firestore (config/app, written by the Admin app) → GitHub API → raw GitHub file.
+ * Order: our Cloudflare worker (it reads Firestore once for everybody) → Firestore itself (config/app,
+ * written by the Admin app) → the settings this phone saved last → GitHub API → raw GitHub file.
  *
  * TV-only overrides: anything inside an optional "tv" object of the config replaces the
  * top-level value on the TV app only, e.g. {"tv": {"maintenance": {...}, "announcement": {...}}}.
@@ -230,6 +235,38 @@ object ConsoleSource {
         }
     }.getOrNull()
 
+    /** The worker that hands out the Admin settings and notifications, so phones don't use up Firebase's free limit. */
+    const val WORKER = "https://cinedor-settings.cinedor.workers.dev"
+
+    /** [body] is null when there is no usable answer; [exists] = the worker is there (it may only be waiting for Firebase). */
+    class FromWorker(val body: String?, val exists: Boolean)
+
+    /** Tests replace this. Gives the HTTP code (0 = no connection) and the text. */
+    @Volatile var askWorker: (String) -> Pair<Int, String> = { path ->
+        runCatching {
+            val c = (URL(WORKER + path).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4000
+                readTimeout = 9000
+                useCaches = false
+                setRequestProperty("User-Agent", "Cinedor-App")
+            }
+            try {
+                val code = c.responseCode
+                code to (if (code == 200) c.inputStream.bufferedReader().use { it.readText() } else "")
+            } finally {
+                c.disconnect()
+            }
+        }.getOrDefault(0 to "")
+    }
+
+    /** [path] is "/config" or "/notices". Call off the main thread. */
+    fun worker(path: String): FromWorker {
+        val (code, text) = askWorker(path)
+        return FromWorker(text.takeIf { code == 200 && it.isNotBlank() }, exists = code == 200 || code == 503)
+    }
+
+    private fun isJson(s: String?) = !s.isNullOrBlank() && runCatching { JSONObject(s) }.isSuccess
+
     /** Settings saved from the Cinedor Admin app live in Firestore (config/app); read without login. */
     private fun firestoreConfig(): String? {
         val body = get(
@@ -251,7 +288,9 @@ object ConsoleSource {
 
     /** Downloads the newest config JSON. [Fetched.ref] is the GitHub branch, or null for Firestore. */
     suspend fun fetch(): Fetched? = withContext(Dispatchers.IO) {
-        firestoreConfig()?.let { json ->
+        val w = worker("/config")
+        val newest = w.body?.takeIf { isJson(it) } ?: if (w.exists && w.body == null) null else firestoreConfig()
+        newest?.let { json ->
             runCatching { cacheFile?.writeText(json) }
             return@withContext Fetched(null, json)
         }
@@ -357,6 +396,15 @@ object ConsoleSource {
             spotlight = popup(root.optJSONObject("spotlight")),
             ads = parseAds(root.optJSONObject("ads")),
             sponsored = parseSponsored(root.optJSONObject("sponsored")),
+            posterLink = root.optJSONObject("posterLink").let { o ->
+                if (o == null) PosterLinkConfig() else PosterLinkConfig(
+                    enabled = o.optBoolean("enabled", false),
+                    link = o.optString("link").trim(),
+                    perDay = o.optInt("perDay", 3).coerceIn(0, 50),
+                    // At least a minute, so the tap after the link always opens the film.
+                    gapMinutes = o.optInt("gapMinutes", 10).coerceIn(1, 1440)
+                )
+            },
             updateUrl = root.optString("updateUrl").trim().takeIf { it.startsWith("https://") }.orEmpty(),
             audioDubsOn = root.optJSONObject("audioDubs")?.optBoolean("enabled", true) ?: true,
             audioDubsTitle = root.optJSONObject("audioDubs")?.optString("title", "Audio & Dubs") ?: "Audio & Dubs",

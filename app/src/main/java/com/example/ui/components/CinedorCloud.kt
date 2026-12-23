@@ -239,6 +239,16 @@ object CinedorCloud {
     /** null = couldn't fetch (offline, or the daily Firebase limit was reached). */
     private fun fetchAnnouncements(context: Context): List<InboxItem>? =
         runCatching {
+            val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+            // Our worker first: it reads the list from Firebase once for everybody.
+            val w = com.example.data.remote.ConsoleSource.worker("/notices")
+            val list = w.body?.let { runCatching { JSONArray(it) }.getOrNull() }
+            if (list != null) return@runCatching (0 until list.length()).mapNotNull { i ->
+                val o = list.optJSONObject(i) ?: return@mapNotNull null
+                val at = runCatching { iso.parse(o.optString("at").take(19))?.time }.getOrNull() ?: 0L
+                InboxItem(o.optString("title"), o.optString("body"), o.optString("image"), o.optString("link"), at)
+            }
+            if (w.exists) return@runCatching null
             // Public list (rules allow reading notifications without login); token only as a fallback.
             val tok: String? = null
             val query = JSONObject().put(
@@ -254,7 +264,6 @@ object CinedorCloud {
             }
             if (r.code !in 200..299) return@runCatching null
             val arr = JSONArray(r.body)
-            val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
             (0 until arr.length()).mapNotNull { i ->
                 val f = arr.optJSONObject(i)?.optJSONObject("document")?.optJSONObject("fields") ?: return@mapNotNull null
                 val at = runCatching { iso.parse(field(f, "at").take(19))?.time }.getOrNull() ?: 0L

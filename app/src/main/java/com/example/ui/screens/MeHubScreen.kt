@@ -1096,7 +1096,7 @@ private fun SettingsPage(
             Spacer(modifier = Modifier.height(4.dp))
             SettingSwitchRow(
                 title = "Winter snow",
-                subtitle = "Snow falls on Home in your theme's colour. It rests while battery saver is on.",
+                subtitle = "Snow and icy posters on Home. Tap a poster to break its ice.",
                 checked = AppSettings.snowOn,
                 onChange = { AppSettings.setSnow(context, it) }
             )

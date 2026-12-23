@@ -67,6 +67,7 @@ import com.example.ui.components.glassAccent
 import com.example.ui.components.glassBackground
 import com.example.ui.components.glassBubble
 import com.example.ui.components.liquidGlass
+import com.example.ui.components.snowHeader
 import com.example.ui.theme.CinetorRed
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -167,6 +168,7 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxWidth()
                 .liquidGlass(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                .snowHeader()
                 .statusBarsPadding()
                 .padding(top = 8.dp, bottom = 12.dp)
         ) {

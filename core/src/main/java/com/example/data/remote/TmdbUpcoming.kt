@@ -18,7 +18,7 @@ import java.util.Locale
  * used when the movie servers have no upcoming list. The key is TMDB's public read key already used by the website.
  */
 object TmdbUpcoming {
-    private const val KEY = "17509a46d9802f1f5b73bf7b9d8bad7c"
+    internal const val KEY = "17509a46d9802f1f5b73bf7b9d8bad7c"
     private const val IMG = "https://image.tmdb.org/t/p/"
 
     private val langName = mapOf(

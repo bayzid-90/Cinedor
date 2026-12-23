@@ -165,7 +165,8 @@ fun HomeScreen(
     onLoadMoreCategory: () -> Unit = {},
     onPlayChannel: (com.example.data.remote.TvChannel) -> Unit = {},
     onOpenLiveTv: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenPlatform: (String) -> Unit = {}
 ) {
     val watchlistIds = watchlist.map { it.contentId }.toSet() + watchlist.map { it.id }.toSet()
     val reminderIds = reminders.map { it.contentId }.toSet() + reminders.map { it.id }.toSet()
@@ -638,6 +639,11 @@ fun HomeScreen(
                             // Live Now: popular live channels (round logos), tap to watch.
                             item(key = "home_live_now") {
                                 HomeLiveNow(onPlay = onPlayChannel, onViewAll = onOpenLiveTv)
+                            }
+
+                            // Netflix, Prime, Hoichoi… one row, like the channels above.
+                            item(key = "home_platforms") {
+                                HomePlatforms(onOpen = onOpenPlatform)
                             }
 
                             // Coming Soon: right under Live Now, near the top of Home.

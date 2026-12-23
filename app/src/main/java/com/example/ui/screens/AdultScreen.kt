@@ -93,6 +93,10 @@ private val adultTabs = listOf("For You", "Hottest", "Latest", "Rating", "Movies
 private val adultPool = mutableStateListOf<MediaItem>()
 private var adultPage = 0
 private var adultEnd = false
+private var adultLoadedAt = 0L
+
+/** After this long, opening the page reads the servers' lists again (new titles are added all day). */
+private const val ADULT_FRESH_MS = 30 * 60_000L
 
 private fun MediaItem.ratingValue(): Double = rating.substringBefore("/").trim().toDoubleOrNull() ?: 0.0
 private fun MediaItem.yearValue(): Int = year.take(4).toIntOrNull() ?: 0
@@ -103,6 +107,7 @@ private fun MediaItem.yearValue(): Int = year.take(4).toIntOrNull() ?: 0
  * switch to a plain sorted grid. It is the only place adult titles show up.
  */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem) -> Unit, modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableStateOf(adultTabs.first()) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -134,18 +139,53 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
             adultPool.addAll(fresh)
             adultPage = next
             if (fresh.isEmpty()) adultEnd = true
+            if (next == 1 && fresh.isNotEmpty()) adultLoadedAt = System.currentTimeMillis()
             loading = false
         }
     }
 
-    LaunchedEffect(reload) { if (adultPool.isEmpty()) loadMore() }
+    // Reads the lists again from the first page. The titles on screen stay until the new ones are here
+    // (and stay for good when the servers don't answer).
+    var refreshing by remember { mutableStateOf(false) }
+    fun refresh() {
+        if (loading) { refreshing = false; return }
+        val loader = AdultSection.loader ?: run { refreshing = false; return }
+        loading = true
+        scope.launch {
+            val got = runCatching { loader(1) }.getOrDefault(emptyList()).distinctBy { it.source + it.id }
+            if (got.isNotEmpty()) {
+                com.example.data.local.AdultTitles.addAll(got)
+                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { adultPool.clear(); adultPool.addAll(got) }
+                adultPage = 1
+                adultEnd = false
+                adultLoadedAt = System.currentTimeMillis()
+            }
+            loading = false
+            refreshing = false
+        }
+    }
+
+    LaunchedEffect(reload) {
+        if (adultPool.isEmpty()) loadMore()
+        else if (System.currentTimeMillis() - adultLoadedAt > ADULT_FRESH_MS) refresh()
+    }
 
     // One poster per title here too (dubbed copies are inside it, under Dub).
-    val all = remember(adultPool.size) { com.example.data.remote.TitleVersions.collapse(adultPool.toList()) }
-    val shown = remember(tab, all.size) {
+    val pool = adultPool.toList()
+    val all = remember(pool) { com.example.data.remote.TitleVersions.collapse(pool) }
+    // What the servers added last, then the rest by year.
+    val newest = remember(pool) {
+        com.example.data.remote.TitleVersions.collapse(com.example.data.remote.AdultRules.newest(pool).take(60))
+    }
+    val latest = remember(all, newest) {
+        val keys = newest.map { it.source + it.id }.toHashSet()
+        (newest + all.filter { it.source + it.id !in keys }.sortedByDescending { it.yearValue() })
+            .let { com.example.data.remote.TitleVersions.collapse(it) }
+    }
+    val shown = remember(tab, all, latest) {
         when (tab) {
             "Hottest" -> all
-            "Latest" -> all.sortedByDescending { it.yearValue() }
+            "Latest" -> latest
             "Rating" -> all.filter { it.ratingValue() > 0 }.sortedByDescending { it.ratingValue() }
             "Movies" -> all.filter { it.mediaType == MediaCategoryType.MOVIE }
             "Series" -> all.filter { it.mediaType != MediaCategoryType.MOVIE }
@@ -154,7 +194,7 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
     }
     val homeMode = tab == "For You"
     val searching = query.trim().length >= 2
-    val hero = remember(all.size >= 12) {
+    val hero = remember(all.size >= 12, adultLoadedAt) {
         all.filter { it.backdropUrl.isNotBlank() || it.posterUrl.isNotBlank() }
             .sortedByDescending { it.ratingValue() }.take(10)
     }
@@ -162,8 +202,22 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
     val haze = remember { dev.chrisbanes.haze.HazeState() }
     val crimson = listOf(com.example.ui.theme.AccentBright, com.example.ui.theme.CinetorRedDark) // app theme colour
     Box(modifier.fillMaxSize().glassBackground()) {
+        val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = { refreshing = true; refresh() },
+            state = pullState,
+            indicator = {
+                androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                    state = pullState, isRefreshing = refreshing, color = CinetorRed,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                        .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + (if (searchOpen) 160.dp else 114.dp))
+                )
+            },
+            modifier = Modifier.fillMaxSize().hazeSource(haze)
+        ) {
         LazyColumn(
-            Modifier.fillMaxSize().hazeSource(haze),
+            Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + (if (searchOpen) 168.dp else 122.dp),
                 bottom = 120.dp
@@ -208,8 +262,8 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
                         )
                         Spacer(Modifier.height(14.dp))
                     }
+                    adultShelf("New Added", newest.take(24), onOpenMedia)
                     adultShelf("Hottest", all.take(16), onOpenMedia)
-                    adultShelf("Latest", all.sortedByDescending { it.yearValue() }.take(16), onOpenMedia)
                     adultShelf("Top Rated", all.filter { it.ratingValue() > 0 }.sortedByDescending { it.ratingValue() }.take(16), onOpenMedia)
                     adultShelf("Movies", all.filter { it.mediaType == MediaCategoryType.MOVIE }.take(16), onOpenMedia)
                     adultShelf("Series", all.filter { it.mediaType != MediaCategoryType.MOVIE }.take(16), onOpenMedia)
@@ -240,6 +294,8 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
                     }
                 }
             }
+        }
+
         }
 
         // Sticky glass header like Home: back, 18+ badge + title, search, Lock; then the tabs.
@@ -338,13 +394,27 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
     }
 }
 
+/** A poster; titles that can only be saved, not streamed, say so. */
+@Composable
+private fun AdultPoster(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val saveOnly = remember(item.source, item.id) { com.example.data.remote.AdultRules.downloadOnly(item) }
+    Box(modifier) {
+        PosterCard(item = item, onClick = onClick)
+        if (saveOnly) Text(
+            "Download only", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            modifier = Modifier.padding(start = 6.dp, top = 126.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+    }
+}
+
 private fun androidx.compose.foundation.lazy.LazyListScope.adultShelf(title: String, list: List<MediaItem>, onOpenMedia: (MediaItem) -> Unit) {
     if (list.size < 3) return
     item(key = "shelf_$title") {
         SectionHeaderRow(title = title)
         Spacer(Modifier.height(10.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list, key = { "s_${title}_${it.source}_${it.id}" }) { item -> PosterCard(item = item, onClick = { onOpenMedia(item) }) }
+            items(list, key = { "s_${title}_${it.source}_${it.id}" }) { item -> AdultPoster(item, { onOpenMedia(item) }) }
         }
         Spacer(Modifier.height(18.dp))
     }
@@ -353,7 +423,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.adultShelf(title: Str
 private fun androidx.compose.foundation.lazy.LazyListScope.adultRows(list: List<MediaItem>, onOpenMedia: (MediaItem) -> Unit) {
     items(list.chunked(3), key = { row -> "row_" + row.first().source + row.first().id }) { rowItems ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            rowItems.forEach { m -> PosterCard(item = m, onClick = { onOpenMedia(m) }, modifier = Modifier.weight(1f)) }
+            rowItems.forEach { m -> AdultPoster(m, { onOpenMedia(m) }, Modifier.weight(1f)) }
             repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
         }
     }

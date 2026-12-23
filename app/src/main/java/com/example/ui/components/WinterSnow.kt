@@ -1,22 +1,16 @@
 package com.example.ui.components
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
-import android.os.PowerManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -59,13 +53,13 @@ object WinterSnow {
     /** Turned on for everyone from the Admin panel (App sections → Winter snow). */
     val allowed: Boolean get() = RemoteConsole.on(AppSections.SNOW)
 
-    /** Battery saver on the phone stops the snow by itself. */
-    internal var batterySaver by mutableStateOf(false)
+    /** Only the app's own switches decide; the phone's battery saver doesn't matter. */
+    val on: Boolean get() = allowed && AppSettings.snowOn
 
-    val on: Boolean get() = allowed && AppSettings.snowOn && !batterySaver
-
-    // Where things are on Home. Only looked up while drawing, so nothing is recomposed.
-    internal var header: LayoutCoordinates? = null
+    // Where things are on the page. Only looked up while drawing, so nothing is recomposed.
+    // Each page's top bar is remembered; the newest one still on screen counts.
+    internal val headers = LinkedHashSet<LayoutCoordinates>()
+    internal val header: LayoutCoordinates? get() = headers.lastOrNull { it.isAttached }
     internal var card: LayoutCoordinates? = null
     internal var button: LayoutCoordinates? = null
 
@@ -73,7 +67,10 @@ object WinterSnow {
 }
 
 /** Snow falls below this bar. */
-fun Modifier.snowHeader(): Modifier = onGloballyPositioned { WinterSnow.header = it }
+fun Modifier.snowHeader(): Modifier = onGloballyPositioned { c ->
+    WinterSnow.headers.removeAll { it === c || !it.isAttached }
+    WinterSnow.headers.add(c)
+}
 
 /** The big poster: the theme's light runs round it. */
 fun Modifier.snowCard(current: Boolean): Modifier =
@@ -160,27 +157,13 @@ private fun wrap(v: Float, max: Float, pad: Float): Float {
 }
 
 /**
- * The falling snow of Home, in the colours of the app theme that is on. It is its own layer over the
- * page (under the bottom bar, outside the glass blur), takes no touches, and only redraws itself.
+ * The falling snow, in the colours of the app theme that is on. It is its own layer over the page
+ * (under the bottom bar, outside the glass blur), takes no touches, and only redraws itself.
+ * [plain] is for a page lying over another one: nothing of the page underneath is looked at.
  */
 @Composable
-fun WinterSnowOverlay(modifier: Modifier = Modifier) {
+fun WinterSnowOverlay(modifier: Modifier = Modifier, plain: Boolean = false) {
     val context = LocalContext.current
-    DisposableEffect(context) {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        fun read() { WinterSnow.batterySaver = pm?.isPowerSaveMode == true }
-        read()
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context?, i: Intent?) = read()
-        }
-        val added = runCatching {
-            androidx.core.content.ContextCompat.registerReceiver(
-                context, receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
-                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
-            )
-        }.isSuccess
-        onDispose { if (added) runCatching { context.unregisterReceiver(receiver) } }
-    }
     if (!WinterSnow.on) return
 
     val palette = ThemeState.current
@@ -190,11 +173,11 @@ fun WinterSnowOverlay(modifier: Modifier = Modifier) {
     }
     val dustBits = remember(weak) {
         val r = Random(99)
-        List(if (weak) 30 else 72) { Bit(r.nextFloat(), r.nextFloat(), 1.6f + r.nextFloat() * r.nextFloat() * 5f, r.nextFloat() * 6.28f, 12f + r.nextFloat() * 21f, r.nextFloat()) }
+        List(if (weak) 26 else 54) { Bit(r.nextFloat(), r.nextFloat(), 1.6f + r.nextFloat() * r.nextFloat() * 5f, r.nextFloat() * 6.28f, 12f + r.nextFloat() * 21f, r.nextFloat()) }
     }
     val flakes = remember(weak) {
         val r = Random(31)
-        val n = if (weak) 6 else 13
+        val n = if (weak) 6 else 11
         List(n) { i ->
             val d = listOf(28f, 46f, 35f, 22f)[i % 4]
             Bit((i * 0.618f) % 1f, (i + r.nextFloat()) / n, d, r.nextFloat() * 6.28f, 19f + d * 0.4f, r.nextFloat())
@@ -205,8 +188,8 @@ fun WinterSnowOverlay(modifier: Modifier = Modifier) {
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
-            // About 60 steps a second is enough, also on 90 / 120 Hz screens.
-            if (now - last >= 15_000_000L) {
+            // 30 steps a second: smooth enough for snow, and half the drawing for the phone.
+            if (now - last >= 32_000_000L) {
                 time.floatValue += ((now - last) / 1e9f).coerceAtMost(0.1f)
                 last = now
             }
@@ -227,9 +210,9 @@ fun WinterSnowOverlay(modifier: Modifier = Modifier) {
         val me = own[0]
         fun rectOf(c: LayoutCoordinates?): Rect? =
             if (me != null && me.isAttached && c != null && c.isAttached) runCatching { me.localBoundingBoxOf(c, clipBounds = false) }.getOrNull() else null
-        // Nothing falls before the page is laid out: the snow must know where the top bar ends.
-        val head = rectOf(WinterSnow.header) ?: return@Canvas
-        val card = rectOf(WinterSnow.card)?.takeIf { it.bottom > head.bottom && it.top < size.height }
+        // A page without a top bar of its own gets snow from its top edge.
+        val head = (if (plain) null else rectOf(WinterSnow.header)) ?: Rect(0f, 0f, size.width, 0f)
+        val card = (if (plain) null else rectOf(WinterSnow.card))?.takeIf { it.bottom > head.bottom && it.top < size.height }
         val button = rectOf(WinterSnow.button)?.takeIf { card != null }
         val (headPath, cardPath, buttonPath) = shapes
         headPath.reset()

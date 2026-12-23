@@ -982,6 +982,14 @@ class CinePulseViewModel(
         }
     }
 
+    /** One page of a streaming platform's titles, for its own page. */
+    suspend fun platformTitles(key: String, page: Int): List<MediaItem> {
+        val prefs = preferences.value
+        com.example.ui.screens.OTT_PLATFORMS.firstOrNull { it.key == key }?.tmdb
+            ?.let { return com.example.data.remote.TmdbPlatforms.titles(it, page) }
+        return apiClient.getPlatformCatalog(key, page, prefs.safeMode, prefs.language.code)
+    }
+
     fun selectPlatform(platformKey: String?, platformLabel: String) {
         _exploreState.update {
             it.copy(
@@ -1372,7 +1380,7 @@ class CinePulseViewModel(
             val s3 = async { runCatching { com.example.data.remote.Server3Client.searchAdult(query.trim()) }.getOrDefault(emptyList()) }
             val main = runCatching { apiClient.search(query.trim(), 1, prefs.source, false, prefs.language.code) }.getOrDefault(emptyList())
                 .filter { com.example.data.remote.CinePulseJsonParser.isAdult(it) }
-            main + s4.await() + s5.await() + s3.await()
+            com.example.data.remote.AdultRules.filter(main + s4.await() + s5.await() + s3.await())
         }
     }
 
@@ -1461,6 +1469,10 @@ class CinePulseViewModel(
         for (name in names) {
             val found = runCatching { apiClient.search(name, 1, prefs.source, prefs.safeMode, prefs.language.code) }
                 .getOrDefault(emptyList())
+            if (item.source == com.example.data.remote.TmdbPlatforms.SOURCE) {
+                com.example.data.remote.TmdbPlatforms.match(item, name, found)?.let { return it }
+                continue
+            }
             val want = com.example.data.remote.AniList.clean(name)
             val hit = found.filter { com.example.data.remote.AniList.clean(it.title) == want }
                 .ifEmpty { found.filter { com.example.data.remote.AniList.clean(it.title).startsWith(want) && want.length >= 4 } }
@@ -1485,8 +1497,8 @@ class CinePulseViewModel(
         streamJob?.cancel()
         lastSavedProgressMs = -1L
 
-        // AniList title: find the same anime on Cinedor's servers and open that one.
-        if (item.source == "anilist") {
+        // AniList or platform-list title: find the same one on Cinedor's servers and open that.
+        if (item.source == "anilist" || item.source == com.example.data.remote.TmdbPlatforms.SOURCE) {
             _detailState.value = DetailUiState(selectedItem = item, detailState = UiState.Loading, isMovie = false)
             detailJob = viewModelScope.launch {
                 val match = findOnServers(item)

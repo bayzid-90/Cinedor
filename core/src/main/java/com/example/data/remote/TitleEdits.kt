@@ -18,7 +18,8 @@ object TitleEdits {
         val backdrop: String,
         val overview: String,
         val hidden: Boolean,
-        val caption: String = ""
+        val caption: String = "",
+        val link: String = ""
     )
 
     @Volatile private var edits: Map<String, Edit> = emptyMap()
@@ -56,7 +57,8 @@ object TitleEdits {
                     backdrop = link("backdrop"),
                     overview = e.optString("overview").trim(),
                     hidden = e.optBoolean("hidden", false),
-                    caption = e.optString("caption").trim()
+                    caption = e.optString("caption").trim(),
+                    link = e.optString("link").trim()
                 )
             )
         }
@@ -72,6 +74,9 @@ object TitleEdits {
 
     /** The admin's caption line for a title (shown under its name), or "". */
     fun caption(title: String): String = find(title)?.caption.orEmpty()
+
+    /** Where the title's poster goes instead of its page (a web or cinedor:// link), or "". */
+    fun link(title: String): String = find(title)?.link.orEmpty()
 
     /** The story the admin wrote for a title (wins over the server's text), or "". */
     fun overview(title: String): String = find(title)?.overview.orEmpty()

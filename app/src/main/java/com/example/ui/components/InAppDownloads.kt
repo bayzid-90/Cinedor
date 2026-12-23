@@ -545,7 +545,7 @@ private fun Context.findHostActivity(): Activity? {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
+fun OfflinePlayerScreen(record: DownloadRecord, onOpenShow: (String) -> Unit = {}, onClose: () -> Unit) {
     val context = LocalContext.current
     // Offline playback opens straight into landscape full screen.
     var isFullscreen by remember { mutableStateOf(true) }
@@ -567,8 +567,20 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
         if (!isFullscreen) { resize = VideoResizeOption.FIT; pinchScale = 1f; pinchAcc = 1f }
     }
     // The next downloaded episode of the same show, if there is one.
-    val next = remember(record.id) { nextDownloaded(context, record) }
+    // Looked up again while watching: an episode that finishes downloading meanwhile counts at once.
+    val episode = remember(record.id) { EpisodeTags.of(record.title) }
+    var entries by remember(record.id) { mutableStateOf(DownloadStore.entries(context)) }
+    if (episode != null) LaunchedEffect(record.id) {
+        while (true) {
+            delay(3_000L)
+            entries = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DownloadStore.entries(context) }
+        }
+    }
+    val next = remember(record.id, entries) { nextDownloaded(entries, record) }
     val playNext = { next?.second?.let { OfflinePlayback.record = it }; Unit }
+    val latestPlayNext by androidx.compose.runtime.rememberUpdatedState(playNext)
+    // Next was tapped but that episode isn't on the phone: say so instead of hiding the button.
+    var nextMissing by remember(record.id) { mutableStateOf(false) }
     val speeds = remember { listOf(1f, 1.25f, 1.5f, 2f, 0.75f) }
 
     // Subtitles saved next to the file ("<name>.<language>.vtt|srt"), English first, shown in the CC menu.
@@ -635,7 +647,7 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                 if (player.duration > 0L) durationMs = player.duration
                 if (state == Player.STATE_ENDED) {
                     DownloadProgress.save(context, record.id, player.duration, player.duration, ended = true)
-                    playNext()
+                    latestPlayNext()
                 }
             }
 
@@ -696,7 +708,7 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
     }
 
     BackHandler {
-        if (isFullscreen) isFullscreen = false else onClose()
+        if (nextMissing) nextMissing = false else if (isFullscreen) isFullscreen = false else onClose()
     }
     run {
         Box(
@@ -785,7 +797,11 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                 captions = offlineCaptions,
                 selectedCaption = offlineCaption,
                 nextEpisodeLabel = next?.first?.shortLabel,
-                onNextEpisode = if (next != null) playNext else null,
+                onNextEpisode = when {
+                    next != null -> playNext
+                    episode != null -> ({ player.pause(); nextMissing = true })
+                    else -> null
+                },
                 onBack = { if (isFullscreen) isFullscreen = false else onClose() },
                 onTogglePlayPause = {
                     if (player.playbackState == Player.STATE_ENDED) {
@@ -875,6 +891,15 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                     Text("Next · ${next.first.shortLabel}", color = OnAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
             }
+            if (nextMissing && episode != null && !PipState.inPip) NextNotSavedCard(
+                episode = episode,
+                coming = comingNext(entries, episode),
+                ready = next != null,
+                online = remember(nextMissing) { com.example.data.remote.NetworkErrors.isOnline(context) },
+                onPlay = playNext,
+                onOpenShow = { onOpenShow(episode.show) },
+                onClose = { nextMissing = false; player.play() }
+            )
         }
     }
 }

@@ -5,6 +5,7 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,6 +135,82 @@ internal fun nextDownloaded(entries: List<DownloadEntry>, record: DownloadRecord
     val first = later.minWithOrNull { a, b -> order.compare(a.first, b.first) }?.first ?: return null
     val copies = later.filter { it.first.season == first.season && it.first.episode == first.episode }
     return copies.firstOrNull { it.second.quality == record.quality } ?: copies.first()
+}
+
+/** The episode right after [now] when it is on its way (downloading, waiting or paused). */
+internal fun comingNext(entries: List<DownloadEntry>, now: EpisodeTag): DownloadEntry? = entries
+    .filter { it.state != DownloadState.DONE && it.state != DownloadState.FAILED }
+    .firstOrNull { e -> EpisodeTags.of(e.record.title)?.let { it.key == now.key && it.season == now.season && it.episode == now.episode + 1 } == true }
+
+/** Over the offline player when the next episode isn't saved: what is going on, and the way to get it. */
+@Composable
+internal fun NextNotSavedCard(
+    episode: EpisodeTag,
+    coming: DownloadEntry?,
+    ready: Boolean,
+    online: Boolean,
+    onPlay: () -> Unit,
+    onOpenShow: () -> Unit,
+    onClose: () -> Unit
+) {
+    val nothing = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(nothing, null, onClick = onClose),
+        contentAlignment = Alignment.Center
+    ) {
+        val shape = RoundedCornerShape(26.dp)
+        Column(
+            Modifier
+                .padding(20.dp)
+                .width(340.dp)
+                .clip(shape)
+                // Black glass in every theme: the player around it is always dark.
+                .darkGlass(shape, 0xFF26262B, 0xFF0D0D10)
+                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(episode.show + " · " + episode.shortLabel, color = Color.White.copy(alpha = 0.6f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                when {
+                    ready -> "পরের পর্ব তৈরি"
+                    coming != null -> "পরের পর্ব এখনো ডাউনলোড হচ্ছে" + if (coming.totalBytes > 0L) " (${(coming.progress * 100).toInt()}%)" else ""
+                    else -> "পরের পর্ব ডাউনলোড করা নেই"
+                },
+                color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                when {
+                    ready -> "এখনই চালানো যাবে।"
+                    coming != null -> "শেষ হলে এখান থেকেই চালানো যাবে।"
+                    online -> "সিরিজের পেজ থেকে ডাউনলোড করুন বা অনলাইনে দেখুন।"
+                    else -> "নেট চালু করে সিরিজের পেজ থেকে ডাউনলোড করুন।"
+                },
+                color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Spacer(Modifier.height(16.dp))
+            Row {
+                CardButton("বন্ধ করুন", Modifier.clip(CircleShape).darkGlass(CircleShape, 0xFF3A3A40, 0xFF1D1D21), Color.White, onClose)
+                if (ready || (online && coming == null)) {
+                    Spacer(Modifier.width(10.dp))
+                    CardButton(if (ready) "চালান" else "পেজ খুলুন", Modifier.glassAccent(CircleShape), OnAccent, if (ready) onPlay else onOpenShow)
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.darkGlass(shape: androidx.compose.ui.graphics.Shape, top: Long, bottom: Long): Modifier = this
+    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(top), Color(bottom))), shape)
+    .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.07f))), shape)
+
+@Composable
+private fun CardButton(text: String, look: Modifier, color: Color, onClick: () -> Unit) {
+    Box(look.clickable(onClick = onClick).padding(horizontal = 22.dp, vertical = 11.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
 }
 
 // ---------------------------------------------------------------------------

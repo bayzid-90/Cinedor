@@ -112,6 +112,35 @@ object AniList {
         }
     }
 
+    private val drawnMemo = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /**
+     * Which of these titles are animation (AniList knows one of exactly that name). One-word short
+     * names are left out: too many films share them. With no answer, none are reported.
+     */
+    suspend fun animated(titles: List<String>): Set<String> {
+        val names = titles.associateWith { clean(it) }.filterValues { it.length >= 8 && ' ' in it }
+        val ask = names.values.distinct().filterNot { drawnMemo.containsKey(it) }
+        ask.chunked(20).forEach { part ->
+            runCatching {
+                val q = "{" + part.withIndex().joinToString(" ") { (i, n) ->
+                    "a$i:Page(perPage:3){media(search:" + JSONObject.quote(n) + ",type:ANIME){title{romaji english} synonyms}}"
+                } + "}"
+                val data = post(q, JSONObject())
+                part.forEachIndexed { i, n ->
+                    val media = data.optJSONObject("a$i")?.optJSONArray("media") ?: return@forEachIndexed
+                    drawnMemo[n] = (0 until media.length()).any { k ->
+                        val m = media.getJSONObject(k)
+                        val t = m.optJSONObject("title"); val syn = m.optJSONArray("synonyms")
+                        (listOf(t?.optString("romaji"), t?.optString("english")) + (0 until (syn?.length() ?: 0)).map { syn!!.optString(it) })
+                            .filterNotNull().map { clean(it) }.any { x -> x == n || (n.length >= 14 && x.startsWith(n)) || (x.length >= 14 && n.startsWith(x)) }
+                    }
+                }
+            }
+        }
+        return names.filterValues { drawnMemo[it] == true }.keys
+    }
+
     private fun parse(m: JSONObject?): AniInfo? {
         m ?: return null
         val t = m.optJSONObject("title") ?: return null

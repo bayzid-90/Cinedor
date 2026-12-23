@@ -412,6 +412,10 @@ fun CinedorMainShell() {
     var collectionSel by remember { mutableStateOf<String?>(null) }
     // Search / Explore opened from the Me page keeps Me lit; opened from the Search button nothing is lit.
     var exploreFromMe by rememberSaveable { mutableStateOf(false) }
+    // The platform page over Home: null = closed, "" = all platforms, else one platform.
+    var platformOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    var platformFromAll by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(currentTab) { if (currentTab != CinedorTab.HOME) platformOpen = null }
     // A tab the admin turned off: go back to Home.
     LaunchedEffect(currentTab, com.example.ui.components.RemoteConsole.config) {
         if (!currentTab.enabled()) currentTab = CinedorTab.HOME
@@ -443,6 +447,17 @@ fun CinedorMainShell() {
         )
         collectionSel = sel
         currentTab = tab
+    }
+    // Back closes the platform page first (one platform → the list it was picked from → Home).
+    val closePlatform = { platformOpen = if (platformFromAll && !platformOpen.isNullOrEmpty()) "" else null; platformFromAll = false }
+    androidx.activity.compose.BackHandler(enabled = platformOpen != null) { closePlatform() }
+    // A poster was tapped: the link the Admin panel put on it, or the title itself.
+    val posterContext = androidx.compose.ui.platform.LocalContext.current
+    val openPoster: (MediaItem) -> Unit = { item ->
+        if (com.example.ui.components.PosterLinks.open(posterContext, item)) {
+            // A page of the app: nothing may stay lying over it.
+            if (com.example.ui.components.PushLink.pending != null) { viewModel.closeDetail(); platformOpen = null }
+        } else viewModel.openMediaDetail(item)
     }
     // Tapping a notification opens the movie/series it is about (falls back to search).
     val pushLink = com.example.ui.components.PushLink.pending
@@ -535,7 +550,7 @@ fun CinedorMainShell() {
             load = { type, page -> viewModel.browse(target.kind, target.value, type, page) },
             onOpen = { item ->
                 com.example.ui.components.BrowseCatalog.open = null
-                viewModel.openMediaDetail(item)
+                openPoster(item)
             },
             onClose = { com.example.ui.components.BrowseCatalog.open = null }
         )
@@ -598,9 +613,26 @@ fun CinedorMainShell() {
 
     // Full-screen offline player for downloaded videos
     val offlineRecord = com.example.ui.components.OfflinePlayback.record
+    val showScope = androidx.compose.runtime.rememberCoroutineScope()
     if (offlineRecord != null) {
         com.example.ui.components.OfflinePlayerScreen(
             record = offlineRecord,
+            // The next episode isn't saved: the show's own page, or a search when it isn't found by name.
+            onOpenShow = { show ->
+                com.example.ui.components.OfflinePlayback.record = null
+                showScope.launch {
+                    fun norm(t: String) = t.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+                    val found = viewModel.findForPush(show)?.takeIf { norm(it.title).startsWith(norm(show)) || norm(show).startsWith(norm(it.title)) }
+                    platformOpen = null
+                    if (found != null) viewModel.openMediaDetail(found) else {
+                        viewModel.closeDetail()
+                        exploreFromMe = false
+                        currentTab = CinedorTab.EXPLORE
+                        viewModel.onSearchQueryChanged(show)
+                        viewModel.executeSearch(show)
+                    }
+                }
+            },
             onClose = { com.example.ui.components.OfflinePlayback.record = null }
         )
         return
@@ -741,12 +773,14 @@ fun CinedorMainShell() {
 
                     Box(modifier = Modifier.weight(1f)) {
                         val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                        // Winter look: posters wear clear ice on every page except Shorts, which is video.
+                        androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides (com.example.ui.components.WinterSnow.on && currentTab != CinedorTab.REELS)) {
                         tabStates.SaveableStateProvider(if (currentTab == CinedorTab.ME) "MY_LIST" else currentTab.name) {
                         when (currentTab) {
-                            // Winter look: posters on Home wear clear ice.
-                            CinedorTab.HOME -> androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) { HomeScreen(
+                            CinedorTab.HOME -> HomeScreen(
                                 onPlayChannel = { viewModel.openTvChannel(it) },
                                 onOpenLiveTv = { currentTab = CinedorTab.TV },
+                                onOpenPlatform = { platformFromAll = false; platformOpen = it },
                                 homeState = homeState,
                                 preferences = preferences,
                                 watchlist = watchlist,
@@ -755,7 +789,7 @@ fun CinedorMainShell() {
                                 onSelectTab = { viewModel.selectHomeTab(it) },
                                 onCycleSource = { viewModel.updateSource(it) },
                                 onOpenSearch = { exploreFromMe = false; currentTab = CinedorTab.EXPLORE },
-                                onOpenMedia = { viewModel.openMediaDetail(it) },
+                                onOpenMedia = openPoster,
                                 onResumeHistory = { entry ->
                                     viewModel.openMediaDetail(
                                         item = entry.toMediaItem(),
@@ -770,7 +804,7 @@ fun CinedorMainShell() {
                                 onSportsClick = { match -> viewModel.openSportsMatch(match) },
                                 onRetry = { viewModel.loadHome(forceRefresh = true) },
                                 onLoadMoreCategory = { viewModel.loadMoreCategory() }
-                            ) }
+                            )
 
                             CinedorTab.EXPLORE -> if (collectionSel != null) com.example.ui.screens.CollectionHomeScreen(
                                 kind = when (collectionSel) {
@@ -781,7 +815,7 @@ fun CinedorMainShell() {
                                 itemsState = exploreState.itemsState,
                                 history = history,
                                 watchlistIds = watchlist.map { it.contentId }.toSet() + watchlist.map { it.id }.toSet(),
-                                onOpenMedia = { viewModel.openMediaDetail(it) },
+                                onOpenMedia = openPoster,
                                 onToggleWatchlist = { viewModel.toggleWatchlist(it) },
                                 onResumeHistory = { entry ->
                                     viewModel.openMediaDetail(
@@ -812,7 +846,7 @@ fun CinedorMainShell() {
                                 onSelectCategoryChip = { viewModel.selectExploreCategoryChip(it) },
                                 onUpdateFilter = { cat, genre, yr -> viewModel.updateFilter(cat, genre, yr) },
                                 onLoadMore = { viewModel.loadFilteredCatalog(reset = false) },
-                                onOpenMedia = { viewModel.openMediaDetail(it) },
+                                onOpenMedia = openPoster,
                                 onRetry = { viewModel.loadFilteredCatalog(reset = true) }
                             )
 
@@ -842,7 +876,7 @@ fun CinedorMainShell() {
                                     (homeState.feedState as? UiState.Success)?.data?.let { it.trendingItems + it.banners }.orEmpty()
                                         .map { it.posterUrl }.filter { it.isNotBlank() }.distinct().take(16)
                                 },
-                                onOpenMedia = { viewModel.openMediaDetail(it) },
+                                onOpenMedia = openPoster,
                                 onResumeHistory = { entry ->
                                     viewModel.openMediaDetail(
                                         item = entry.toMediaItem(),
@@ -891,11 +925,23 @@ fun CinedorMainShell() {
                             )
                         }
                         }
+                        }
                     }
                 }
 
-                // Winter snow over Home: above the page, under the bottom bar, never behind a video.
-                if (currentTab == CinedorTab.HOME && !homeCovered) com.example.ui.components.WinterSnowOverlay()
+                val platform = platformOpen
+                if (platform != null && currentTab == CinedorTab.HOME) androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) {
+                    com.example.ui.screens.PlatformScreen(
+                        key = platform,
+                        load = { key, page -> viewModel.platformTitles(key, page) },
+                        onPick = { platformFromAll = true; platformOpen = it },
+                        onOpenMedia = openPoster,
+                        onBack = closePlatform
+                    )
+                }
+
+                // Winter snow over every page: above it, under the bottom bar and the small player.
+                if (currentTab != CinedorTab.REELS && !homeCovered) com.example.ui.components.WinterSnowOverlay(plain = platform != null)
 
                 // Premium 3D Sculpted 5-Tab Bottom Bar with Raised Domed-Glass Center "Shorts" Orb
                 if (!useNavRail && !com.example.ui.components.CinedorAi.isOpen) {
@@ -934,6 +980,7 @@ fun CinedorMainShell() {
                                 return@CinedorPremium3DNavBar
                             }
                             collectionSel = null
+                            platformOpen = null
                             exploreFromMe = false
                             // Home always opens on "For You" at the top, whichever tab (Movies, Series…) was open.
                             if (dest == CinedorNavDestination.HOME) {
@@ -976,7 +1023,7 @@ fun CinedorMainShell() {
                 onSearch = { q -> viewModel.searchTitles(q) },
                 onOpenMedia = { item ->
                     com.example.ui.components.CinedorAi.overlayOpen = false
-                    viewModel.openMediaDetail(item)
+                    openPoster(item)
                 }
             )
         }
@@ -1053,7 +1100,7 @@ fun CinedorMainShell() {
                     onSelectCaption = { viewModel.selectCaptionTrack(it) },
                     onRetryStream = { viewModel.refreshCurrentStream() },
                     onRetryDetail = { viewModel.openMediaDetail(selectedDetail) },
-                    onOpenRelated = { viewModel.openMediaDetail(it) },
+                    onOpenRelated = openPoster,
                     onOpenStaff = { viewModel.openStaff(it) },
                     onCloseStaff = { viewModel.closeStaff() },
                     onProgressUpdate = { pos, dur -> viewModel.onPlaybackProgress(pos, dur) },

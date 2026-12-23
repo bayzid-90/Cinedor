@@ -308,7 +308,6 @@ data class FilterOptions(
         "AppleTV" to "Apple TV+",
         "Viu" to "Viu",
         "Hulu" to "Hulu",
-        "chorki" to "Chorki",
         "Showmax" to "Showmax"
     )
 )

@@ -200,6 +200,10 @@ fun DetailPlayerScreen(
     var allEpisodesExpanded by remember { mutableStateOf(false) }
     var qualityDropdownExpanded by remember { mutableStateOf(false) }
     var seasonDropdownExpanded by remember { mutableStateOf(false) }
+    // The season whose numbers are shown; the video keeps playing until a number is tapped.
+    var browseSeason by remember(state.selectedItem?.id, state.selectedSeason) { mutableStateOf<Int?>(null) }
+    var castOpen by remember(state.selectedItem?.id) { mutableStateOf(false) }
+    var castAll by remember(state.selectedItem?.id) { mutableStateOf(false) }
     var selectedBottomTab by remember { mutableIntStateOf(0) }
     var downloadSheetOpen by remember { mutableStateOf(false) }
     var dubSheetOpen by remember { mutableStateOf(false) }
@@ -329,8 +333,9 @@ fun DetailPlayerScreen(
         )
     }
 
-    // The page takes the colour of the poster (or the channel logo for a live channel).
-    val posterTint = com.example.ui.components.rememberPosterTint(item.posterUrl.ifBlank { item.backdropUrl })
+    // The page has the app's own theme colour (a live channel: the colour of its logo).
+    val posterTint = if (item.source == "tv") com.example.ui.components.rememberPosterTint(item.posterUrl.ifBlank { item.backdropUrl })
+        else com.example.ui.theme.CinetorRed
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -496,6 +501,9 @@ fun DetailPlayerScreen(
         // A live channel: no poster and no Dub / Download / My list / Share, the channel list instead.
         val liveChannels = if (item.source == "tv") com.example.ui.components.rememberLiveChannels() else emptyList()
 
+        // Winter look under the player: snow over the details and ice on their posters, never on the video.
+        Box(Modifier.weight(1f)) {
+        androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) {
         // Scrollable MovieBox Detail Body
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -511,10 +519,6 @@ fun DetailPlayerScreen(
 
                 Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
                     val seasonCount = detail?.seasons?.size ?: 0
-                    val audioList = com.example.ui.components.AudioLangs.sorted(
-                        detail?.audioLanguages.orEmpty().filter { it.isNotBlank() }
-                            .map { com.example.ui.components.AudioLangs.canonical(it) }.distinct()
-                    ) { it }
                     val adminCaption = remember(displayItem.title) {
                         com.example.data.remote.TitleEdits.caption(displayItem.title).ifBlank {
                             com.example.ui.components.RemoteConsole.config?.pinned
@@ -526,127 +530,55 @@ fun DetailPlayerScreen(
                         .ifBlank { detail?.synopsis?.ifBlank { displayItem.description }.orEmpty() }
                         .ifBlank { displayItem.description }
 
-                    // Top: the name, then rating / year with "More" beside them, then the genres.
-                    // The story stays folded away until "More" is tapped.
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        // Name on one line with "More" at its right; More opens the full name and details.
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = displayItem.title,
-                                style = MaterialTheme.typography.headlineSmall.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 21.sp,
-                                    lineHeight = 26.sp
-                                ),
-                                color = TextPrimary,
-                                maxLines = if (infoExpanded) 4 else 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { infoExpanded = !infoExpanded }
-                                    .padding(start = 8.dp, top = 2.dp, bottom = 2.dp)
-                                    .testTag("detail_more_button")
-                            ) {
-                                Text(
-                                    text = if (infoExpanded) "Less" else "More",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                                    color = AccentBright
-                                )
-                                Icon(
-                                    imageVector = if (infoExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = null,
-                                    tint = AccentBright,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
-                        if (adminCaption.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = adminCaption,
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = AccentBright,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(9.dp))
-                        InfoChips(
-                            rating = com.example.ui.components.rememberRating(displayItem),
-                            // Languages live in the Dub button below, so they are not repeated here.
-                            parts = buildList {
-                                if (displayItem.year.isNotBlank()) add(displayItem.year)
-                                if (seasonCount > 0) add("$seasonCount Season${if (seasonCount > 1) "s" else ""}")
-                                else if (detail?.durationText?.isNotBlank() == true) add(detail.durationText)
-                            },
-                            genres = displayItem.genres.filter { it.isNotBlank() },
-                            oneLine = !infoExpanded
-                        )
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = infoExpanded && headerSynopsis.isNotBlank(),
-                            enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-                            exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
-                        ) {
-                            Text(
-                                text = headerSynopsis,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
-                                color = TextPrimary.copy(alpha = 0.9f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 12.dp)
-                                    .clickable(
-                                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                        indication = null
-                                    ) { infoExpanded = false }
-                            )
-                        }
-                    }
-
-                    // Big Play / Next button, then round Download and My List buttons.
+                    val (cleanTitle, langTag) = remember(displayItem.title) { com.example.ui.components.splitTitleTag(displayItem.title) }
+                    val isSeries = seasonCount > 0 && !isSingleFilm(detail)
+                    TitleHeader(
+                        title = cleanTitle,
+                        facts = listOf(
+                            displayItem.year.take(4),
+                            if (isSeries) "Series" else if (displayItem.source == "tmdb") "Coming soon" else "Movie",
+                            if (isSeries) "$seasonCount Season${if (seasonCount > 1) "s" else ""}" else detail?.durationText.orEmpty(),
+                            langTag
+                        ),
+                        poster = displayItem.posterUrl.ifBlank { item.posterUrl },
+                        rating = com.example.ui.components.rememberRating(displayItem)
+                    )
+                    if (adminCaption.isNotBlank()) Text(
+                        text = adminCaption,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = AccentBright,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                     Spacer(modifier = Modifier.height(14.dp))
-                    val seasonsSorted = detail?.seasons.orEmpty().filter { it.episodes.isNotEmpty() }.sortedBy { it.seasonNumber }
-                    val nextEp = run {
-                        val cur = seasonsSorted.firstOrNull { it.seasonNumber == state.selectedSeason }
-                        cur?.episodes?.filter { it.episode > state.selectedEpisode }?.minByOrNull { it.episode }
-                            ?: seasonsSorted.firstOrNull { it.seasonNumber > state.selectedSeason }?.episodes?.minByOrNull { it.episode }
-                    }
                     val ctxShare = LocalContext.current
-                    // Play lives in the video player; this button picks the dub / copy instead.
-                    // Every dub: the ones MovieBox keeps inside this title plus the copies found on both servers.
+                    // Dub: every language MovieBox keeps inside this title plus the copies found on the servers.
                     val currentLang = com.example.data.remote.TitleVersions.languageOf(displayItem.title)
-                    // One row of round buttons: Dub works like Download (tap, pick in a sheet, press the big button).
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        RoundGlassButton(
-                            Icons.Rounded.Translate,
-                            if (currentLang == "Original") "Dub" else currentLang,
-                            false,
-                            "detail_dub_button",
-                            badge = if (versions.size > 1) "${versions.size}" else ""
-                        ) { dubSheetOpen = true }
-                        if (displayItem.source != "tmdb") {
-                            RoundGlassButton(Icons.Rounded.Download, "Download", false, "detail_download_button") { downloadSheetOpen = true }
-                        }
-                        RoundGlassButton(
-                            if (isInWatchlist) Icons.Rounded.Check else Icons.Rounded.Add,
-                            if (isInWatchlist) "In my list" else "My list",
-                            isInWatchlist,
-                            "detail_watchlist_button"
-                        ) { onToggleWatchlist(displayItem) }
-                        RoundGlassButton(Icons.Rounded.Share, "Share", false, "detail_share_button") {
+                    TitleActions(
+                        dub = if (currentLang == "Original") "Dub" else currentLang,
+                        dubCount = versions.size,
+                        showDownload = displayItem.source != "tmdb",
+                        inList = isInWatchlist,
+                        onDownload = { downloadSheetOpen = true },
+                        onDub = { dubSheetOpen = true },
+                        onList = { onToggleWatchlist(displayItem) },
+                        onShare = {
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, "🎬 Watch \"${displayItem.title}\" free on Cinedor — movies, series & live sports in HD.\n\n📲 Download the app: https://cinedor.vercel.app")
                             }
                             ctxShare.startActivity(Intent.createChooser(sendIntent, "Share via"))
                         }
+                    )
+                    val genreList = displayItem.genres.filter { it.isNotBlank() }.distinct()
+                    if (genreList.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        GenreLine(genreList)
+                    }
+                    if (headerSynopsis.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        StoryText(headerSynopsis, infoExpanded) { infoExpanded = !infoExpanded }
                     }
                     if (dubSheetOpen) {
                         com.example.ui.components.DubVersionSheet(
@@ -671,7 +603,6 @@ fun DetailPlayerScreen(
                             onToggleList = { onToggleWatchlist(displayItem) }
                         )
                     }
-                    // Download, My List, Share and the watch options are one set of round buttons below.
                 }
             }
 
@@ -681,157 +612,50 @@ fun DetailPlayerScreen(
             // Every episode is its own list item, so only the ones on screen are built while scrolling.
             val listDetail: MediaDetail? = (state.detailState as? UiState.Success)?.data
             val seasonsSorted = listDetail?.seasons.orEmpty().filter { it.episodes.isNotEmpty() }.sortedBy { it.seasonNumber }
-            // Seasons & Episodes: season pills and episode cards (series only).
-            if (seasonsSorted.isNotEmpty()) {
-                val shownSeason = seasonsSorted.firstOrNull { it.seasonNumber == state.selectedSeason } ?: seasonsSorted.first()
-                item(key = "episodes_head") {
-                    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            DetailSectionTitle("Seasons & Episodes")
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "${shownSeason.episodes.size} Episodes",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
-                                color = TextSecondary
-                            )
-                        }
-                        if (seasonsSorted.size > 1) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(seasonsSorted, key = { it.seasonNumber }) { se ->
-                                    val sel = se.seasonNumber == shownSeason.seasonNumber
-                                    Row(
-                                        modifier = Modifier
-                                            .height(34.dp)
-                                            .then(if (sel) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape))
-                                            .clickable { if (!sel) onSelectEpisode(se.seasonNumber, se.episodes.minOf { it.episode }) }
-                                            .padding(horizontal = 14.dp)
-                                            .testTag("season_pill_${se.seasonNumber}"),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = se.title.ifBlank { "Season ${se.seasonNumber}" },
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 13.sp),
-                                            color = if (sel) Color.White else TextPrimary,
-                                            maxLines = 1
-                                        )
-                                        Spacer(modifier = Modifier.width(7.dp))
-                                        Text(
-                                            text = se.episodes.size.toString(),
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                                            color = if (sel) Color.White.copy(alpha = 0.8f) else TextSecondary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-                }
+            // Episodes: the season at the right, then the numbers. A film has neither.
+            if (seasonsSorted.isNotEmpty() && !isSingleFilm(listDetail)) {
+                val shownSeason = seasonsSorted.firstOrNull { it.seasonNumber == (browseSeason ?: state.selectedSeason) } ?: seasonsSorted.first()
                 val eps = shownSeason.episodes.sortedBy { it.episode }
-                val shownEps = if (allEpisodesExpanded || eps.size <= 8) eps else {
-                    val head = eps.take(8)
-                    val cur = eps.firstOrNull { it.episode == state.selectedEpisode && it.season == state.selectedSeason }
-                    if (cur != null && cur !in head) head + cur else head
-                }
-                val fallbackImage = (listDetail?.item ?: item).let { it.backdropUrl.ifBlank { it.posterUrl } }
-                itemsIndexed(shownEps, key = { i, ep -> "ep_${ep.season}_${ep.episode}_$i" }) { i, ep ->
-                    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = if (i == 0) 0.dp else 8.dp)) {
-                        EpisodeGlassCard(
-                            episode = ep,
-                            fallbackImage = fallbackImage,
-                            selected = ep.season == state.selectedSeason && ep.episode == state.selectedEpisode,
-                            onClick = { onSelectEpisode(ep.season, ep.episode) },
-                            onDownload = { episodeDownload = ep }
+                val playing = eps.firstOrNull { it.season == state.selectedSeason && it.episode == state.selectedEpisode }
+                item(key = "episodes_head") {
+                    Box(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp)) {
+                        EpisodesHead(
+                            seasonsSorted, shownSeason, seasonDropdownExpanded,
+                            onOpen = { seasonDropdownExpanded = !seasonDropdownExpanded },
+                            onPick = { browseSeason = it.seasonNumber; seasonDropdownExpanded = false }
                         )
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
-                if (eps.size > 8) {
-                    item(key = "episodes_more") {
-                        Box(Modifier.padding(horizontal = 16.dp)) {
-                            Text(
-                                text = if (allEpisodesExpanded) "Show less" else "Show all ${eps.size} episodes",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                                color = AccentBright,
-                                modifier = Modifier
-                                    .padding(top = 8.dp)
-                                    .clip(CircleShape)
-                                    .clickable { allEpisodesExpanded = !allEpisodesExpanded }
-                                    .padding(vertical = 6.dp, horizontal = 4.dp)
-                            )
+                if (allEpisodesExpanded && eps.size > 7) {
+                    items(eps.chunked(6), key = { row -> "eps_${row.first().season}_${row.first().episode}" }) { row ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { ep ->
+                                EpisodeNumber(ep, ep == playing, { onSelectEpisode(ep.season, ep.episode) }, { episodeDownload = ep }, Modifier.weight(1f))
+                            }
+                            repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
+                } else item(key = "episodes_line") {
+                    EpisodeLine(eps, playing, { onSelectEpisode(it.season, it.episode) }, { episodeDownload = it })
+                }
+                if (eps.size > 7) item(key = "episodes_more") {
+                    Text(
+                        text = if (allEpisodesExpanded) "Show less" else "Show all ${eps.size} episodes",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+                        color = AccentBright,
+                        modifier = Modifier
+                            .padding(start = 10.dp, top = 6.dp)
+                            .clip(CircleShape)
+                            .clickable { allEpisodesExpanded = !allEpisodesExpanded }
+                            .padding(vertical = 5.dp, horizontal = 6.dp)
+                    )
                 }
             }
-            item(key = "cast") {
-                val detail: MediaDetail? = (state.detailState as? UiState.Success)?.data
-                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    // Cast: round photos with the name and role underneath.
-                    AnimatedVisibility(visible = detail?.cast?.isNotEmpty() == true) {
-                        if (detail != null && detail.cast.isNotEmpty()) {
-                            val castList = detail.cast.distinctBy { it.id.ifBlank { it.name } }
-                            Column(modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    DetailSectionTitle("Cast")
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    Text(
-                                        text = "${castList.size}",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                                        color = TextSecondary
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(12.dp))
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    items(castList, key = { it.id.ifBlank { it.name } }) { member ->
-                                        Column(
-                                            modifier = Modifier
-                                                .width(68.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .clickable { onOpenStaff(member) },
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(58.dp)
-                                                    .glassBubble(CircleShape),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                if (member.avatarUrl.isNotBlank()) {
-                                                    AsyncImage(
-                                                        model = member.avatarUrl,
-                                                        contentDescription = member.name,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize().padding(2.dp).clip(CircleShape)
-                                                    )
-                                                } else {
-                                                    Icon(Icons.Rounded.Person, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(34.dp))
-                                                }
-                                            }
-                                            Spacer(modifier = Modifier.height(7.dp))
-                                            Text(
-                                                text = member.name,
-                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                                                color = TextPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (member.role.isNotBlank()) {
-                                                Text(
-                                                    text = member.role,
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                                    color = TextSecondary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+            val castList = listDetail?.cast.orEmpty().distinctBy { it.id.ifBlank { it.name } }
+            if (castList.isNotEmpty()) item(key = "cast") {
+                Spacer(modifier = Modifier.height(10.dp))
+                CastBlock(castList, castOpen, { castOpen = !castOpen }, castAll, { castAll = !castAll }, onOpenStaff)
             }
 
             when (val detailState = state.detailState) {
@@ -861,47 +685,13 @@ fun DetailPlayerScreen(
                 is UiState.Success -> {
                     val detail = detailState.data
 
-                    // Left-aligned MovieBox Tabs: "For you" (white underline) | "Comments(71)•"
                     item(key = "detail_tabs") {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .clickable { selectedBottomTab = 0 }
-                                        .padding(bottom = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "For you",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = if (selectedBottomTab == 0) FontWeight.Bold else FontWeight.Medium,
-                                            fontSize = 17.sp
-                                        ),
-                                        color = if (selectedBottomTab == 0) TextPrimary else TextSecondary
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .width(54.dp)
-                                            .height(3.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (selectedBottomTab == 0) CinedorMagenta else Color.Transparent
-                                            )
-                                    )
-                                }
-
-                            }
-                            HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "For you",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
+                            color = TextPrimary,
+                            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
+                        )
                     }
 
                     if (selectedBottomTab == 0) {
@@ -957,6 +747,9 @@ fun DetailPlayerScreen(
                     }
                 }
             }
+        }
+        }
+        com.example.ui.components.WinterSnowOverlay(plain = true)
         }
     }
 
@@ -1408,249 +1201,9 @@ private fun GlassSectionTitle(title: String, count: String, modifier: Modifier =
     }
 }
 
-/** "★ 8.3  2023 · 2 Seasons · UK" on one line, then small outlined glass badges (HD, 3 Audio). */
-/** Small glass chips: ★ rating, languages, year, seasons or length. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun InfoChips(rating: String, parts: List<String>, genres: List<String> = emptyList(), oneLine: Boolean = false) {
-    val shape = RoundedCornerShape(10.dp)
-    // One straight line (slides sideways if long); all of it wraps open after "More".
-    val wrap: @Composable (@Composable () -> Unit) -> Unit = { content ->
-        // The line runs to both screen edges (past the page's 16dp margin) and slides sideways.
-        if (oneLine) Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .layout { m, c ->
-                    val edge = 16.dp.roundToPx()
-                    val p = m.measure(c.copy(minWidth = c.maxWidth + edge * 2, maxWidth = c.maxWidth + edge * 2))
-                    layout(c.maxWidth, p.height) { p.place(-edge, 0) }
-                }
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-        ) { content() }
-        else FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) { content() }
-    }
-    wrap {
-        val r = rating.trim().toDoubleOrNull()?.takeIf { it > 0 }
-        if (r != null) {
-            Row(
-                modifier = Modifier.glassBubble(shape).padding(horizontal = 7.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFC94D), modifier = Modifier.size(12.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = String.format(java.util.Locale.US, "%.1f", r),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 11.5.sp),
-                    color = TextPrimary
-                )
-            }
-        }
-        parts.filter { it.isNotBlank() }.distinct().forEach { p ->
-            Text(
-                text = p,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp),
-                color = TextPrimary.copy(alpha = 0.92f),
-                maxLines = 1,
-                modifier = Modifier.glassBubble(shape).padding(horizontal = 7.dp, vertical = 3.dp)
-            )
-        }
-        // Genres in the same line, as small accent pills.
-        genres.forEach { g ->
-            Text(
-                text = g,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp),
-                color = AccentBright,
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(shape)
-                    .background(CinedorMagenta.copy(alpha = 0.14f))
-                    .border(1.dp, CinedorMagenta.copy(alpha = 0.45f), shape)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            )
-        }
-    }
-}
-
-/** Round glass button with its name underneath (Dub, Download, My List, Share). */
-@Composable
-private fun RoundGlassButton(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    tag: String,
-    badge: String = "",
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .width(72.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp)
-            .testTag(tag),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .then(if (active) Modifier.glassAccent(CircleShape) else Modifier.glassBubble(CircleShape)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = label, tint = if (active) Color.White else TextPrimary, modifier = Modifier.size(23.dp))
-            }
-            if (badge.isNotBlank()) {
-                Text(
-                    badge,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.5.sp),
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 4.dp, y = (-2).dp)
-                        .clip(CircleShape)
-                        .glassAccent(CircleShape)
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, fontSize = 12.5.sp),
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-/** Section title with a short accent bar in front. */
-@Composable
-private fun DetailSectionTitle(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(width = 3.dp, height = 16.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(AccentBright)
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp),
-            color = TextPrimary
-        )
-    }
-}
-
-/** One episode: picture on the left, number, name and length on the right, in a glass card. */
-@Composable
-private fun EpisodeGlassCard(
-    episode: com.example.data.model.EpisodeInfo,
-    fallbackImage: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onDownload: (() -> Unit)? = null
-) {
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glassFill(shape, if (selected) 0.30f else 0.20f)
-            .glassRim(shape, if (selected) 1f else 0.6f)
-            .then(if (selected) Modifier.border(1.5.dp, AccentBright.copy(alpha = 0.85f), shape) else Modifier)
-            .clip(shape)
-            .clickable(onClick = onClick)
-            .padding(6.dp)
-            .testTag("episode_card_${episode.season}_${episode.episode}"),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val thumbShape = RoundedCornerShape(14.dp)
-        Box(
-            modifier = Modifier
-                .width(104.dp)
-                .height(60.dp)
-                .clip(thumbShape)
-                .glassBubble(thumbShape)
-        ) {
-            val img = episode.thumbnailUrl.ifBlank { fallbackImage }
-            if (img.isNotBlank()) AsyncImage(
-                model = img,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(26.dp)
-                    .glassBubble(CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    if (selected) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Episode ${episode.episode}",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
-                color = AccentBright
-            )
-            val name = episode.title.takeUnless { it.isBlank() || it.equals("Episode ${episode.episode}", true) }
-            if (name != null) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                    color = TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (selected) {
-                    Text(
-                        text = "Now playing",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.5.sp),
-                        color = AccentBright
-                    )
-                    if (episode.durationText.isNotBlank()) Spacer(modifier = Modifier.width(8.dp))
-                }
-                if (episode.durationText.isNotBlank()) Text(
-                    text = episode.durationText,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                    color = TextSecondary
-                )
-            }
-        }
-        if (onDownload != null) {
-            Spacer(modifier = Modifier.width(6.dp))
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .glassBubble(CircleShape)
-                    .clickable(onClick = onDownload)
-                    .testTag("episode_download_${episode.season}_${episode.episode}"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Download, contentDescription = "Download episode ${episode.episode}", tint = TextPrimary, modifier = Modifier.size(20.dp))
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-        }
-    }
-}
+/** A film that a server lists as "season 1, episode 1": no seasons or episodes are shown for it. */
+private fun isSingleFilm(d: MediaDetail?): Boolean =
+    d != null && d.item.mediaType == com.example.data.model.MediaCategoryType.MOVIE && d.seasons.sumOf { it.episodes.size } <= 1
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable

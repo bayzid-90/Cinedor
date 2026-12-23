@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.snowHeader
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -195,6 +197,7 @@ fun CollectionHomeScreen(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .liquidGlass(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp), state = haze)
+                .snowHeader()
                 .statusBarsPadding()
                 .padding(top = 6.dp, bottom = 8.dp)
         ) {
