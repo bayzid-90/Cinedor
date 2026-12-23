@@ -308,6 +308,7 @@ fun HeroBannerCarousel(
     val rawTint = tints[imageOf(current)] ?: PosterColors.cached(imageOf(current))
     val tint by animateColorAsState(rawTint ?: CinetorBlush, animationSpec = tween(700), label = "hero_tint")
     LaunchedEffect(rawTint) { onTint(rawTint) }
+    if (current !is MediaItem) androidx.compose.runtime.SideEffect { WinterSnow.clearCard() }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onTint(null) } }
 
     // Auto slide with a visible timer; swiping stops it until the finger is lifted.
@@ -367,6 +368,8 @@ fun HeroBannerCarousel(
             val item = slide as MediaItem
             val pageTint = tints[item.heroImage()] ?: tint
             val cardShape = RoundedCornerShape(28.dp)
+            val ice = rememberPosterIce("hero:${item.source}:${item.id}")
+            val open = iceClick(ice) { onPlayClick(item) }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -377,6 +380,8 @@ fun HeroBannerCarousel(
                         scaleY = sc
                         alpha = 0.6f + 0.4f * focus
                     }
+                    .snowCard(page == pagerState.currentPage)
+                    .iceCover(ice, 28.dp, rise = 10.dp)
                     .shadow(
                         elevation = (6 + 16 * focus).dp,
                         shape = cardShape,
@@ -385,7 +390,8 @@ fun HeroBannerCarousel(
                     )
                     .clip(cardShape)
                     .background(MediaCardDark)
-                    .clickable { onPlayClick(item) }
+                    .iceTouch(ice)
+                    .clickable { open() }
             ) {
                 FastPosterImage(
                     url = item.heroImage(),
@@ -480,9 +486,10 @@ fun HeroBannerCarousel(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
+                                .snowFree(page == pagerState.currentPage)
                                 .clip(CircleShape)
                                 .background(Color.White)
-                                .clickable { onPlayClick(item) }
+                                .clickable { open() }
                                 .then(if (page == pagerState.currentPage) Modifier.testTag("hero_play_button") else Modifier),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
@@ -606,11 +613,14 @@ private fun PosterCardContent(
 ) {
     val posterWidth = 106.dp
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val ice = rememberPosterIce("${item.source}:${item.id}")
+    val open = iceClick(ice, onClick)
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .tvFocus(RoundedCornerShape(16.dp))
-            .combinedClickable(onClick = onClick, onLongClick = {
+            .iceTouch(ice)
+            .combinedClickable(onClick = open, onLongClick = {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 PosterPeek.open(item)
             })
@@ -647,6 +657,7 @@ private fun PosterCardContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(0.68f)
+                    .iceCover(ice, 16.dp)
                     .shadow(4.dp, RoundedCornerShape(16.dp))
                     .clip(RoundedCornerShape(16.dp))
                     .background(ObsidianSurfaceVariant)
@@ -739,17 +750,21 @@ fun ContinueWatchingCard(
     modifier: Modifier = Modifier,
     onRemove: (() -> Unit)? = null
 ) {
+    val ice = rememberPosterIce("cw:${history.id}")
+    val open = iceClick(ice, onClick)
     Column(
         modifier = modifier
             .width(170.dp)
             .clip(RoundedCornerShape(16.dp))
-            .tvFocus(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
+            .iceTouch(ice)
+            .tvFocus(RoundedCornerShape(16.dp)).clickable(onClick = open)
             .testTag("continue_watching_${history.id.take(16)}")
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(96.dp)
+                .iceCover(ice, 16.dp)
                 .shadow(4.dp, RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
                 .background(ObsidianSurfaceVariant)
@@ -1095,17 +1110,21 @@ fun UpcomingReleaseCard(
     val dateTokens = item.releaseDate.trim().split(" ", "-", "/").filter { it.isNotBlank() }
     val topDateLine = dateTokens.firstOrNull()?.take(4) ?: "Soon"
     val bottomDateLine = dateTokens.getOrNull(1)?.take(4) ?: ""
+    val ice = rememberPosterIce("up:${item.source}:${item.id}")
+    val open = iceClick(ice, onClick)
 
     Column(
         modifier = modifier
             .width(106.dp)
             .clip(RoundedCornerShape(16.dp))
-            .tvFocus(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
+            .iceTouch(ice)
+            .tvFocus(RoundedCornerShape(16.dp)).clickable(onClick = open)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.68f)
+                .iceCover(ice, 16.dp)
                 .shadow(4.dp, RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
                 .background(ObsidianSurfaceVariant)

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.rounded.LiveTv
 import dev.chrisbanes.haze.hazeSource
 import com.example.ui.components.glassBackground
+import androidx.compose.ui.draw.drawWithContent
 import android.graphics.Color
 import android.app.PictureInPictureParams
 import android.content.res.Configuration
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
@@ -125,6 +127,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         handlePushIntent(intent)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Leaving the app: save My List and watch progress to the account (if signed in and it's time).
+        com.example.ui.account.Account.saveInBackground(applicationContext)
     }
 
     override fun onResume() {
@@ -372,7 +380,23 @@ fun CinedorMainShell() {
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
 
     val watchlist = (watchlistState as? UiState.Success)?.data.orEmpty()
-    val history = (historyState as? UiState.Success)?.data.orEmpty()
+    // The video page covers Home completely (not as a mini player or in picture-in-picture).
+    val homeCovered by remember {
+        androidx.compose.runtime.derivedStateOf {
+            detailState.selectedItem != null &&
+                (!com.example.ui.components.PipState.inAppMini || com.example.ui.components.PipState.inPip)
+        }
+    }
+    // The watched time is saved every 10 seconds while a video plays. The pages behind it get the
+    // new list when they are visible again, so saving never redraws the app under the video.
+    val shownHistory = remember { arrayOf<List<com.example.data.local.WatchHistoryItem>>(emptyList()) }
+    val history by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val live = (historyState as? UiState.Success)?.data.orEmpty()
+            if (!homeCovered) shownHistory[0] = live
+            shownHistory[0]
+        }
+    }
     val reminders = (remindersState as? UiState.Success)?.data.orEmpty()
 
     // Live poster preview for the raised circular "Shorts" center button (exact MovieBox look!)
@@ -656,6 +680,8 @@ fun CinedorMainShell() {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            // Behind the video page nothing is drawn; everything stays in place for coming back.
+            .drawWithContent { if (!homeCovered) drawContent() }
             .glassBackground()
             .then(if (peekBlur) Modifier.blur(16.dp) else Modifier)
     ) {
@@ -717,7 +743,8 @@ fun CinedorMainShell() {
                         val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                         tabStates.SaveableStateProvider(if (currentTab == CinedorTab.ME) "MY_LIST" else currentTab.name) {
                         when (currentTab) {
-                            CinedorTab.HOME -> HomeScreen(
+                            // Winter look: posters on Home wear clear ice.
+                            CinedorTab.HOME -> androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) { HomeScreen(
                                 onPlayChannel = { viewModel.openTvChannel(it) },
                                 onOpenLiveTv = { currentTab = CinedorTab.TV },
                                 homeState = homeState,
@@ -743,7 +770,7 @@ fun CinedorMainShell() {
                                 onSportsClick = { match -> viewModel.openSportsMatch(match) },
                                 onRetry = { viewModel.loadHome(forceRefresh = true) },
                                 onLoadMoreCategory = { viewModel.loadMoreCategory() }
-                            )
+                            ) }
 
                             CinedorTab.EXPLORE -> if (collectionSel != null) com.example.ui.screens.CollectionHomeScreen(
                                 kind = when (collectionSel) {
@@ -810,6 +837,11 @@ fun CinedorMainShell() {
                                 reminders = reminders,
                                 apiStatus = apiStatus,
                                 isDualSiteActive = isDualSiteActive,
+                                // The pictures behind the sign-in page: what Home shows now.
+                                posters = remember(homeState.feedState) {
+                                    (homeState.feedState as? UiState.Success)?.data?.let { it.trendingItems + it.banners }.orEmpty()
+                                        .map { it.posterUrl }.filter { it.isNotBlank() }.distinct().take(16)
+                                },
                                 onOpenMedia = { viewModel.openMediaDetail(it) },
                                 onResumeHistory = { entry ->
                                     viewModel.openMediaDetail(
@@ -861,6 +893,9 @@ fun CinedorMainShell() {
                         }
                     }
                 }
+
+                // Winter snow over Home: above the page, under the bottom bar, never behind a video.
+                if (currentTab == CinedorTab.HOME && !homeCovered) com.example.ui.components.WinterSnowOverlay()
 
                 // Premium 3D Sculpted 5-Tab Bottom Bar with Raised Domed-Glass Center "Shorts" Orb
                 if (!useNavRail && !com.example.ui.components.CinedorAi.isOpen) {
@@ -948,6 +983,9 @@ fun CinedorMainShell() {
     }
     }
 
+    // Pieces of broken poster ice fall over whatever page opens.
+    Box(Modifier.fillMaxSize().zIndex(1f)) { com.example.ui.components.IceShardsOverlay() }
+
     // Detail / player on top (full screen, or an in-app floating mini player)
     val selectedDetail = detailState.selectedItem
     LaunchedEffect(selectedDetail?.id) {
@@ -989,9 +1027,8 @@ fun CinedorMainShell() {
                             }
                         }
                 } else {
-                    Modifier
-                        .fillMaxSize()
-                        .glassBackground()
+                    // DetailPlayerScreen draws its own full background.
+                    Modifier.fillMaxSize()
                 }
             ) {
                 DetailPlayerScreen(

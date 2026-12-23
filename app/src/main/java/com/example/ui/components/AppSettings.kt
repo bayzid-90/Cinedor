@@ -47,6 +47,9 @@ object AppSettings {
         3 -> 0.80f
         else -> if (fullscreen) 0.09f else 0.06f
     }
+    /** The falling snow of Home (the Admin panel can also turn it off for everyone). */
+    var snowOn by mutableStateOf(true)
+        private set
     /** In-app DNS bypass (see SmartDns). */
     var dnsMode by mutableStateOf(com.example.data.remote.SmartDns.Mode.AUTO)
         private set
@@ -61,6 +64,7 @@ object AppSettings {
         avatarStyle = p.getInt("avatar", 4)
         themeIndex = p.getInt("theme", DEFAULT_THEME_INDEX).coerceIn(0, CinedorPalettes.lastIndex)
         pipEnabled = p.getBoolean("pip", true)
+        snowOn = p.getBoolean("snow", true)
         subtitleSize = p.getInt("subSize", 1).coerceIn(0, 3)
         subtitleBackground = p.getBoolean("subBg", true)
         subtitlePosition = p.getInt("subPos", 0).coerceIn(0, 3)
@@ -80,6 +84,7 @@ object AppSettings {
             .putInt("avatar", avatarStyle)
             .putInt("theme", themeIndex)
             .putBoolean("pip", pipEnabled)
+            .putBoolean("snow", snowOn)
             .putInt("subSize", subtitleSize)
             .putBoolean("subBg", subtitleBackground)
             .putInt("subPos", subtitlePosition)
@@ -91,6 +96,25 @@ object AppSettings {
         dnsMode = m
         com.example.data.remote.SmartDns.mode = m
         com.example.data.remote.HttpPools.evictAll()
+        save(context)
+    }
+
+    /** The settings that follow an account to another phone (not the phone-only ones: DNS, Wi-Fi, PiP). */
+    fun forAccount(): org.json.JSONObject = org.json.JSONObject()
+        .put("avatar", avatarStyle).put("theme", themeIndex).put("skip", doubleTapSkipSec).put("hold2x", holdFor2x)
+        .put("snow", snowOn).put("subSize", subtitleSize).put("subBg", subtitleBackground).put("subPos", subtitlePosition)
+
+    /** Call on the main thread. */
+    fun applyFromAccount(context: Context, o: org.json.JSONObject) {
+        avatarStyle = o.optInt("avatar", avatarStyle)
+        themeIndex = o.optInt("theme", themeIndex).coerceIn(0, CinedorPalettes.lastIndex)
+        doubleTapSkipSec = o.optInt("skip", doubleTapSkipSec).coerceIn(5, 60)
+        holdFor2x = o.optBoolean("hold2x", holdFor2x)
+        snowOn = o.optBoolean("snow", snowOn)
+        subtitleSize = o.optInt("subSize", subtitleSize).coerceIn(0, 3)
+        subtitleBackground = o.optBoolean("subBg", subtitleBackground)
+        subtitlePosition = o.optInt("subPos", subtitlePosition).coerceIn(0, 3)
+        ThemeState.current = CinedorPalettes[themeIndex]
         save(context)
     }
 
@@ -108,6 +132,7 @@ object AppSettings {
         ThemeState.current = CinedorPalettes[themeIndex]
         save(context)
     }
+    fun setSnow(context: Context, on: Boolean) { snowOn = on; save(context) }
     fun setPip(context: Context, on: Boolean) { pipEnabled = on; save(context) }
     fun setSubtitleSize(context: Context, size: Int) { subtitleSize = size.coerceIn(0, 3); save(context) }
     fun setSubtitleBackground(context: Context, on: Boolean) { subtitleBackground = on; save(context) }
@@ -118,6 +143,7 @@ object AppSettings {
         holdFor2x = true
         wifiOnlyDownloads = false
         pipEnabled = true
+        snowOn = true
         subtitleSize = 1
         subtitleBackground = true
         subtitlePosition = 0

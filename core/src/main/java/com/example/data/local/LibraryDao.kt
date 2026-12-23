@@ -15,6 +15,15 @@ interface LibraryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertWatchlist(item: WatchlistItem)
 
+    @Query("SELECT * FROM watchlist")
+    suspend fun allWatchlist(): List<WatchlistItem>
+
+    @Query("DELETE FROM watchlist")
+    suspend fun clearWatchlist()
+
+    @Query("SELECT * FROM watch_history")
+    suspend fun allHistory(): List<WatchHistoryItem>
+
     @Query("DELETE FROM watchlist WHERE id = :id")
     suspend fun deleteWatchlistById(id: String)
 

@@ -59,14 +59,18 @@ fun PinnedPicksRow(pins: List<PinnedTitle>, onOpen: (MediaItem) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             itemsIndexed(pins, key = { i, p -> "pin_${i}_${p.title}" }) { _, p ->
+                val ice = rememberPosterIce("pin:${p.title}")
+                val open = iceClick(ice) { onOpen(p.openItem()) }
                 Box(
                     Modifier
                         .width(300.dp)
                         .height(172.dp)
+                        .iceCover(ice, 22.dp)
                         .shadow(14.dp, RoundedCornerShape(22.dp), ambientColor = CinedorMagenta, spotColor = CinedorMagenta)
                         .clip(RoundedCornerShape(22.dp))
                         .background(Color(0xFF15101C))
-                        .clickable { onOpen(p.openItem()) }
+                        .iceTouch(ice)
+                        .clickable { open() }
                 ) {
                     AsyncImage(
                         model = p.backdrop.ifBlank { p.poster },

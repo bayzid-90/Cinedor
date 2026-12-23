@@ -46,6 +46,25 @@ data class PremiumSystem(
     val shareUrl: String = "https://cinedor.vercel.app"
 )
 
+/**
+ * Sign-in ("login" in the config, switched on/off in the Admin panel). Missing = off, so nothing
+ * shows until the admin turns it on. Everything in the app works without an account.
+ */
+data class LoginConfig(
+    val enabled: Boolean = false,
+    val google: Boolean = true,
+    val email: Boolean = true,
+    /** False = people who already have an account can sign in, new ones can't be made. */
+    val signup: Boolean = true,
+    /** How many phones one account may be signed in on. */
+    val phones: Int = 2,
+    /** The "Web client ID" Firebase shows for Google sign-in; without it the Google button is hidden. */
+    val googleClientId: String = ""
+) {
+    val googleReady: Boolean get() = enabled && google && googleClientId.endsWith(".apps.googleusercontent.com")
+    val emailReady: Boolean get() = enabled && email
+}
+
 data class ConsoleConfig(
     val premium: PopupConfig?,
     val announcement: PopupConfig?,
@@ -53,6 +72,8 @@ data class ConsoleConfig(
     val maintenanceMessage: String,
     val minVersionCode: Int,
     val community: PopupConfig? = null,
+    /** Accounts (sign-in); off until the Admin panel turns them on. */
+    val login: LoginConfig = LoginConfig(),
     val sharePrompt: PopupConfig? = null,
     val spotlight: PopupConfig? = null,
     val ads: AdsConfig = AdsConfig(),
@@ -111,6 +132,8 @@ object AppSections {
     const val PICKS = "picks"
     const val CONTINUE = "continueWatching"
     const val BANGLA = "banglaLatest"
+    /** The falling snow of Home. */
+    const val SNOW = "snow"
 }
 
 /** A title pinned from the Admin app, with its own caption line. [link] is a cinedor://item link. */
@@ -240,12 +263,26 @@ object ConsoleSource {
         // GitHub API first (no CDN delay), then raw files as a fallback.
         REFS.firstNotNullOfOrNull { ref ->
             get("https://api.github.com/repos/$REPO/contents/$PATH?ref=$ref", "application/vnd.github.raw+json")
-                ?.let { Fetched(ref, it) }
+                ?.let { Fetched(ref, backupDefaults(it)) }
         } ?: REFS.firstNotNullOfOrNull { ref ->
             get("https://raw.githubusercontent.com/$REPO/$ref/$PATH?t=${System.currentTimeMillis() / 60000}")
-                ?.let { Fetched(ref, it) }
+                ?.let { Fetched(ref, backupDefaults(it)) }
         }
     }
+
+    /**
+     * The GitHub copy is only read when Firebase can't be reached and this phone has no saved settings.
+     * It may be old: whatever it doesn't mention about the voice line and the Premium lock counts as OFF,
+     * so neither can switch itself on.
+     */
+    internal fun backupDefaults(json: String): String = runCatching {
+        val o = JSONObject(json)
+        for (key in listOf("premiumSystem", "voiceIntro")) {
+            val part = o.optJSONObject(key) ?: JSONObject().also { o.put(key, it) }
+            if (!part.has("enabled")) part.put("enabled", false)
+        }
+        o.toString(2)
+    }.getOrDefault(json)
 
     /** Parses config JSON and points Server 2 / Live TV at the links set in the Admin panel. */
     fun parse(json: String, platform: Platform = Platform.PHONE): ConsoleConfig? = runCatching {
@@ -282,6 +319,16 @@ object ConsoleSource {
         }
         TitleEdits.update(root.optJSONObject("titleEdits"))
         return ConsoleConfig(
+            login = root.optJSONObject("login").let { o ->
+                if (o == null) LoginConfig() else LoginConfig(
+                    enabled = o.optBoolean("enabled", false),
+                    google = o.optBoolean("google", true),
+                    email = o.optBoolean("email", true),
+                    signup = o.optBoolean("signup", true),
+                    phones = o.optInt("phones", 2).coerceIn(1, 10),
+                    googleClientId = o.optString("googleClientId").trim()
+                )
+            },
             premium = popup(root.optJSONObject("premium")),
             premiumSystem = root.optJSONObject("premiumSystem").let { o ->
                 if (o == null) PremiumSystem() else PremiumSystem(

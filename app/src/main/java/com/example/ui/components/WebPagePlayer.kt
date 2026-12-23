@@ -388,8 +388,10 @@ fun WebPagePlayer(
         val ours = playing && !sitePlayer && (gotVideo || !needTap)
 
         // Next Episode near the end (credits): one tap starts the next one.
-        val remaining = if (durationMs > 0L) durationMs - positionMs else Long.MAX_VALUE
-        if (ours && onNextEpisode != null && !videoEnded && error == null && durationMs > 180_000L && remaining in 1L..60_000L && !small) {
+        val inCredits by remember(stream.url) {
+            androidx.compose.runtime.derivedStateOf { durationMs > 180_000L && durationMs - positionMs in 1L..60_000L }
+        }
+        if (ours && onNextEpisode != null && !videoEnded && error == null && inCredits && !small) {
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -484,8 +486,8 @@ fun WebPagePlayer(
                 title = title,
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
-                currentPositionMs = positionMs,
-                bufferedPositionMs = bufferedMs,
+                currentPositionMs = { positionMs },
+                bufferedPositionMs = { bufferedMs },
                 durationMs = durationMs,
                 isFullscreen = isFullscreen,
                 playbackSpeed = speed,

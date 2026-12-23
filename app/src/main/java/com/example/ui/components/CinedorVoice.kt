@@ -28,7 +28,7 @@ object CinedorVoice {
      */
     fun announce(context: Context, onStart: () -> Unit = {}, onDone: () -> Unit = {}, shouldPlay: () -> Boolean = { true }) {
         if (!shouldPlay()) return
-        val intro = RemoteConsole.config?.voiceIntro ?: com.example.data.remote.VoiceIntro()
+        val intro = RemoteConsole.config?.voiceIntro ?: com.example.data.remote.VoiceIntro(enabled = false)
         if (!intro.enabled) return
         if (intro.audioUrl.isNotBlank()) {
             val saved = savedAudio(context, intro.audioUrl)
@@ -48,7 +48,7 @@ object CinedorVoice {
      */
     fun warmUp(context: Context) {
         val app = context.applicationContext
-        val intro = RemoteConsole.config?.voiceIntro ?: com.example.data.remote.VoiceIntro()
+        val intro = RemoteConsole.config?.voiceIntro ?: com.example.data.remote.VoiceIntro(enabled = false)
         if (!intro.enabled) return
         if (intro.audioUrl.isNotBlank()) {
             val saved = savedAudio(app, intro.audioUrl)
@@ -130,7 +130,7 @@ object CinedorVoice {
      * first seconds of the video. The phone voice can't start midway, so it only plays at the very start.
      */
     fun playSynced(context: Context, positionNow: () -> Long, onStart: () -> Unit, onDone: () -> Unit) {
-        val intro = RemoteConsole.config?.voiceIntro ?: com.example.data.remote.VoiceIntro()
+        val intro = RemoteConsole.config?.voiceIntro ?: com.example.data.remote.VoiceIntro(enabled = false)
         if (!intro.enabled) return
         stop()
         val app = context.applicationContext

@@ -12,6 +12,7 @@ class CinedorApp : Application() {
         com.example.data.remote.Server2Client.cacheDir = filesDir
         com.example.data.remote.TitleEdits.init(filesDir)
         com.example.data.remote.ConsoleSource.cacheDir = filesDir
+        com.example.data.local.AdultTitles.dir = filesDir
         // Server on/off switches from the last saved Admin settings, before anything is loaded.
         com.example.ui.components.RemoteConsole.applySaved()
         // Screen-state objects must be created on the main thread before any background work
@@ -20,6 +21,7 @@ class CinedorApp : Application() {
         com.example.ui.components.QuickAccessNotification.load(this)
         com.example.ui.components.CinedorPush.start(this)
         com.example.ui.components.PremiumState.load(this)
+        com.example.ui.account.Account.load(this)
         com.example.data.remote.MultiNet.start(this)
         // Country / phone stats for the admin, and "your problem is fixed" notices.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
@@ -31,6 +33,7 @@ class CinedorApp : Application() {
             runCatching {
                 kotlinx.coroutines.delay(6000) // let the admin settings load first
                 val sys = com.example.ui.components.RemoteConsole.config?.premiumSystem
+                runCatching { com.example.ui.account.Account.syncIfDue(this@CinedorApp) }
                 if (sys?.enabled == true) com.example.ui.components.CinedorCloud.syncReferral(this@CinedorApp, sys.referralDays)
             }
         }

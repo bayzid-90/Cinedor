@@ -58,6 +58,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import com.example.ui.components.liveTvDetailItems
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -677,14 +678,14 @@ fun DetailPlayerScreen(
             // Language, Subtitle and Quality are chosen in the video player itself (no buttons here).
 
             // Seasons & Episodes, then Cast.
-            item(key = "episodes_cast") {
-                val detail: MediaDetail? = (state.detailState as? UiState.Success)?.data
-                val displayItem = detail?.item ?: item
-                val seasonsSorted = detail?.seasons.orEmpty().filter { it.episodes.isNotEmpty() }.sortedBy { it.seasonNumber }
-                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
-                    // Seasons & Episodes: season pills and episode cards (series only).
-                    if (seasonsSorted.isNotEmpty()) {
-                        val shownSeason = seasonsSorted.firstOrNull { it.seasonNumber == state.selectedSeason } ?: seasonsSorted.first()
+            // Every episode is its own list item, so only the ones on screen are built while scrolling.
+            val listDetail: MediaDetail? = (state.detailState as? UiState.Success)?.data
+            val seasonsSorted = listDetail?.seasons.orEmpty().filter { it.episodes.isNotEmpty() }.sortedBy { it.seasonNumber }
+            // Seasons & Episodes: season pills and episode cards (series only).
+            if (seasonsSorted.isNotEmpty()) {
+                val shownSeason = seasonsSorted.firstOrNull { it.seasonNumber == state.selectedSeason } ?: seasonsSorted.first()
+                item(key = "episodes_head") {
+                    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             DetailSectionTitle("Seasons & Episodes")
@@ -726,24 +727,29 @@ fun DetailPlayerScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                        val eps = shownSeason.episodes.sortedBy { it.episode }
-                        val shownEps = if (allEpisodesExpanded || eps.size <= 8) eps else {
-                            val head = eps.take(8)
-                            val cur = eps.firstOrNull { it.episode == state.selectedEpisode && it.season == state.selectedSeason }
-                            if (cur != null && cur !in head) head + cur else head
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            shownEps.forEach { ep ->
-                                EpisodeGlassCard(
-                                    episode = ep,
-                                    fallbackImage = displayItem.backdropUrl.ifBlank { displayItem.posterUrl },
-                                    selected = ep.season == state.selectedSeason && ep.episode == state.selectedEpisode,
-                                    onClick = { onSelectEpisode(ep.season, ep.episode) },
-                                    onDownload = { episodeDownload = ep }
-                                )
-                            }
-                        }
-                        if (eps.size > 8) {
+                    }
+                }
+                val eps = shownSeason.episodes.sortedBy { it.episode }
+                val shownEps = if (allEpisodesExpanded || eps.size <= 8) eps else {
+                    val head = eps.take(8)
+                    val cur = eps.firstOrNull { it.episode == state.selectedEpisode && it.season == state.selectedSeason }
+                    if (cur != null && cur !in head) head + cur else head
+                }
+                val fallbackImage = (listDetail?.item ?: item).let { it.backdropUrl.ifBlank { it.posterUrl } }
+                itemsIndexed(shownEps, key = { i, ep -> "ep_${ep.season}_${ep.episode}_$i" }) { i, ep ->
+                    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = if (i == 0) 0.dp else 8.dp)) {
+                        EpisodeGlassCard(
+                            episode = ep,
+                            fallbackImage = fallbackImage,
+                            selected = ep.season == state.selectedSeason && ep.episode == state.selectedEpisode,
+                            onClick = { onSelectEpisode(ep.season, ep.episode) },
+                            onDownload = { episodeDownload = ep }
+                        )
+                    }
+                }
+                if (eps.size > 8) {
+                    item(key = "episodes_more") {
+                        Box(Modifier.padding(horizontal = 16.dp)) {
                             Text(
                                 text = if (allEpisodesExpanded) "Show less" else "Show all ${eps.size} episodes",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
@@ -756,7 +762,11 @@ fun DetailPlayerScreen(
                             )
                         }
                     }
-
+                }
+            }
+            item(key = "cast") {
+                val detail: MediaDetail? = (state.detailState as? UiState.Success)?.data
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                     // Cast: round photos with the name and role underneath.
                     AnimatedVisibility(visible = detail?.cast?.isNotEmpty() == true) {
                         if (detail != null && detail.cast.isNotEmpty()) {

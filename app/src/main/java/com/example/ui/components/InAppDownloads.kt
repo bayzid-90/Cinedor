@@ -13,6 +13,7 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.draw.clipToBounds
@@ -189,6 +190,7 @@ object DownloadStore {
         }
         runCatching { File(record.filePath).takeIf { it.exists() }?.delete() }
         SubtitleSidecars.deleteFor(record.filePath)
+        DownloadProgress.remove(context, record.id)
         writeAll(context, readAll(context).filterNot { it.id == record.id })
     }
 
@@ -264,13 +266,15 @@ fun InAppDownloadsList(modifier: Modifier = Modifier) {
                 subtitle = "Open any movie or episode, tap Download and pick a quality. It will appear here to watch offline."
             )
         } else {
-            entries.forEach { entry ->
+            val (done, going) = entries.partition { it.state == DownloadState.DONE }
+            going.forEach { entry ->
                 DownloadRow(
                     entry = entry,
                     onPlay = { OfflinePlayback.record = entry.record },
                     onDelete = { pendingDelete = entry.record }
                 )
             }
+            FinishedDownloads(done, onDelete = { pendingDelete = it })
         }
     }
 
@@ -295,6 +299,25 @@ fun InAppDownloadsList(modifier: Modifier = Modifier) {
 
     playing?.let { rec ->
         OfflinePlayback.record = rec
+    }
+}
+
+/** Finished downloads: films one by one, a show's episodes together in order. */
+@Composable
+internal fun FinishedDownloads(entries: List<DownloadEntry>, onDelete: (DownloadRecord) -> Unit) {
+    groupDownloads(entries).forEach { item ->
+        when (item) {
+            is DownloadItem.Single -> DownloadRow(
+                entry = item.entry,
+                onPlay = { OfflinePlayback.record = item.entry.record },
+                onDelete = { onDelete(item.entry.record) }
+            )
+            is DownloadItem.Series -> DownloadSeriesCard(
+                series = item,
+                onPlay = { OfflinePlayback.record = it },
+                onDelete = onDelete
+            )
+        }
     }
 }
 
@@ -391,6 +414,7 @@ private fun DownloadRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (done) WatchProgressLine(DownloadProgress.of(context, rec.id), Modifier.padding(top = 7.dp))
             if (entry.state == DownloadState.RUNNING) {
                 val bps = DownloadSpeedTracker.speeds[rec.id] ?: 0L
                 Spacer(modifier = Modifier.height(6.dp))
@@ -494,26 +518,7 @@ private fun DownloadRow(
             }
         }
         if (entry.state == DownloadState.DONE) {
-            // Save a copy to the Gallery (Movies/Cinedor) to watch, share or move it anywhere.
-            val saveCtx = androidx.compose.ui.platform.LocalContext.current
-            val saveScope = androidx.compose.runtime.rememberCoroutineScope()
-            var saving by remember { mutableStateOf(false) }
-            IconButton(enabled = !saving, onClick = {
-                saving = true
-                android.widget.Toast.makeText(saveCtx, "Saving to Gallery…", android.widget.Toast.LENGTH_SHORT).show()
-                saveScope.launch {
-                    val r = GallerySaver.save(saveCtx, entry.record)
-                    saving = false
-                    android.widget.Toast.makeText(
-                        saveCtx,
-                        if (r.isSuccess) "Saved to Gallery · Movies/Cinedor" else "Couldn't save: " + (r.exceptionOrNull()?.message ?: "error"),
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
-                }
-            }) {
-                if (saving) androidx.compose.material3.CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp), color = CinetorRed)
-                else Icon(Icons.Rounded.SaveAlt, contentDescription = "Save to Gallery", tint = TextMuted)
-            }
+            SaveToGalleryButton(entry.record)
         }
         IconButton(onClick = onDelete) {
             Icon(
@@ -546,11 +551,11 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
     var isFullscreen by remember { mutableStateOf(true) }
     var pinchScale by remember { mutableFloatStateOf(1f) }
     var isPlaying by remember { mutableStateOf(false) }
-    var isBuffering by remember { mutableStateOf(true) }
-    var playError by remember { mutableStateOf<String?>(null) }
-    var positionMs by remember { mutableLongStateOf(0L) }
-    var bufferedMs by remember { mutableLongStateOf(0L) }
-    var durationMs by remember { mutableLongStateOf(0L) }
+    var isBuffering by remember(record.id) { mutableStateOf(true) }
+    var playError by remember(record.id) { mutableStateOf<String?>(null) }
+    var positionMs by remember(record.id) { mutableLongStateOf(0L) }
+    var bufferedMs by remember(record.id) { mutableLongStateOf(0L) }
+    var durationMs by remember(record.id) { mutableLongStateOf(0L) }
     var speed by remember { mutableFloatStateOf(1f) }
     var resize by remember { mutableStateOf(VideoResizeOption.FIT) }
     var pinchAcc by remember { mutableFloatStateOf(1f) }
@@ -561,6 +566,9 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(isFullscreen) {
         if (!isFullscreen) { resize = VideoResizeOption.FIT; pinchScale = 1f; pinchAcc = 1f }
     }
+    // The next downloaded episode of the same show, if there is one.
+    val next = remember(record.id) { nextDownloaded(context, record) }
+    val playNext = { next?.second?.let { OfflinePlayback.record = it }; Unit }
     val speeds = remember { listOf(1f, 1.25f, 1.5f, 2f, 0.75f) }
 
     // Subtitles saved next to the file ("<name>.<language>.vtt|srt"), English first, shown in the CC menu.
@@ -590,8 +598,11 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                 MediaItem.Builder()
                     .setUri(Uri.fromFile(File(record.filePath)))
                     .setSubtitleConfigurations(subs)
-                    .build()
+                    .build(),
+                // Carry on from where it was left.
+                DownloadProgress.resumeAt(context, record.id)
             )
+            playbackParameters = PlaybackParameters(speed)
             prepare()
             playWhenReady = true
         }
@@ -611,6 +622,7 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
                 PipState.videoPlaying = playing
+                if (!playing) DownloadProgress.save(context, record.id, player.currentPosition, player.duration)
             }
 
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
@@ -621,6 +633,10 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
             override fun onPlaybackStateChanged(state: Int) {
                 isBuffering = state == Player.STATE_BUFFERING
                 if (player.duration > 0L) durationMs = player.duration
+                if (state == Player.STATE_ENDED) {
+                    DownloadProgress.save(context, record.id, player.duration, player.duration, ended = true)
+                    playNext()
+                }
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -633,12 +649,20 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
         onDispose {
             player.removeListener(listener)
             PipState.videoPlaying = false
+            DownloadProgress.save(context, record.id, player.currentPosition, player.duration)
+            subView?.setCues(emptyList())
             player.release()
         }
     }
 
     LaunchedEffect(player) {
+        var savedAt = 0L
         while (true) {
+            // Keep the spot every few seconds, so it survives the app being closed.
+            if (player.isPlaying && kotlin.math.abs(player.currentPosition - savedAt) >= 5_000L) {
+                savedAt = player.currentPosition
+                DownloadProgress.save(context, record.id, savedAt, player.duration)
+            }
             positionMs = player.currentPosition
             bufferedMs = player.bufferedPosition
             if (player.duration > 0L) durationMs = player.duration
@@ -695,6 +719,7 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                     }
                 },
                 update = { view ->
+                    if (view.player !== player) view.player = player
                     view.resizeMode = when (resize) {
                         VideoResizeOption.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                         VideoResizeOption.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -749,8 +774,8 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                 title = "${record.title} • ${record.quality}",
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
-                currentPositionMs = positionMs,
-                bufferedPositionMs = bufferedMs,
+                currentPositionMs = { positionMs },
+                bufferedPositionMs = { bufferedMs },
                 durationMs = durationMs,
                 isFullscreen = isFullscreen,
                 playbackSpeed = speed,
@@ -759,6 +784,8 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                 selectedStream = fakeStream,
                 captions = offlineCaptions,
                 selectedCaption = offlineCaption,
+                nextEpisodeLabel = next?.first?.shortLabel,
+                onNextEpisode = if (next != null) playNext else null,
                 onBack = { if (isFullscreen) isFullscreen = false else onClose() },
                 onTogglePlayPause = {
                     if (player.playbackState == Player.STATE_ENDED) {
@@ -829,6 +856,25 @@ fun OfflinePlayerScreen(record: DownloadRecord, onClose: () -> Unit) {
                     player.playbackParameters = PlaybackParameters(sp)
                 }
             )
+            val inCredits by remember(record.id) {
+                androidx.compose.runtime.derivedStateOf { durationMs > 180_000L && durationMs - positionMs in 1L..60_000L }
+            }
+            // In the credits: one tap starts the next downloaded episode, like when watching online.
+            if (next != null && playError == null && inCredits && !PipState.inPip) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 110.dp)
+                        .glassAccent(CircleShape)
+                        .clickable { playNext() }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = OnAccent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Next · ${next.first.shortLabel}", color = OnAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
         }
     }
 }
@@ -1021,6 +1067,8 @@ fun DownloadsPage(modifier: Modifier = Modifier) {
                 color = TextSecondary,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
             )
+        } else if (filter == 1) {
+            FinishedDownloads(doneList, onDelete = { pendingDelete = it })
         } else {
             shown.forEach { entry ->
                 DownloadRow(

@@ -17,3 +17,7 @@
 -dontwarn org.openjsse.**
 -dontwarn javax.annotation.**
 -dontwarn com.google.errorprone.annotations.**
+
+# Google sign-in (Credential Manager finds its Play services part by name)
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** { *; }

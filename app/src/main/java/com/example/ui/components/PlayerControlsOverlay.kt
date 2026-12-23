@@ -158,8 +158,10 @@ internal fun CinedorPlayerControlsOverlay(
     title: String,
     isPlaying: Boolean,
     isBuffering: Boolean,
-    currentPositionMs: Long,
-    bufferedPositionMs: Long,
+    // Read only where they are shown: the clock ticks 4 times a second and must not redraw the
+    // whole player (buttons, menus) each time.
+    currentPositionMs: () -> Long,
+    bufferedPositionMs: () -> Long,
     durationMs: Long,
     isFullscreen: Boolean,
     playbackSpeed: Float,
@@ -256,6 +258,16 @@ internal fun CinedorPlayerControlsOverlay(
     var translateLabel by remember { mutableStateOf("") }
     var controlsVisible by remember { mutableStateOf(true) }
     var isHolding2x by remember { mutableStateOf(false) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    // One touch does one thing: a 2x hold locks brightness, volume and zoom until every finger is
+    // up, and a brightness / volume swipe or a pinch never turns into 2x halfway.
+    var touchIs2x by remember { mutableStateOf(false) }
+    var touchIsSwipe by remember { mutableStateOf(false) }
+    // A touch that began on an open menu (Audio, Quality, Subtitles, Speed) belongs to that menu
+    // until the finger is up: the player behind it does nothing.
+    var touchOnMenu by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = openPanel != null) { openPanel = null; interactionTick++ }
+    val canHoldNow by androidx.compose.runtime.rememberUpdatedState(isPlaying || isBuffering)
     // The player is rebuilt when the quality, episode, server or subtitle changes. Gesture
     // handlers live longer than that, so they must always call the newest callbacks.
     val holdSpeedNow by androidx.compose.runtime.rememberUpdatedState(onHoldSpeed)
@@ -278,7 +290,6 @@ internal fun CinedorPlayerControlsOverlay(
         else -> Icons.Rounded.FastForward
     }
     var isLocked by remember(isFullscreen) { mutableStateOf(false) }
-    var interactionTick by remember { mutableIntStateOf(0) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPositionMs by remember { mutableLongStateOf(0L) }
     var qualityMenuOpen by remember { mutableStateOf(false) }
@@ -343,7 +354,8 @@ internal fun CinedorPlayerControlsOverlay(
         }
     }
 
-    val effectivePos = if (isScrubbing) scrubPositionMs else currentPositionMs
+    val positionNow by androidx.compose.runtime.rememberUpdatedState(currentPositionMs)
+    val effectivePos = remember { { if (isScrubbing) scrubPositionMs else positionNow() } }
     val safeDuration = durationMs.coerceAtLeast(0L)
 
     Box(
@@ -368,7 +380,7 @@ internal fun CinedorPlayerControlsOverlay(
                             val a = down[0].position
                             val b = down[1].position
                             val span = (a - b).getDistance()
-                            if (twoFingers && lastSpan > 0f && span > 0f) pinchNow(span / lastSpan)
+                            if (!touchIs2x && !touchOnMenu && twoFingers && lastSpan > 0f && span > 0f) pinchNow(span / lastSpan)
                             lastSpan = span
                             twoFingers = true
                             event.changes.forEach { it.consume() }
@@ -378,12 +390,13 @@ internal fun CinedorPlayerControlsOverlay(
             }
             .pointerInput(isLocked) {
                 if (isLocked) return@pointerInput
-                // One finger up / down: volume (left) or brightness (right).
+                // One finger up / down: brightness (left) or volume (right).
                 detectTransformGestures { centroid, pan, zoom, _ ->
-                    if (zoom == 1f && kotlin.math.abs(pan.y) > kotlin.math.abs(pan.x) * 1.4f) {
+                    if (!touchIs2x && !touchOnMenu && zoom == 1f && kotlin.math.abs(pan.y) > kotlin.math.abs(pan.x) * 1.4f) {
+                        touchIsSwipe = true
                         val delta = -pan.y / containerHeightPx.toFloat()
-                        // Left side = volume, right side = brightness.
-                        if (centroid.x >= containerWidthPx / 2f) {
+                        // Left side = brightness, right side = volume.
+                        if (centroid.x < containerWidthPx / 2f) {
                             brightness = (brightness + delta).coerceIn(0.02f, 1f)
                             PlayerBrightness.apply(ctx.findHostActivityForPlayer(), brightness)
                             gestureHud = Icons.Rounded.BrightnessMedium to (brightness * 100).toInt()
@@ -411,6 +424,9 @@ internal fun CinedorPlayerControlsOverlay(
                 val slop = 18.dp.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    touchIs2x = false
+                    touchIsSwipe = false
+                    touchOnMenu = openPanel != null
                     var holding = false
                     var cancelled = false
                     val stillDown = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -421,8 +437,9 @@ internal fun CinedorPlayerControlsOverlay(
                             if ((c.position - down.position).getDistance() > slop) { cancelled = true; break }
                         }
                     }
-                    if (stillDown == null && !cancelled && AppSettings.holdFor2x) {
+                    if (stillDown == null && !cancelled && !touchIsSwipe && !touchOnMenu && canHoldNow && AppSettings.holdFor2x) {
                         holding = true
+                        touchIs2x = true
                         skipNextTap = true
                         isHolding2x = true
                         holdSpeedNow(true)
@@ -579,8 +596,8 @@ internal fun CinedorPlayerControlsOverlay(
             }
         }
 
-        // Brightness / volume: a slim vertical bar on the OPPOSITE edge from the swipe
-        // (swipe left half = volume -> bar on the right; swipe right half = brightness -> bar on the left)
+        // Brightness / volume: a slim vertical bar on the same side as the swipe
+        // (left half = brightness, bar on the left; right half = volume, bar on the right)
         val hudOnLeft = gestureHud?.first == Icons.Rounded.BrightnessMedium
         AnimatedVisibility(
             visible = gestureHud != null,
@@ -951,8 +968,8 @@ internal fun CinedorPlayerControlsOverlay(
                         // Fullscreen: seek bar with the remaining time at its right end.
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = formatPlayerTime(effectivePos),
+                            PlayerClock(
+                                text = { formatPlayerTime(effectivePos()) },
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
                                 color = Color.White,
                                 maxLines = 1,
@@ -962,8 +979,8 @@ internal fun CinedorPlayerControlsOverlay(
                             seekBarContent(Modifier.weight(1f).height(30.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             if (safeDuration > 0L) {
-                                Text(
-                                    text = "-" + formatPlayerTime((safeDuration - effectivePos).coerceAtLeast(0L)),
+                                PlayerClock(
+                                    text = { "-" + formatPlayerTime((safeDuration - effectivePos()).coerceAtLeast(0L)) },
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                                     color = Color.White.copy(alpha = 0.85f),
                                     maxLines = 1,
@@ -979,8 +996,8 @@ internal fun CinedorPlayerControlsOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = formatPlayerTime(effectivePos),
+                        PlayerClock(
+                            text = { formatPlayerTime(effectivePos()) },
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1942,10 +1959,22 @@ private fun AnchoredPanelMenu(
     }
 }
 
+/** A running time label: only this text is redrawn when the clock ticks. */
+@Composable
+private fun PlayerClock(
+    text: () -> String,
+    style: androidx.compose.ui.text.TextStyle,
+    color: Color,
+    maxLines: Int,
+    modifier: Modifier = Modifier
+) {
+    Text(text = text(), style = style, color = color, maxLines = maxLines, modifier = modifier)
+}
+
 @Composable
 private fun SleekVideoSeekBar(
-    positionMs: Long,
-    bufferedMs: Long,
+    positionMs: () -> Long,
+    bufferedMs: () -> Long,
     durationMs: Long,
     isScrubbing: Boolean,
     onScrubStart: (Long) -> Unit,
@@ -1956,11 +1985,11 @@ private fun SleekVideoSeekBar(
     var widthPx by remember { mutableFloatStateOf(1f) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
 
-    val progressFraction = if (durationMs > 0L) {
-        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    fun progressFraction() = if (durationMs > 0L) {
+        (positionMs().toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
-    val bufferedFraction = if (durationMs > 0L) {
-        (bufferedMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    fun bufferedFraction() = if (durationMs > 0L) {
+        (bufferedMs().toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
     Box(
@@ -2006,7 +2035,7 @@ private fun SleekVideoSeekBar(
         if (isScrubbing && durationMs > 0L) {
             val density = androidx.compose.ui.platform.LocalDensity.current
             val bubbleW = with(density) { 64.dp.toPx() }
-            val x = (widthPx * progressFraction - bubbleW / 2f).coerceIn(0f, (widthPx - bubbleW).coerceAtLeast(0f))
+            val x = (widthPx * progressFraction() - bubbleW / 2f).coerceIn(0f, (widthPx - bubbleW).coerceAtLeast(0f))
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -2019,7 +2048,7 @@ private fun SleekVideoSeekBar(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = formatPlayerTime(positionMs),
+                    text = formatPlayerTime(positionMs()),
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum"
@@ -2049,7 +2078,7 @@ private fun SleekVideoSeekBar(
             )
 
             // Buffered track
-            val bufWidth = (size.width * bufferedFraction).coerceIn(0f, size.width)
+            val bufWidth = (size.width * bufferedFraction()).coerceIn(0f, size.width)
             if (bufWidth > 0f) {
                 drawRoundRect(
                     color = Color.White.copy(alpha = 0.48f),
@@ -2060,7 +2089,7 @@ private fun SleekVideoSeekBar(
             }
 
             // Played track (crisp white with subtle Cinedor accent glow while scrubbing)
-            val playedWidth = (size.width * progressFraction).coerceIn(0f, size.width)
+            val playedWidth = (size.width * progressFraction()).coerceIn(0f, size.width)
             if (playedWidth > 0f) {
                 drawRoundRect(
                     brush = Brush.horizontalGradient(

@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import com.example.data.model.MediaItem
+import com.example.data.remote.CinePulseJsonParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 
@@ -20,6 +21,7 @@ class LocalLibraryRepository(
                 dao.deleteWatchlistById(docId)
                 Result.success(false)
             } else {
+                if (AdultTitles.contains(item) || "Adult" in item.genres || CinePulseJsonParser.isAdult(item)) AdultTitles.keepOnPhone(docId)
                 dao.upsertWatchlist(
                     WatchlistItem(
                         id = docId,

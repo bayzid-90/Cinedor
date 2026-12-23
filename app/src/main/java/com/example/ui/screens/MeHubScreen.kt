@@ -191,7 +191,7 @@ fun ProfileAvatar(style: Int, name: String, size: Dp, modifier: Modifier = Modif
 // Me hub
 // ---------------------------------------------------------------------------
 
-private enum class MePage { HUB, LIBRARY, HISTORY, DOWNLOADS, SETTINGS, ABOUT, ADMIN, FEEDBACK, PREMIUM, AI, ADULT, MUSIC }
+private enum class MePage { HUB, LIBRARY, HISTORY, DOWNLOADS, SETTINGS, ABOUT, ADMIN, FEEDBACK, PREMIUM, AI, ADULT, MUSIC, ACCOUNT, SIGN_IN }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -208,7 +208,9 @@ fun MeHubScreen(
     modifier: Modifier = Modifier,
     onAdultUnlocked: () -> Unit = {},
     onOpenCollection: (String) -> Unit = {},
-    onOpenTab: (String) -> Unit = {}
+    onOpenTab: (String) -> Unit = {},
+    /** Posters behind the sign-in page. */
+    posters: List<String> = emptyList()
 ) {
     val context = LocalContext.current
     var page by rememberSaveable { mutableStateOf(MePage.HUB) }
@@ -272,6 +274,21 @@ fun MeHubScreen(
         return
     }
 
+    // Sign-in is a full page of its own; once it worked, the account opens.
+    val account = com.example.ui.account.Account
+    if (page == MePage.SIGN_IN) {
+        if (account.user != null) page = MePage.ACCOUNT
+        else if (!account.config.enabled) page = MePage.HUB
+        else {
+            com.example.ui.account.SignInScreen(posters = posters, onClose = { page = MePage.HUB })
+            return
+        }
+    }
+    if (page == MePage.ACCOUNT && !account.config.enabled) page = MePage.HUB
+    LaunchedEffect(account.notice) {
+        account.notice?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); account.notice = null }
+    }
+
     // Cinedor Ai is a full-screen chat, not part of the scrolling Me page.
     if (page == MePage.AI) {
         com.example.ui.components.CinedorAiScreen(
@@ -319,6 +336,7 @@ fun MeHubScreen(
                     MePage.AI -> "Cinedor Ai"
                     MePage.ADULT -> "18+ Zone"
                     MePage.MUSIC -> "Music"
+                    MePage.ACCOUNT, MePage.SIGN_IN -> "Account"
                 },
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 24.sp),
                 color = TextPrimary,
@@ -344,11 +362,17 @@ fun MeHubScreen(
 
         when (page) {
             MePage.HUB -> {
-                ProfileCard(
+                val signedIn = account.user.takeIf { account.config.enabled }
+                if (signedIn != null) com.example.ui.account.UserIdCard(signedIn, onClick = { page = MePage.ACCOUNT })
+                else ProfileCard(
                     watchlistCount = watchlist.size,
                     watchedCount = history.size,
                     onEdit = { editOpen = true }
                 )
+                if (signedIn == null && (account.config.googleReady || account.config.emailReady)) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    com.example.ui.account.SignInRow { page = MePage.SIGN_IN }
+                }
                 Spacer(modifier = Modifier.height(14.dp))
                 // Premium first, as a card of its own.
                 if (com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.PREMIUM)) {
@@ -503,6 +527,8 @@ fun MeHubScreen(
             MePage.AI -> Unit
             MePage.ADULT -> Unit
             MePage.MUSIC -> Unit
+            MePage.ACCOUNT -> com.example.ui.account.AccountPage(onSignedOut = { page = MePage.HUB })
+            MePage.SIGN_IN -> Unit
         }
     }
 
@@ -1065,6 +1091,15 @@ private fun SettingsPage(
                 }
                 Text(cur.description, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp), color = TextSecondary)
             }
+        }
+        if (com.example.ui.components.WinterSnow.allowed) {
+            Spacer(modifier = Modifier.height(4.dp))
+            SettingSwitchRow(
+                title = "Winter snow",
+                subtitle = "Snow falls on Home in your theme's colour. It rests while battery saver is on.",
+                checked = AppSettings.snowOn,
+                onChange = { AppSettings.setSnow(context, it) }
+            )
         }
     }
 

@@ -5,6 +5,7 @@ import com.example.ui.components.glassAccent
 import dev.chrisbanes.haze.hazeSource
 import com.example.ui.components.liquidGlass
 import com.example.ui.components.glassBackground
+import com.example.ui.components.snowHeader
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.CachePolicy
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import com.example.ui.theme.IsDarkTheme
 import com.example.ui.theme.ShimmerBase
 import com.example.ui.theme.ChipBorder
 import com.example.ui.theme.ChipBg
@@ -276,12 +278,16 @@ fun HomeScreen(
 
     // Colour of the poster in the top slider (the background takes it).
     var heroTint by remember { mutableStateOf<Color?>(null) }
+    val snowOn = com.example.ui.components.WinterSnow.on
+    // Opening Home anew freezes the broken posters again.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.example.ui.components.IceState.freezeAll() } }
     // The sticky header blurs the posters scrolling under it (Liquid Glass).
     val homeHaze = remember { dev.chrisbanes.haze.HazeState() }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .glassBackground()
+            // With the winter snow on, the page keeps the theme's own colour so the two match.
+            .glassBackground(if (snowOn && IsDarkTheme) CinetorRed else null)
     ) {
         var pullRefreshing by remember { mutableStateOf(false) }
         LaunchedEffect(homeState.feedState) { pullRefreshing = false }
@@ -315,7 +321,7 @@ fun HomeScreen(
         ) {
         // The top of the screen takes the colour of the poster in the slider, fading away as you scroll.
         val bgTint by androidx.compose.animation.animateColorAsState(
-            heroTint ?: Color.Transparent,
+            heroTint?.takeIf { !snowOn } ?: Color.Transparent,
             animationSpec = androidx.compose.animation.core.tween(900),
             label = "home_bg_tint"
         )
@@ -1023,6 +1029,7 @@ fun HomeScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .snowHeader()
                 .liquidGlass(
                     RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp),
                     state = homeHaze

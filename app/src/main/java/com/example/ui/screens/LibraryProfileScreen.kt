@@ -128,7 +128,8 @@ fun LibraryProfileScreen(
     modifier: Modifier = Modifier,
     onAdultUnlocked: () -> Unit = {},
     onOpenCollection: (String) -> Unit = {},
-    onOpenTab: (String) -> Unit = {}
+    onOpenTab: (String) -> Unit = {},
+    posters: List<String> = emptyList()
 ) {
     if (mode == LibraryMode.ME) {
         MeHubScreen(
@@ -144,7 +145,8 @@ fun LibraryProfileScreen(
             modifier = modifier,
             onAdultUnlocked = onAdultUnlocked,
             onOpenCollection = onOpenCollection,
-            onOpenTab = onOpenTab
+            onOpenTab = onOpenTab,
+            posters = posters
         )
         return
     }

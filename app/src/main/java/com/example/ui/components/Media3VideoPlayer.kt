@@ -1129,9 +1129,15 @@ fun CinePulseVideoPlayer(
         }
 
         // Next Episode button near the end (credits), like Netflix: one tap starts the next one.
-        val remainingMs = if (durationMs > 0L) durationMs - currentPositionMs else Long.MAX_VALUE
-        if (onNextEpisode != null && !videoEnded && playbackError == null && durationMs > 180_000L &&
-            remainingMs in 1L..60_000L && !PipState.inPip && !PipState.inAppMini
+        // Changes only when the credits start or end, not with every tick of the clock.
+        val inCredits by remember(stream.url) {
+            androidx.compose.runtime.derivedStateOf { durationMs > 180_000L && durationMs - currentPositionMs in 1L..60_000L }
+        }
+        val atVeryEnd by remember(stream.url) {
+            androidx.compose.runtime.derivedStateOf { durationMs > 180_000L && durationMs - currentPositionMs in 0L..2_500L }
+        }
+        if (onNextEpisode != null && !videoEnded && playbackError == null &&
+            inCredits && !PipState.inPip && !PipState.inAppMini
         ) {
             Row(
                 modifier = Modifier
@@ -1153,8 +1159,7 @@ fun CinePulseVideoPlayer(
 
         // Some files never say "ended": they stop and keep loading in the last second or two.
         // An episode stuck like that for 4 seconds counts as finished.
-        val stuckAtEnd = onNextEpisode != null && !videoEnded && durationMs > 180_000L &&
-            durationMs - currentPositionMs in 0L..2_500L && isBuffering
+        val stuckAtEnd = onNextEpisode != null && !videoEnded && atVeryEnd && isBuffering
         LaunchedEffect(stuckAtEnd) {
             if (stuckAtEnd) {
                 delay(4_000)
@@ -1315,8 +1320,8 @@ fun CinePulseVideoPlayer(
                 title = title,
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
-                currentPositionMs = currentPositionMs,
-                bufferedPositionMs = bufferedPositionMs,
+                currentPositionMs = { currentPositionMs },
+                bufferedPositionMs = { bufferedPositionMs },
                 durationMs = durationMs,
                 isFullscreen = isFullscreen,
                 playbackSpeed = playbackSpeed,
@@ -1433,8 +1438,8 @@ fun CinePulseVideoPlayer(
                 title = title,
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
-                currentPositionMs = currentPositionMs,
-                bufferedPositionMs = bufferedPositionMs,
+                currentPositionMs = { currentPositionMs },
+                bufferedPositionMs = { bufferedPositionMs },
                 durationMs = durationMs,
                 isFullscreen = isFullscreen,
                 playbackSpeed = playbackSpeed,
