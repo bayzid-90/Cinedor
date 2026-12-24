@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import android.content.Context
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
@@ -24,13 +21,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -38,16 +33,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,9 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MediaItem
 import com.example.ui.theme.CinetorRed
-import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -83,6 +71,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import com.example.ui.theme.ThemeState
+import com.example.data.model.isSeriesLike
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
 
 /** One chat bubble. Cinedor Ai's bubbles can carry posters the viewer can tap. */
 data class AiMessage(
@@ -205,11 +205,11 @@ object CinedorAi {
 }
 
 /** Chat kept while the app is open, so leaving and coming back keeps the conversation. */
-private val chatHistory = mutableStateListOf<AiMessage>()
+internal val chatHistory = mutableStateListOf<AiMessage>()
 
 /**
- * Full-screen Cinedor Ai chat, like a messenger: header with the Cinedor logo, chat bubbles,
- * posters you can tap, animated typing dots and a message bar that sits above the keyboard.
+ * Full-screen Cinedor Ai chat: a bare header, the logo while nothing is asked yet, answers as plain text
+ * with the best match as a wide card, and a slim message bar that sits above the keyboard.
  */
 @Composable
 fun CinedorAiScreen(
@@ -296,163 +296,219 @@ fun CinedorAiScreen(
 
     sendRef.value = { t, th, b -> send(t, th, b) }
 
+    // Where the messages are: snow falls only there, fading out at the header and the message bar.
+    val area = remember { androidx.compose.runtime.mutableStateOf(0f to 0f) }
+    val snow by androidx.compose.animation.core.animateFloatAsState(if (messages.isEmpty()) 1f else 0.32f, label = "snow")
+    Box(Modifier.fillMaxSize().glassBackground()) {
+    // The winter look of the other pages, behind the messages and quieter once there is something to read.
+    // The same Admin switch turns it off.
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer { alpha = snow; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val (top, bottom) = area.value
+                if (bottom > top) {
+                    val fade = 28.dp.toPx()
+                    drawRect(
+                        Brush.verticalGradient(
+                            (top / size.height) to Color.Transparent, ((top + fade) / size.height) to Color.Black,
+                            ((bottom - fade) / size.height) to Color.Black, (bottom / size.height) to Color.Transparent
+                        ),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                    )
+                }
+            }
+    ) { WinterSnowOverlay(plain = true) }
     Column(
         Modifier
             .fillMaxSize()
-            .glassBackground()
             // Shrink above the keyboard (or the phone's navigation bar), never push the header away.
             .windowInsetsPadding(
                 WindowInsets.ime.union(WindowInsets.navigationBars)
                     .only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom)
             )
     ) {
-        // Header
+        // Header: no box, just a thin line under it.
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .liquidGlass(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp))
-                .statusBarsPadding()
-                .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(start = 7.dp, end = 7.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            androidx.compose.material3.IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(AiBack, contentDescription = "Back", tint = TextPrimary, modifier = Modifier.size(24.dp))
             }
-            Box {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.cinedor_logo),
-                    contentDescription = null,
-                    modifier = Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF14101F)).padding(6.dp)
-                )
-                Box(
-                    Modifier.align(Alignment.BottomEnd).size(12.dp).clip(CircleShape)
-                        .background(Color.White).padding(2.dp).clip(CircleShape).background(Color(0xFF22C55E))
-                )
-            }
+            AiLogo(30.dp)
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Cinedor Ai", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                Text(if (busy) "লিখছে…" else "অনলাইন • মুভি খুঁজে দেয়", color = if (busy) CinetorRed else TextSecondary, fontSize = 12.sp)
-            }
+            Text("Cinedor Ai", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.weight(1f))
             if (messages.isNotEmpty()) {
-                androidx.compose.material3.IconButton(onClick = {
-                    if (!busy) messages.clear()
-                }) { Icon(Icons.Rounded.Refresh, contentDescription = "New chat", tint = TextSecondary) }
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !busy) { messages.clear() }, contentAlignment = Alignment.Center) {
+                    Icon(AiNew, contentDescription = "New chat", tint = TextPrimary, modifier = Modifier.size(23.dp))
+                }
             }
         }
+        Box(Modifier.fillMaxWidth().height(0.7.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, TextPrimary.copy(alpha = 0.13f), Color.Transparent))))
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clipToBounds()
+                .onGloballyPositioned { val y = it.positionInRoot().y; area.value = y to y + it.size.height }
         ) {
-            itemsIndexed(messages) { _, m -> AiBubble(m, onOpenMedia) }
-            if (busy) item { TypingBubble() }
+            if (messages.isEmpty()) {
+                Box(
+                    Modifier.align(Alignment.Center).size(150.dp).testTag("ai_logo")
+                        .border(1.2.dp, CinetorRed.copy(alpha = 0.55f), CircleShape).padding(13.dp)
+                        .border(0.7.dp, TextPrimary.copy(alpha = 0.13f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) { AiLogo(72.dp) }
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                // The mini player lies over the bottom of the list.
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (PipState.inAppMini) 84.dp else 14.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                itemsIndexed(messages) { _, m -> AiBubble(m, onOpenMedia) }
+                if (busy) item { TypingBubble() }
+            }
         }
 
         // Message bar, above the keyboard and the phone's navigation
+        val soft = TextPrimary.copy(alpha = 0.08f)
+        val line = TextPrimary.copy(alpha = 0.13f)
+        val field = RoundedCornerShape(25.dp)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 10.dp)
-                .liquidGlass(RoundedCornerShape(28.dp))
-                .padding(start = 4.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.Bottom
         ) {
-            TextField(
-                value = input,
-                onValueChange = { input = it.take(2000) },  // room to tell a whole story
-                placeholder = { Text("নাম, গল্প লিখুন বা বলুন…", color = TextMuted) },
-                modifier = Modifier.weight(1f),
-                maxLines = 6,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { send(input) }),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
-                    cursorColor = CinetorRed
-                )
-            )
             Box(
-                Modifier.size(40.dp).clip(CircleShape).clickable(enabled = !busy) { pickPoster.launch("image/*") },
+                Modifier.size(50.dp).clip(CircleShape).background(soft).border(0.7.dp, line, CircleShape)
+                    .clickable(enabled = !busy) { pickPoster.launch("image/*") },
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Rounded.Image, contentDescription = "Send a poster or a scene photo", tint = TextSecondary, modifier = Modifier.size(22.dp)) }
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).clickable(enabled = !busy) { startVoice() },
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Rounded.Mic, contentDescription = "Speak", tint = TextSecondary, modifier = Modifier.size(22.dp)) }
-            Spacer(Modifier.width(2.dp))
-            Box(
-                Modifier.size(44.dp).glassAccent(CircleShape).clickable(enabled = !busy && input.isNotBlank()) { send(input) },
-                contentAlignment = Alignment.Center
+            ) { Icon(AiPlus, contentDescription = "Send a poster or a scene photo", tint = TextPrimary, modifier = Modifier.size(20.dp)) }
+            Spacer(Modifier.width(8.dp))
+            Row(
+                Modifier.weight(1f).heightIn(min = 50.dp).clip(field).background(soft).border(0.8.dp, line, field).padding(start = 18.dp, end = 5.dp),
+                verticalAlignment = Alignment.Bottom
             ) {
-                if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                else Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(20.dp))
+                androidx.compose.foundation.text.BasicTextField(
+                    value = input,
+                    onValueChange = { input = it.take(2000) },  // room to tell a whole story
+                    modifier = Modifier.weight(1f).align(Alignment.CenterVertically).testTag("ai_input"),
+                    maxLines = 6,
+                    textStyle = LocalTextStyle.current.copy(color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(CinetorRed),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send(input) }),
+                    decorationBox = { inner ->
+                        Box(Modifier.heightIn(min = 48.dp).padding(vertical = 9.dp), contentAlignment = Alignment.CenterStart) {
+                            if (input.isEmpty()) Text("নাম, গল্প লিখুন বা বলুন…", color = TextPrimary.copy(alpha = 0.55f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            inner()
+                        }
+                    }
+                )
+                Spacer(Modifier.width(8.dp))
+                // One button: speak while the field is empty, send once something is written.
+                val written = input.isNotBlank()
+                Box(
+                    Modifier.padding(bottom = 5.dp).size(40.dp).clip(CircleShape).background(ThemeState.current.accent)
+                        .clickable(enabled = !busy) { if (written) send(input) else startVoice() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    else Icon(if (written) AiUp else AiMic, contentDescription = if (written) "Send" else "Speak", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
             }
         }
     }
+    }
 }
 
+private fun aiIcon(vararg paths: String, filled: Boolean = false): ImageVector =
+    ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        val ink = androidx.compose.ui.graphics.SolidColor(Color.White)
+        paths.forEach {
+            addPath(
+                androidx.compose.ui.graphics.vector.addPathNodes(it), fill = if (filled) ink else null, stroke = ink, strokeLineWidth = 1.7f,
+                strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round
+            )
+        }
+    }.build()
+private val AiBack by lazy { aiIcon("M15 5 L8 12 L15 19") }
+private val AiNew by lazy { aiIcon("M12 5 H7 A2.5 2.5 0 0 0 4.5 7.5 V17 A2.5 2.5 0 0 0 7 19.5 H16.5 A2.5 2.5 0 0 0 19 17 V12", "M18.2 4.2 A1.6 1.6 0 0 1 20.4 6.4 L12.6 14.2 L9.6 14.9 L10.3 11.9 Z") }
+private val AiPlus by lazy { aiIcon("M12 5 V19", "M5 12 H19") }
+private val AiMic by lazy { aiIcon("M12 3.5 A3 3 0 0 1 15 6.5 V11.5 A3 3 0 0 1 9 11.5 V6.5 A3 3 0 0 1 12 3.5 Z", "M5.8 11.5 A6.2 6.2 0 0 0 18.2 11.5", "M12 17.8 V20.5") }
+private val AiUp by lazy { aiIcon("M12 19 V5.5", "M6 11.2 L12 5.2 L18 11.2") }
+private val AiNext by lazy { aiIcon("M9.5 6 L15.5 12 L9.5 18") }
+private val AiPlay by lazy { aiIcon("M8.5 5.8 L18 12 L8.5 18.2 Z", filled = true) }
+
 @Composable
-private fun AiAvatar() {
-    androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.cinedor_logo),
-        contentDescription = null,
-        modifier = Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF14101F)).padding(4.dp)
-    )
-}
+private fun AiLogo(size: androidx.compose.ui.unit.Dp) = androidx.compose.foundation.Image(
+    painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.cinedor_logo), contentDescription = null, modifier = Modifier.size(size)
+)
+
+private fun MediaItem.aiLine(): String = listOf(year, if (isSeriesLike) "Series" else "Movie").filter { it.isNotBlank() }.joinToString(" · ")
 
 @Composable
 private fun AiBubble(m: AiMessage, onOpenMedia: (MediaItem) -> Unit) {
-    val shape = RoundedCornerShape(
-        topStart = 20.dp, topEnd = 20.dp,
-        bottomStart = if (m.fromUser) 20.dp else 6.dp, bottomEnd = if (m.fromUser) 6.dp else 20.dp
-    )
     if (m.fromUser) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Box(Modifier.widthIn(max = 290.dp).glassAccent(shape).padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Column {
-                    m.thumb?.let { bmp ->
-                        androidx.compose.foundation.Image(
-                            bitmap = bmp.asImageBitmap(), contentDescription = "Poster",
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.widthIn(max = 180.dp).height(220.dp).clip(RoundedCornerShape(12.dp))
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    Text(m.text, color = Color.White, fontSize = 14.5.sp, lineHeight = 20.sp)
+            Column(
+                Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp))
+                    .background(ThemeState.current.accent.copy(alpha = 0.34f)).padding(horizontal = 16.dp, vertical = 11.dp)
+            ) {
+                m.thumb?.let { bmp ->
+                    androidx.compose.foundation.Image(
+                        bitmap = bmp.asImageBitmap(), contentDescription = "Poster",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.widthIn(max = 180.dp).height(220.dp).clip(RoundedCornerShape(14.dp))
+                    )
+                    Spacer(Modifier.height(8.dp))
                 }
+                Text(m.text, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp)
             }
         }
         return
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        AiAvatar()
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            if (m.text.isNotBlank()) {
-                Box(Modifier.widthIn(max = 290.dp).glassBubble(shape).padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(m.text, color = TextPrimary, fontSize = 14.5.sp, lineHeight = 20.sp)
-                }
-            }
-            if (m.items.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(m.items.distinctBy { it.source + it.id }, key = { it.source + it.id }) { item ->
-                        Column(Modifier.width(104.dp).clickable { onOpenMedia(item) }) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).glassRim(RoundedCornerShape(14.dp))) {
-                                FastPosterImage(url = item.posterUrl, contentDescription = item.title, thumbWidth = 240, modifier = Modifier.fillMaxSize())
-                            }
-                            Text(item.title, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
-                            if (item.year.isNotBlank()) Text(item.year, color = TextMuted, fontSize = 11.sp)
-                        }
+    Column(Modifier.fillMaxWidth()) {
+        if (m.text.isNotBlank()) Text(m.text, color = TextPrimary, fontSize = 15.5.sp, lineHeight = 24.sp)
+        val found = remember(m) { m.items.distinctBy { it.source + it.id } }
+        found.firstOrNull()?.let { best ->
+            // The best match, wide; its Play opens the title and the video starts.
+            Box(
+                Modifier.padding(top = 14.dp).fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(22.dp))
+                    .background(TextPrimary.copy(alpha = 0.08f)).clickable { onOpenMedia(best) }.testTag("ai_best")
+            ) {
+                val wide = best.backdropUrl.isNotBlank() && best.backdropUrl != best.posterUrl
+                coil.compose.AsyncImage(
+                    model = if (wide) best.backdropUrl else best.posterUrl, contentDescription = best.title,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    // Only a tall poster: its upper part, where the faces are.
+                    alignment = if (wide) Alignment.Center else androidx.compose.ui.BiasAlignment(0f, -0.35f),
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+                Row(Modifier.align(Alignment.BottomStart).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(best.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(best.aiLine(), color = Color.White.copy(alpha = 0.72f), fontSize = 12.5.sp)
+                    }
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(ThemeState.current.accent), contentAlignment = Alignment.Center) {
+                        Icon(AiPlay, contentDescription = "Play", tint = Color.White, modifier = Modifier.size(21.dp))
                     }
                 }
+            }
+        }
+        found.drop(1).forEach { item ->
+            Row(
+                Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onOpenMedia(item) }.padding(vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FastPosterImage(url = item.posterUrl, contentDescription = null, thumbWidth = 160, modifier = Modifier.size(50.dp, 70.dp).clip(RoundedCornerShape(12.dp)))
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(item.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(item.aiLine(), color = TextPrimary.copy(alpha = 0.6f), fontSize = 12.5.sp)
+                }
+                Icon(AiNext, contentDescription = null, tint = TextPrimary.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -462,11 +518,10 @@ private fun AiBubble(m: AiMessage, onOpenMedia: (MediaItem) -> Unit) {
 @Composable
 private fun TypingBubble() {
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "typing")
-    Row(verticalAlignment = Alignment.Bottom) {
-        AiAvatar()
-        Spacer(Modifier.width(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AiLogo(24.dp)
         Row(
-            Modifier.glassBubble(RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

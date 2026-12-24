@@ -932,6 +932,11 @@ fun CinePulseVideoPlayer(
         }
         PipState.togglePlay = { runCatching { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() } }
         PipState.position = { runCatching { exoPlayer.currentPosition }.getOrDefault(0L) }
+        PipState.duration = { runCatching { exoPlayer.duration }.getOrDefault(0L).coerceAtLeast(0L) }
+        PipState.watching = {
+            videoReallyPlaying && playbackError == null && exoPlayer.playWhenReady &&
+                (exoPlayer.playbackState == Player.STATE_READY || exoPlayer.playbackState == Player.STATE_BUFFERING)
+        }
 
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) {
@@ -981,6 +986,8 @@ fun CinePulseVideoPlayer(
             PipState.seekBy = null
             PipState.togglePlay = null
             PipState.position = null
+            PipState.duration = null
+            PipState.watching = null
             exoPlayer.release()
         }
     }
@@ -1083,8 +1090,8 @@ fun CinePulseVideoPlayer(
                     if (view.resizeMode != targetResizeMode) {
                         view.resizeMode = targetResizeMode
                     }
-                    view.scaleX = videoScale
-                    view.scaleY = videoScale
+                    view.scaleX = if (PipState.inAppMini) 1f else videoScale
+                    view.scaleY = if (PipState.inAppMini) 1f else videoScale
                     // The built-in subtitle view sits inside the (zoomable) video frame; keep it hidden.
                     view.subtitleView?.visibility = android.view.View.GONE
                 },
@@ -1104,6 +1111,8 @@ fun CinePulseVideoPlayer(
                     SubtitleView(ctx).also { subtitleViewRef = it }
                 },
                 update = { sv ->
+                    // Too small to read in the mini player.
+                    sv.visibility = if (PipState.inAppMini && !PipState.inPip) android.view.View.INVISIBLE else android.view.View.VISIBLE
                     sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subSizeFactor)
                     sv.setBottomPaddingFraction(AppSettings.subtitleBottomFraction(isFullscreen))
                     sv.setApplyEmbeddedStyles(!subBg)
@@ -1179,7 +1188,7 @@ fun CinePulseVideoPlayer(
                 }
                 if (!cancelled) latestOnNextEpisode?.invoke()
             }
-            if (!cancelled) {
+            if (!cancelled && !PipState.inAppMini) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -1227,20 +1236,23 @@ fun CinePulseVideoPlayer(
                 CircularProgressIndicator(
                     color = CrimsonPrimary,
                     strokeWidth = 3.dp,
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(if (PipState.inAppMini) 24.dp else 38.dp)
                 )
                 // Viewers only see "Cinedor Loading", never which connection is being tried.
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Cinedor Loading…",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White
-                )
+                if (!PipState.inAppMini) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Cinedor Loading…",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White
+                    )
+                }
             }
         }
 
         val err = playbackError
-        if (err != null) {
+        androidx.compose.runtime.SideEffect { PipState.failed = err != null }
+        if (err != null && !PipState.inAppMini) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

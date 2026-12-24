@@ -47,6 +47,21 @@ class SnowPagesTest {
         rule.onNodeWithTag("winter_snow").assertExists()
     }
 
+    /** The Ai page has the snow too, and the Settings switch takes it away. */
+    @Test
+    fun aiPage() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        com.example.ui.components.AppSettings.setSnow(app, true)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { com.example.ui.theme.CinePulseTheme { com.example.ui.components.CinedorAiScreen({}, { emptyList() }, {}) } }
+        rule.mainClock.advanceTimeBy(200)
+        rule.onNodeWithTag("winter_snow").assertExists()
+        rule.runOnIdle { com.example.ui.components.AppSettings.setSnow(app, false) }
+        rule.mainClock.advanceTimeBy(200)
+        rule.onNodeWithTag("winter_snow").assertDoesNotExist()
+        com.example.ui.components.AppSettings.setSnow(app, true)
+    }
+
     /** A picture of the K-Drama page and a platform page with snow and ice. */
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)

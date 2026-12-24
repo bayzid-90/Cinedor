@@ -34,11 +34,19 @@ object AdultRules {
     /** Servers whose 18+ list is the site's own, newest post first (the others only answer searches). */
     private val newestFirst = listOf(Server4Client.SOURCE, Server5Client.SOURCE, Server3Client.SOURCE)
 
-    /** The latest additions: one from each site's own list in turn, in the order the sites added them. */
+    /**
+     * The latest additions: one from each site's own list in turn, in the order the sites added them.
+     * With those servers switched off, the other titles by release date.
+     */
     fun newest(pool: List<MediaItem>): List<MediaItem> {
         val lists = newestFirst.map { s -> pool.filter { it.source == s } }
+        if (lists.all { it.isEmpty() }) return pool.filter { released(it).isNotBlank() }.sortedByDescending(::released)
         return (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
     }
+
+    /** "2026-03-01", or only the year where the day isn't known. */
+    private fun released(m: MediaItem): String =
+        listOf(m.releaseDate, m.year).map { it.trim() }.firstOrNull { it.length >= 4 && it.take(4).all(Char::isDigit) }.orEmpty()
 
     /** The "bdhd" server gives its 18+ files only to save, never to stream. */
     fun downloadOnly(m: MediaItem): Boolean =

@@ -271,7 +271,7 @@ object TvChannels {
     }
 
     /** Reads M3U playlists; links of the same channel are joined, best quality first. */
-    fun parse(text: String): List<TvChannel> {
+    fun parse(text: String, kindOf: (String) -> String? = { null }): List<TvChannel> {
         data class Entry(
             val name: String, val tvgId: String, val group: String, val logo: String,
             val quality: String, val ua: String, val referer: String, val url: String
@@ -312,7 +312,7 @@ object TvChannels {
                     .distinctBy { it.url }
                 val baseId = first.tvgId.substringBefore("@")
                 val country = baseId.substringAfterLast(".", "").lowercase()
-                val group = first.group.takeIf { it in groups } ?: groupOf(first.name)
+                val group = first.group.takeIf { it in groups } ?: kindOf(first.group) ?: groupOf(first.name)
                 TvChannel(
                     id = "tv_" + key.replace(Regex("[^a-z0-9]+"), "_"),
                     name = first.name,

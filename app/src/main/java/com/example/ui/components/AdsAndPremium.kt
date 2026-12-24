@@ -95,8 +95,12 @@ object PremiumAccess {
 
     /** First stream to play: the best one the user may watch (free users: up to 720p). */
     fun preferred(all: List<com.example.data.model.StreamOption>): com.example.data.model.StreamOption? {
+        // The admin's order for this title (Admin app › Quality) comes first.
+        val plan = com.example.data.remote.QualityPlan
+        all.filter { it.playRank != null && !it.playOff && plan.watch(it) != com.example.data.remote.QualityPlan.Watch.NO && !isLocked(it) }
+            .minByOrNull { it.playRank!! }?.let { return it }
         // The film's own sound always plays first; dubs are picked from the Audio menu.
-        val list = AudioLangs.originalFirst(all) { downloadLangOf(it) }
+        val list = AudioLangs.originalFirst(plan.toWatch(all)) { downloadLangOf(it) }
         if (list.isEmpty() || unlocked) return list.firstOrNull()
         val allowed = list.filter { val v = QualityLadder.valueOf(it); v in 1..maxQuality }
         if (allowed.isNotEmpty()) {

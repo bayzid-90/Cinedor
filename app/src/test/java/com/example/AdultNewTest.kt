@@ -47,6 +47,13 @@ class AdultNewTest {
         assertEquals(listOf("bdhd", "movienest", "bdhd"), n.take(3).map { it.source }); assertEquals(20, n.size)
     }
 
+    /** Cinedor 3, 4 and 5 off in Admin: the newest of the others show, never an empty row. */
+    @Test fun newestWithThoseServersOff() {
+        fun m(id: String, year: String, date: String = "") = MediaItem(id = id, title = id, source = "moviebox", year = year, releaseDate = date)
+        val n = AdultRules.newest(listOf(m("old", "2019"), m("noYear", ""), m("march", "2026", "2026-03-01"), m("year", "2025"), m("may", "2026", "2026-05-09")))
+        assertEquals(listOf("may", "march", "year", "old"), n.map { it.id })
+    }
+
     // The page has endless small animations, so the clock is moved by hand.
     private fun until(what: String, ok: () -> Boolean) {
         repeat(80) { rule.mainClock.advanceTimeBy(100); org.robolectric.shadows.ShadowLooper.idleMainLooper(); if (ok()) return; Thread.sleep(20) }

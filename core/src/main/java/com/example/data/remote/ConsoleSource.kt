@@ -357,6 +357,7 @@ object ConsoleSource {
             if (key.isBlank()) null else TvChannels.Featured(key, f.optString("title").trim().take(60), f.optString("note").trim().take(80), f.optString("name").trim())
         }
         TitleEdits.update(root.optJSONObject("titleEdits"))
+        QualityPlan.update(root.optJSONObject("quality"))
         return ConsoleConfig(
             login = root.optJSONObject("login").let { o ->
                 if (o == null) LoginConfig() else LoginConfig(

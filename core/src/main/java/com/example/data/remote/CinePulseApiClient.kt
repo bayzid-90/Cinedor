@@ -1066,7 +1066,28 @@ class CinePulseApiClient(
         return emptyList()
     }
 
+    /** A title's links from every server, in the admin's order when the Admin panel has one for it. */
     suspend fun getStreams(
+        item: MediaItem,
+        isMovie: Boolean,
+        season: Int,
+        episode: Int,
+        lang: String = "en",
+        forceRefresh: Boolean = false,
+        fast: Boolean = false
+    ): Pair<List<StreamOption>, List<CaptionTrack>> {
+        fun mark(l: List<StreamOption>) = QualityPlan.mark(item, isMovie, season, episode, l)
+        val (found, captions) = serverStreams(item, isMovie, season, episode, lang, forceRefresh, fast)
+        val list = mark(found)
+        if (fast && QualityPlan.firstIsMissing(item, isMovie, season, episode, list)) {
+            // The admin's first choice is on another server: wait for it (a few seconds at most).
+            val full = withTimeoutOrNull(9_000L) { serverStreams(item, isMovie, season, episode, lang) }
+            if (full != null && full.first.isNotEmpty()) return mark(full.first) to full.second.ifEmpty { captions }
+        }
+        return list to captions
+    }
+
+    private suspend fun serverStreams(
         item: MediaItem,
         isMovie: Boolean,
         season: Int,

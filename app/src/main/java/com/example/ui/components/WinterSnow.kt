@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -160,9 +161,10 @@ private fun wrap(v: Float, max: Float, pad: Float): Float {
  * The falling snow, in the colours of the app theme that is on. It is its own layer over the page
  * (under the bottom bar, outside the glass blur), takes no touches, and only redraws itself.
  * [plain] is for a page lying over another one: nothing of the page underneath is looked at.
+ * [free] is a part of the page that stays without snow.
  */
 @Composable
-fun WinterSnowOverlay(modifier: Modifier = Modifier, plain: Boolean = false) {
+fun WinterSnowOverlay(modifier: Modifier = Modifier, plain: Boolean = false, free: () -> LayoutCoordinates? = { null }) {
     val context = LocalContext.current
     if (!WinterSnow.on) return
 
@@ -223,7 +225,8 @@ fun WinterSnowOverlay(modifier: Modifier = Modifier, plain: Boolean = false) {
         buttonPath.reset()
         if (button != null) buttonPath.addRoundRect(RoundRect(button, CornerRadius(button.height / 2)))
 
-        clipPath(headPath, ClipOp.Difference) {
+        val quiet = rectOf(free())?.inflate(8 * dp) ?: Rect.Zero
+        clipRect(quiet.left, quiet.top, quiet.right, quiet.bottom, ClipOp.Difference) { clipPath(headPath, ClipOp.Difference) {
             if (card != null) runningLight(card, cardR, palette, t, dp)
             clipPath(buttonPath, ClipOp.Difference) {
                 val area = Rect(head.left, head.bottom - 26 * dp, size.width, size.height)
@@ -240,7 +243,7 @@ fun WinterSnowOverlay(modifier: Modifier = Modifier, plain: Boolean = false) {
                     }
                 }
             }
-        }
+        } }
     }
 }
 

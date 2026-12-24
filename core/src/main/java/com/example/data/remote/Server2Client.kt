@@ -129,7 +129,9 @@ object Server2Client {
                 mediaType = if (series) MediaCategoryType.SERIES else MediaCategoryType.MOVIE,
                 source = SOURCE,
                 detailPath = path,
-                year = Regex("(19|20)\\d{2}").find(title)?.value.orEmpty()
+                year = Regex("(19|20)\\d{2}").find(title)?.value.orEmpty(),
+                addedAt = o.optLong("added", 0L) * 1000L,
+                addedNote = o.optString("note")
             ))
         }.distinctBy { it.id }.distinctBy { it.title.lowercase().trim() }
     }

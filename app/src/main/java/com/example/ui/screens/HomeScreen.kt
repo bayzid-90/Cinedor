@@ -142,7 +142,7 @@ private val MovieBoxTopTabs = listOf(
 )
 
 private val MovieSubTabs = listOf("Cinema", "TOP Movies", "New Bengali", "Bollywood")
-private val SeriesSubTabs = listOf("Top Series", "Anime", "Asian Drama", "Indian Drama")
+private val SeriesSubTabs = listOf("Top Series", "Indian Drama")
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -166,7 +166,8 @@ fun HomeScreen(
     onPlayChannel: (com.example.data.remote.TvChannel) -> Unit = {},
     onOpenLiveTv: () -> Unit = {},
     modifier: Modifier = Modifier,
-    onOpenPlatform: (String) -> Unit = {}
+    onOpenPlatform: (String) -> Unit = {},
+    onOpenRecent: () -> Unit = {}
 ) {
     val watchlistIds = watchlist.map { it.contentId }.toSet() + watchlist.map { it.id }.toSet()
     val reminderIds = reminders.map { it.contentId }.toSet() + reminders.map { it.id }.toSet()
@@ -242,6 +243,12 @@ fun HomeScreen(
         }
     }
 
+    // Rows of the servers' Home, each on the page it belongs to.
+    val homeRows = remember(successFeed) { HomeShelves.rows(successFeed, HomeShelves.Page.HOME) }
+    val movieRows = remember(successFeed) { HomeShelves.rows(successFeed, HomeShelves.Page.MOVIES) }
+    val seriesRows = remember(successFeed) { HomeShelves.rows(successFeed, HomeShelves.Page.SERIES) }
+    // A server's own "Top Movies" / "Top Series" ranking is what the button of that name shows.
+    fun ranking(rows: List<com.example.data.model.HomeSection>, name: String) = rows.firstOrNull { it.title.trim().equals(name, true) }?.items.orEmpty()
     val trendingMovies = remember(allPool, selectedMovieSubTab, homeState.banglaLatest) {
         // Films only: never fill this row with series when there are no films.
         val moviesOnly = allPool.filter { it.isMovieLike }
@@ -255,26 +262,17 @@ fun HomeScreen(
                     it.languageBadge.contains("hindi", true) ||
                     it.country.contains("india", true)
             }.ifEmpty { moviesOnly.drop(6) }
-            "TOP Movies" -> moviesOnly.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
+            "TOP Movies" -> ranking(movieRows, "Top Movies") + moviesOnly.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
             else -> moviesOnly
-        }.take(12)
+        }.distinctBy { it.title.lowercase().trim() }.take(10)
     }
     val trendingSeries = remember(allPool, selectedSeriesSubTab) {
-        // Series / web series only: never fill this row with movies.
-        val seriesOnly = allPool.filter { it.isSeriesLike }
-        // Each sub-tab shows only its own kind; an empty tab stays empty instead of showing other titles.
+        // Series / web series only; K-Drama, C-Drama and Anime have their own pages.
+        val seriesOnly = allPool.filter { it.isSeriesLike && it.kind !in HomeShelves.ownPage }
         when (selectedSeriesSubTab) {
-            "Anime" -> allPool.filter { it.kind == com.example.data.model.ContentKind.ANIME }
-            "Asian Drama" -> seriesOnly.filter {
-                it.kind == com.example.data.model.ContentKind.KDRAMA || it.kind == com.example.data.model.ContentKind.CDRAMA ||
-                    it.country.contains("japan", true) || it.country.contains("thai", true)
-            }.filter { it.kind != com.example.data.model.ContentKind.ANIME }
-            "Indian Drama" -> seriesOnly.filter {
-                (it.country.contains("india", true) || it.languageBadge.contains("hindi", true)) &&
-                    it.kind != com.example.data.model.ContentKind.ANIME
-            }
-            else -> seriesOnly.filter { it.kind != com.example.data.model.ContentKind.ANIME }
-        }.take(12)
+            "Indian Drama" -> seriesOnly.filter { it.country.contains("india", true) || it.languageBadge.contains("hindi", true) }
+            else -> ranking(seriesRows, "Top Series") + seriesOnly
+        }.distinctBy { it.title.lowercase().trim() }.take(10)
     }
 
     // Colour of the poster in the top slider (the background takes it).
@@ -489,6 +487,17 @@ fun HomeScreen(
                                     Spacer(modifier = Modifier.height(18.dp))
                                 }
                             }
+                            // The ranked rows of this kind, 1 to 10, above the full list.
+                            if (homeState.selectedTab == "Movies") {
+                                rankedWithButtons("Trending Movies", MovieSubTabs, selectedMovieSubTab, { selectedMovieSubTab = it }, trendingMovies, onOpenMedia)
+                                movieRows.filterNot { it.title.trim().equals("Top Movies", true) || it.title.trim().equals("Trending Movies", true) }
+                                    .forEach { homeShelf(it, numbered = true, onOpen = onOpenMedia) }
+                            }
+                            if (homeState.selectedTab == "Series") {
+                                rankedWithButtons("Trending TV Series", SeriesSubTabs, selectedSeriesSubTab, { selectedSeriesSubTab = it }, trendingSeries, onOpenMedia)
+                                seriesRows.filterNot { it.title.trim().equals("Top Series", true) || it.title.trim().equals("Trending Series", true) }
+                                    .forEach { homeShelf(it, numbered = true, onOpen = onOpenMedia) }
+                            }
                             item(key = "filtered_header") {
                                 SectionHeaderRow(title = "Top ${homeState.selectedTab}")
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -673,20 +682,20 @@ fun HomeScreen(
                                 }
                             }
 
-                            // Newest uploads from Server 2 (MovieLink) right at the top.
+                            // The newest titles of every server, newest first, right at the top.
                             val newUploads = homeState.newUploads.ifEmpty {
                                 feed.sections.firstOrNull { it.id == "s2_latest" }?.items.orEmpty()
                             }
                             if (newUploads.isNotEmpty() && com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.NEW_UPLOADS)) newUploads.let { latestItems ->
                                 item(key = "s2_latest_top") {
-                                    SectionHeaderRow(title = "🆕 New uploads", actionLabel = "All", onActionClick = onOpenSearch)
+                                    SectionHeaderRow(title = "Recently Added", actionLabel = "All", onActionClick = onOpenRecent)
                                     Spacer(modifier = Modifier.height(10.dp))
                                     LazyRow(
                                         contentPadding = PaddingValues(horizontal = 12.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         items(latestItems.distinctBy { it.source + it.id }, key = { "s2top_" + it.source + it.id }) { item ->
-                                            PosterCard(item = item, onClick = { onOpenMedia(item) })
+                                            PosterCard(item = item, onClick = { onOpenMedia(item) }, timed = true)
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(18.dp))
@@ -728,74 +737,6 @@ fun HomeScreen(
                             // Ad banner (from the admin app; hidden for Premium)
                             item(key = "home_ad_banner") {
                                 com.example.ui.components.AdBanner()
-                            }
-
-                            // 4. "Trending Movies" with MovieBox Sub-Filter Pills + Giant 1/2/3 Watermarks
-                            if (trendingMovies.isNotEmpty()) {
-                                item(key = "trending_movies_ranked") {
-                                    SectionHeaderRow(
-                                        title = "Trending Movies",
-                                        actionLabel = "All",
-                                        onActionClick = { onSelectTab("Movies") }
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    MovieBoxSubFilterRow(
-                                        tabs = MovieSubTabs,
-                                        selected = selectedMovieSubTab,
-                                        onSelect = { selectedMovieSubTab = it }
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        itemsIndexed(
-                                            trendingMovies,
-                                            key = { idx, item -> "tm_${selectedMovieSubTab}_${item.id}_$idx" }
-                                        ) { idx, item ->
-                                            PosterCard(
-                                                item = item,
-                                                rankNumber = idx + 1,
-                                                onClick = { onOpenMedia(item) }
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(18.dp))
-                                }
-                            }
-
-                            // 5. "Trending TV Series" with MovieBox Sub-Filter Pills + Giant 1/2/3 Watermarks
-                            if (trendingSeries.isNotEmpty()) {
-                                item(key = "trending_series_ranked") {
-                                    SectionHeaderRow(
-                                        title = "Trending TV Series",
-                                        actionLabel = "All",
-                                        onActionClick = { onSelectTab("Series") }
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    MovieBoxSubFilterRow(
-                                        tabs = SeriesSubTabs,
-                                        selected = selectedSeriesSubTab,
-                                        onSelect = { selectedSeriesSubTab = it }
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        itemsIndexed(
-                                            trendingSeries,
-                                            key = { idx, item -> "ts_${selectedSeriesSubTab}_${item.id}_$idx" }
-                                        ) { idx, item ->
-                                            PosterCard(
-                                                item = item,
-                                                rankNumber = idx + 1,
-                                                onClick = { onOpenMedia(item) }
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(18.dp))
-                                }
                             }
 
                             // 6. "Categories" Photo-Backed Banner Chips Strip (exact MovieBox look!)
@@ -875,32 +816,12 @@ fun HomeScreen(
                                 }
                             }
 
-                            // 8. Dynamic API Sections (Gems for you, Bollywood, Hollywood, K-Drama, C-Drama...)
-                            items(feed.sections.distinctBy { it.id }.filter {
-                                it.id != "s2_latest" && !it.title.contains("coming soon", true) && !it.title.contains("upcoming", true)
-                            }, key = { it.id }) { section ->
-                                SectionHeaderRow(
-                                    title = section.title,
-                                    actionLabel = "All",
-                                    onActionClick = onOpenSearch
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    itemsIndexed(
-                                        section.items.distinctBy { it.id },
-                                        key = { idx, item -> "${section.id}_${item.id}_$idx" }
-                                    ) { idx, item ->
-                                        PosterCard(
-                                            item = item,
-                                            rankNumber = if (section.isRanked && idx < 10) idx + 1 else null,
-                                            onClick = { onOpenMedia(item) }
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(18.dp))
+                            // 8. The servers' own rows (Popular, Bollywood, Comedy…). Only Top 10 Today has numbers here,
+                            // and a title of the "Trending now" row above isn't shown in the servers' one again.
+                            val above = homeState.updates24h.distinctBy { "${it.source}_${it.id}" }.take(15).map { it.title.lowercase().trim() }.toSet()
+                            homeRows.forEach { row ->
+                                val shown = if (row.isRanked) row.copy(items = row.items.filter { it.title.lowercase().trim() !in above }) else row
+                                if (shown.items.size >= 3) homeShelf(shown, numbered = false, onOpen = onOpenMedia, onAll = onOpenSearch)
                             }
 
                             // Browse every video by category (genre rows built from all loaded titles)
@@ -1262,4 +1183,24 @@ private fun HomeLiveNow(onPlay: (com.example.data.remote.TvChannel) -> Unit, onV
 /** Bumped when the bottom bar's Home button is tapped: Home goes back to the top of "For You". */
 object HomeReset {
     var tick by androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+/** A numbered row (1 to 10) with buttons over it that choose what it shows. The buttons stay when one has nothing. */
+private fun androidx.compose.foundation.lazy.LazyListScope.rankedWithButtons(
+    title: String, buttons: List<String>, selected: String, onSelect: (String) -> Unit, list: List<MediaItem>, onOpen: (MediaItem) -> Unit
+) {
+    if (list.isEmpty() && selected == buttons.first()) return
+    item(key = "ranked_$title") {
+        SectionHeaderRow(title = title)
+        Spacer(modifier = Modifier.height(8.dp))
+        MovieBoxSubFilterRow(tabs = buttons, selected = selected, onSelect = onSelect)
+        Spacer(modifier = Modifier.height(10.dp))
+        if (list.isEmpty()) Text("Nothing here yet", color = TextMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp))
+        else LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(list, key = { i, m -> "rb_${title}_${selected}_${m.id}_$i" }) { i, m ->
+                PosterCard(item = m, rankNumber = i + 1, onClick = { onOpen(m) })
+            }
+        }
+        Spacer(modifier = Modifier.height(18.dp))
+    }
 }

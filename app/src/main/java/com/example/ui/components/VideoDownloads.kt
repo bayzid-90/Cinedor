@@ -56,16 +56,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 /** HLS / DASH playlists are segment manifests, not single files, so they can't be saved directly. */
-internal fun StreamOption.isDownloadable(): Boolean {
-    val u = url.substringBefore('?').lowercase()
-    val f = format.lowercase()
-    if (url.isBlank()) return false
-    // Server 3: a web page, not a file (its download page opens in the browser instead).
-    if (f == "web" || f == "page") return false
-    if (u.endsWith(".m3u8") || u.endsWith(".mpd")) return false
-    if ("hls" in f || "m3u8" in f || "dash" in f) return false
-    return u.startsWith("http") || url.startsWith("http")
-}
+internal fun StreamOption.isDownloadable(): Boolean = com.example.data.remote.QualityPlan.isFile(this)
 
 private fun safeFileName(raw: String): String =
     raw.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), " ")
@@ -262,10 +253,10 @@ internal fun DownloadSheetBody(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // Only the qualities this video really has are listed.
-                val dlStreams = streams.filter { it.isDownloadable() }
+                val dlStreams = com.example.data.remote.QualityPlan.toSave(streams.filter { it.isDownloadable() })
                 // One row per quality AND server (Server 1 and Server 2 files are both listed).
                 val rows: List<Pair<Int?, StreamOption>> = if (dlStreams.isNotEmpty()) {
-                    QualityLadder.choices(dlStreams).map { it.step?.value to it.stream }
+                    QualityLadder.choices(dlStreams) { it.saveRank }.map { it.step?.value to it.stream }
                 } else {
                     streams.map { null to it }
                 }

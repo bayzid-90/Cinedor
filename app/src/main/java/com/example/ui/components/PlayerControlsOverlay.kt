@@ -775,7 +775,7 @@ internal fun CinedorPlayerControlsOverlay(
                         )
                     }
                     // Fullscreen: PiP sits at the top right corner.
-                    if (isFullscreen && AppSettings.pipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if (isFullscreen && AppSettings.pipEnabled && PipState.miniAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         TopOverlayActionItem(
                             icon = Icons.Rounded.PictureInPictureAlt,
                             label = "PiP",
@@ -814,7 +814,7 @@ internal fun CinedorPlayerControlsOverlay(
                                 testTag = "player_speed_button"
                         )
 
-                        if (AppSettings.pipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        if (AppSettings.pipEnabled && PipState.miniAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             TopOverlayActionItem(
                                 icon = Icons.Rounded.PictureInPictureAlt,
                                 label = "PiP",

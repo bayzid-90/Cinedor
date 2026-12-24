@@ -261,6 +261,21 @@ fun WebPagePlayer(
         if (error == null && !latestExhausted(stream, 404)) error = "এই ভিডিওটা এখন চলছে না"
     }
 
+    // The mini player's bar and its button act on this page's video.
+    DisposableEffect(stream.url, reload) {
+        PipState.togglePlay = { if (videoEnded) { seekTo(0L); send("play") } else send("toggle") }
+        PipState.position = { positionMs }
+        PipState.duration = { durationMs }
+        PipState.watching = { gotVideo && isPlaying && !videoEnded && error == null }
+        onDispose {
+            PipState.videoPlaying = false
+            PipState.togglePlay = null
+            PipState.position = null
+            PipState.duration = null
+            PipState.watching = null
+        }
+    }
+    androidx.compose.runtime.SideEffect { PipState.failed = error != null }
     // A new video: pause Cinedor Music so both don't play together.
     LaunchedEffect(title) { com.example.music.MusicPlayer.pauseForVideo() }
     // Some players make their video only after a tap on their own Play button, which the app's
@@ -415,7 +430,7 @@ fun WebPagePlayer(
                 while (left > 0) { delay(1_000); if (cancelled) return@LaunchedEffect; left -= 1 }
                 if (!cancelled) latestNext?.invoke()
             }
-            if (!cancelled) {
+            if (!cancelled && !PipState.inAppMini) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -447,14 +462,13 @@ fun WebPagePlayer(
 
         if (ours && isBuffering && error == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = CrimsonPrimary, strokeWidth = 3.dp, modifier = Modifier.size(38.dp))
-                Spacer(Modifier.height(8.dp))
-                Text("Cinedor Loading…", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                CircularProgressIndicator(color = CrimsonPrimary, strokeWidth = 3.dp, modifier = Modifier.size(if (PipState.inAppMini) 24.dp else 38.dp))
+                if (!PipState.inAppMini) Text("Cinedor Loading…", modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, color = Color.White)
             }
         }
 
         val err = error
-        if (playing && err != null) {
+        if (playing && err != null && !PipState.inAppMini) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.84f)), contentAlignment = Alignment.Center) {
                 Surface(shape = RoundedCornerShape(14.dp), color = ObsidianBackground.copy(alpha = 0.95f), modifier = Modifier.padding(horizontal = 24.dp)) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {

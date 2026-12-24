@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
         com.example.ui.components.CinedorDownloader.resumeInterrupted(applicationContext)
         // PiP button: shrink the player to a floating window inside the app (keep browsing).
         // Leaving the app with Home still uses Android's system picture-in-picture.
-        com.example.ui.components.PipState.requestPip = { com.example.ui.components.PipState.inAppMini = true }
+        com.example.ui.components.PipState.requestPip = { if (com.example.ui.components.PipState.miniAllowed) com.example.ui.components.PipState.inAppMini = true }
 
         // Lazy Coil ImageLoaderFactory: avoids synchronous DiskCache I/O on Main Thread during onCreate
         // Fast poster loading: many parallel image requests, large memory + disk cache,
@@ -376,7 +376,7 @@ fun CinedorMainShell() {
     val remindersState by viewModel.remindersState.collectAsStateWithLifecycle()
     val apiStatus by viewModel.apiStatus.collectAsStateWithLifecycle()
     val isDualSiteActive by viewModel.isDualSiteActive.collectAsStateWithLifecycle()
-    val staffState by viewModel.staffState.collectAsStateWithLifecycle()
+    val recentState by viewModel.recentState.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
 
     val watchlist = (watchlistState as? UiState.Success)?.data.orEmpty()
@@ -415,7 +415,16 @@ fun CinedorMainShell() {
     // The platform page over Home: null = closed, "" = all platforms, else one platform.
     var platformOpen by rememberSaveable { mutableStateOf<String?>(null) }
     var platformFromAll by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(currentTab) { if (currentTab != CinedorTab.HOME) platformOpen = null }
+    // "Recently Added", over Home.
+    var recentOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(currentTab) { if (currentTab != CinedorTab.HOME) { platformOpen = null; recentOpen = false } }
+    LaunchedEffect(recentOpen) { if (recentOpen) viewModel.openRecent() }
+    // An actor's page. Opened from a title's cast it lies over that title; once a film is picked there it
+    // goes under the new title, so Back comes to it again.
+    var actorOpen by remember { mutableStateOf<com.example.data.model.CastMember?>(null) }
+    var actorOnTop by remember { mutableStateOf(false) }
+    val actorGrid = remember(actorOpen) { androidx.compose.foundation.lazy.grid.LazyGridState() }
+    var filmLookup by remember { mutableStateOf<com.example.ui.screens.FilmLookup?>(null) }
     // A tab the admin turned off: go back to Home.
     LaunchedEffect(currentTab, com.example.ui.components.RemoteConsole.config) {
         if (!currentTab.enabled()) currentTab = CinedorTab.HOME
@@ -451,13 +460,32 @@ fun CinedorMainShell() {
     // Back closes the platform page first (one platform → the list it was picked from → Home).
     val closePlatform = { platformOpen = if (platformFromAll && !platformOpen.isNullOrEmpty()) "" else null; platformFromAll = false }
     androidx.activity.compose.BackHandler(enabled = platformOpen != null) { closePlatform() }
+    androidx.activity.compose.BackHandler(enabled = recentOpen) { recentOpen = false }
+    androidx.activity.compose.BackHandler(enabled = actorOpen != null && !actorOnTop) { actorOpen = null }
     // A poster was tapped: the link the Admin panel put on it, or the title itself.
     val posterContext = androidx.compose.ui.platform.LocalContext.current
     val openPoster: (MediaItem) -> Unit = { item ->
         if (com.example.ui.components.PosterLinks.open(posterContext, item)) {
             // A page of the app: nothing may stay lying over it.
-            if (com.example.ui.components.PushLink.pending != null) { viewModel.closeDetail(); platformOpen = null }
+            if (com.example.ui.components.PushLink.pending != null) { viewModel.closeDetail(); platformOpen = null; recentOpen = false; actorOpen = null }
+        } else if (com.example.ui.components.PipState.inAppMini && detailState.selectedItem?.let { it.id == item.id && it.source == item.source } == true) {
+            // The title in the mini player: its page comes back, the video goes on.
+            com.example.ui.components.PipState.inAppMini = false
         } else viewModel.openMediaDetail(item)
+    }
+    // An actor's film: found on the servers it opens, else a note says it isn't here yet.
+    LaunchedEffect(filmLookup) {
+        val ask = filmLookup as? com.example.ui.screens.FilmLookup.Searching ?: return@LaunchedEffect
+        // A film the server itself listed is opened as it is.
+        val hit = if (ask.film.source != com.example.data.remote.TmdbPeople.SOURCE) ask.film else viewModel.findFilm(ask.film)
+        if (hit != null) { actorOnTop = false; openPoster(hit); filmLookup = null }
+        else filmLookup = com.example.ui.screens.FilmLookup.Missing(ask.film)
+    }
+    val openFilm: (MediaItem) -> Unit = { filmLookup = com.example.ui.screens.FilmLookup.Searching(it) }
+    val actorPage: @Composable () -> Unit = {
+        actorOpen?.let { who ->
+            com.example.ui.screens.ActorScreen(who, load = { viewModel.actorPage(it) }, onOpenFilm = openFilm, onBack = { actorOpen = null }, grid = actorGrid)
+        }
     }
     // Tapping a notification opens the movie/series it is about (falls back to search).
     val pushLink = com.example.ui.components.PushLink.pending
@@ -494,7 +522,9 @@ fun CinedorMainShell() {
                 currentTab = CinedorTab.TV
                 val id = param("id")
                 val name = param("t").trim().lowercase()
-                val list = com.example.data.remote.TvChannels.load(linkContext)
+                val own = com.example.data.remote.TvChannels.load(linkContext)
+                fun known(l: List<com.example.data.remote.TvChannel>) = l.any { (id.isNotBlank() && it.id == id) || (name.isNotBlank() && it.name.lowercase() == name) }
+                val list = if (known(own)) own else own + com.example.data.remote.WorldTv.load(linkContext, own)
                 val ch = list.firstOrNull { id.isNotBlank() && it.id == id }
                     ?: list.firstOrNull { name.isNotBlank() && it.name.lowercase() == name }
                     ?: list.firstOrNull { name.isNotBlank() && it.name.lowercase().contains(name) }
@@ -613,6 +643,8 @@ fun CinedorMainShell() {
 
     // Full-screen offline player for downloaded videos
     val offlineRecord = com.example.ui.components.OfflinePlayback.record
+    // A downloaded video has its own sound: the mini player closes.
+    LaunchedEffect(offlineRecord) { if (offlineRecord != null && com.example.ui.components.PipState.inAppMini) viewModel.closeDetail() }
     val showScope = androidx.compose.runtime.rememberCoroutineScope()
     if (offlineRecord != null) {
         com.example.ui.components.OfflinePlayerScreen(
@@ -724,7 +756,7 @@ fun CinedorMainShell() {
             snackbarHost = {
                 SnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.padding(bottom = if (useNavRail) 12.dp else 80.dp)
+                    modifier = Modifier.padding(bottom = (if (useNavRail) 12.dp else 80.dp) + if (com.example.ui.components.PipState.inAppMini) 72.dp else 0.dp)
                 )
             },
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
@@ -781,6 +813,7 @@ fun CinedorMainShell() {
                                 onPlayChannel = { viewModel.openTvChannel(it) },
                                 onOpenLiveTv = { currentTab = CinedorTab.TV },
                                 onOpenPlatform = { platformFromAll = false; platformOpen = it },
+                                onOpenRecent = { recentOpen = true },
                                 homeState = homeState,
                                 preferences = preferences,
                                 watchlist = watchlist,
@@ -829,6 +862,15 @@ fun CinedorMainShell() {
                                 onSearch = { collectionSel = null },
                                 loadingMore = collectionLoadingMore,
                                 onLoadMore = { viewModel.loadMoreCollection() },
+                                homeRows = remember(homeState.feedState, collectionSel) {
+                                    com.example.ui.screens.HomeShelves.rows((homeState.feedState as? UiState.Success)?.data, com.example.ui.screens.HomeShelves.pageOf(
+                                        when (collectionSel) {
+                                            "kdrama" -> com.example.data.model.ContentKind.KDRAMA
+                                            "cdrama" -> com.example.data.model.ContentKind.CDRAMA
+                                            else -> com.example.data.model.ContentKind.ANIME
+                                        }
+                                    ))
+                                },
                                 onRetry = {
                                     viewModel.openCollection(
                                         when (collectionSel) {
@@ -847,7 +889,9 @@ fun CinedorMainShell() {
                                 onUpdateFilter = { cat, genre, yr -> viewModel.updateFilter(cat, genre, yr) },
                                 onLoadMore = { viewModel.loadFilteredCatalog(reset = false) },
                                 onOpenMedia = openPoster,
-                                onRetry = { viewModel.loadFilteredCatalog(reset = true) }
+                                onRetry = { viewModel.loadFilteredCatalog(reset = true) },
+                                onOpenActor = { p -> actorOnTop = false; actorOpen = com.example.data.model.CastMember("tmdb_p_${p.id}", p.name, avatarUrl = p.photo) },
+                                onOpenFilm = openFilm
                             )
 
                             CinedorTab.TV -> com.example.ui.screens.TvScreen(
@@ -940,8 +984,21 @@ fun CinedorMainShell() {
                     )
                 }
 
+                val actorHere = actorOpen != null && !actorOnTop
+                if (recentOpen && currentTab == CinedorTab.HOME || actorHere) androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) {
+                    if (recentOpen && currentTab == CinedorTab.HOME) com.example.ui.screens.RecentAddedScreen(
+                        state = recentState,
+                        onLoadMore = { viewModel.loadMoreRecent() },
+                        onRefresh = { viewModel.refreshRecent() },
+                        onSearch = { exploreFromMe = false; currentTab = CinedorTab.EXPLORE },
+                        onOpenMedia = openPoster,
+                        onBack = { recentOpen = false }
+                    )
+                    if (actorHere) actorPage()
+                }
+
                 // Winter snow over every page: above it, under the bottom bar and the small player.
-                if (currentTab != CinedorTab.REELS && !homeCovered) com.example.ui.components.WinterSnowOverlay(plain = platform != null)
+                if (currentTab != CinedorTab.REELS && !homeCovered && !com.example.ui.components.CinedorAi.overlayOpen) com.example.ui.components.WinterSnowOverlay(plain = platform != null || recentOpen || actorHere)
 
                 // Premium 3D Sculpted 5-Tab Bottom Bar with Raised Domed-Glass Center "Shorts" Orb
                 if (!useNavRail && !com.example.ui.components.CinedorAi.isOpen) {
@@ -977,10 +1034,13 @@ fun CinedorMainShell() {
                                     }
                                 )
                                 currentTab = CinedorTab.EXPLORE
+                                actorOpen = null
                                 return@CinedorPremium3DNavBar
                             }
                             collectionSel = null
                             platformOpen = null
+                            recentOpen = false
+                            actorOpen = null
                             exploreFromMe = false
                             // Home always opens on "For You" at the top, whichever tab (Movies, Series…) was open.
                             if (dest == CinedorNavDestination.HOME) {
@@ -1048,52 +1108,41 @@ fun CinedorMainShell() {
         val inWatchlist = watchlist.any { it.id == detailDocId || it.contentId == selectedDetail.id }
 
         val mini = com.example.ui.components.PipState.inAppMini && !com.example.ui.components.PipState.inPip
-        var miniOffset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-        Box(
-            modifier = if (mini) {
-                Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding()
-                    .padding(end = 12.dp, bottom = 92.dp)
-            } else {
-                Modifier.fillMaxSize()
-            },
-            contentAlignment = Alignment.BottomEnd
-        ) {
-            Box(
-                modifier = if (mini) {
-                    Modifier
-                        .offset { androidx.compose.ui.unit.IntOffset(miniOffset.x.toInt(), miniOffset.y.toInt()) }
-                        .size(width = 230.dp, height = 130.dp)
-                        .shadow(16.dp, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                        .pointerInput(Unit) {
-                            detectDragGestures { change, drag ->
-                                change.consume()
-                                miniOffset += drag
-                            }
-                        }
-                } else {
-                    // DetailPlayerScreen draws its own full background.
-                    Modifier.fillMaxSize()
-                }
+        val shownItem = (detailState.detailState as? UiState.Success)?.data
+        // 18+ by the poster or by the details that came after it: no mini player.
+        val miniAllowed = com.example.ui.components.MiniPlayer.allowed(selectedDetail) && shownItem?.item?.let { com.example.ui.components.MiniPlayer.allowed(it) } != false
+        androidx.compose.runtime.SideEffect { com.example.ui.components.PipState.miniAllowed = miniAllowed }
+        // Never two sounds at once: Shorts and Music close the mini player.
+        val otherSound = currentTab == CinedorTab.REELS || com.example.music.MusicPlayer.isPlaying
+        LaunchedEffect(mini, otherSound) { if (mini && otherSound) viewModel.closeDetail() }
+        // The poster preview plays its own video: the mini player waits meanwhile.
+        val peeking = com.example.ui.components.PosterPeek.item != null
+        androidx.compose.runtime.DisposableEffect(mini && peeking) {
+            val waits = mini && peeking && com.example.ui.components.PipState.videoPlaying
+            if (waits) com.example.ui.components.PipState.togglePlay?.invoke()
+            onDispose {
+                if (waits && com.example.ui.components.PipState.inAppMini && !com.example.ui.components.PipState.videoPlaying) com.example.ui.components.PipState.togglePlay?.invoke()
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
+            com.example.ui.components.PlayerHost(
+                mini = mini,
+                title = shownItem?.item?.title ?: selectedDetail.title,
+                episode = if (shownItem?.seasons?.isNotEmpty() == true) "S${detailState.selectedSeason} E${detailState.selectedEpisode}" else "",
+                live = selectedDetail.source == "tv",
+                overInput = com.example.ui.components.CinedorAi.isOpen || com.example.ui.components.CinedorAi.overlayOpen,
+                onExpand = { com.example.ui.components.PipState.inAppMini = false },
+                onClose = { viewModel.closeDetail() }
             ) {
                 DetailPlayerScreen(
                     onSimilar = { viewModel.similarTo(it) },
                     miniMode = mini,
-                    onExpandMini = {
-                        com.example.ui.components.PipState.inAppMini = false
-                        miniOffset = androidx.compose.ui.geometry.Offset.Zero
-                    },
-                    onCloseMini = {
-                        com.example.ui.components.PipState.inAppMini = false
-                        miniOffset = androidx.compose.ui.geometry.Offset.Zero
-                        viewModel.closeDetail()
-                    },
+                    onExpandMini = { com.example.ui.components.PipState.inAppMini = false },
+                    onCloseMini = { viewModel.closeDetail() },
                     state = detailState,
                     isInWatchlist = inWatchlist,
-                    staffState = staffState,
-                    onBack = { viewModel.closeDetail() },
+                    // Back while watching: the video goes on in the mini player.
+                    onBack = { if (!com.example.ui.components.MiniPlayer.leave()) viewModel.closeDetail() },
                     onToggleWatchlist = { viewModel.toggleWatchlist(it) },
                     onSelectEpisode = { se, ep -> viewModel.selectEpisode(se, ep) },
                     onSelectStream = { viewModel.selectStreamOption(it) },
@@ -1101,63 +1150,13 @@ fun CinedorMainShell() {
                     onRetryStream = { viewModel.refreshCurrentStream() },
                     onRetryDetail = { viewModel.openMediaDetail(selectedDetail) },
                     onOpenRelated = openPoster,
-                    onOpenStaff = { viewModel.openStaff(it) },
-                    onCloseStaff = { viewModel.closeStaff() },
+                    onOpenStaff = { actorOnTop = true; actorOpen = it },
                     onProgressUpdate = { pos, dur -> viewModel.onPlaybackProgress(pos, dur) },
                     onStreamExhausted = { failed, httpCode -> viewModel.fallbackToNextStream(failed, httpCode) },
                     onFetchEpisodeStreams = { it, se, ep -> viewModel.streamsForEpisode(it, se, ep) },
                     onFindVersions = { viewModel.versionsOf(it) },
                     onSwitchDub = { viewModel.switchDub(it) }
                 )
-                if (mini) {
-                    // Floating mini player: tap to open full screen, X to close.
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clickable {
-                                com.example.ui.components.PipState.inAppMini = false
-                                miniOffset = androidx.compose.ui.geometry.Offset.Zero
-                            }
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(28.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f))
-                                .clickable {
-                                    com.example.ui.components.PipState.inAppMini = false
-                                    miniOffset = androidx.compose.ui.geometry.Offset.Zero
-                                    viewModel.closeDetail()
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = androidx.compose.material.icons.Icons.Rounded.Close,
-                                contentDescription = "Close player",
-                                tint = androidx.compose.ui.graphics.Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(6.dp)
-                                .size(28.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = androidx.compose.material.icons.Icons.Rounded.OpenInFull,
-                                contentDescription = "Open full screen",
-                                tint = androidx.compose.ui.graphics.Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                }
             }
             if (!mini) com.example.ui.components.TvRemoteOverlay()
             if (!mini) {
@@ -1168,6 +1167,26 @@ fun CinedorMainShell() {
             }
         }
     }
+    // The actor's page over the title it was opened from; the video there waits meanwhile.
+    val actorOver = actorOpen != null && actorOnTop && selectedDetail != null
+    LaunchedEffect(actorOnTop, selectedDetail == null) { if (actorOnTop && selectedDetail == null) { actorOnTop = false; actorOpen = null } }
+    androidx.compose.runtime.DisposableEffect(actorOver) {
+        val waits = actorOver && com.example.ui.components.PipState.videoPlaying
+        if (waits) com.example.ui.components.PipState.togglePlay?.invoke()
+        val id = selectedDetail?.id
+        onDispose {
+            // Back to the same title: it goes on. Another film was picked: nothing to resume.
+            if (waits && viewModel.detailState.value.selectedItem?.id == id && !com.example.ui.components.PipState.videoPlaying) com.example.ui.components.PipState.togglePlay?.invoke()
+        }
+    }
+    if (actorOver) {
+        androidx.activity.compose.BackHandler { actorOpen = null }
+        Box(Modifier.fillMaxSize()) {
+            androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) { actorPage() }
+            com.example.ui.components.WinterSnowOverlay(plain = true)
+        }
+    }
+    filmLookup?.let { com.example.ui.screens.FilmLookupSheet(it) { filmLookup = null } }
     // Long-press on a poster: the film plays in a pop-up card over the blurred screen.
     androidx.compose.runtime.SideEffect {
         com.example.ui.components.PosterPeek.streamsOf = { m ->

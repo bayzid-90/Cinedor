@@ -19,20 +19,7 @@ object QualityLadder {
     )
 
     /** Number like 1080 from labels such as "1080p", "FHD", "4K", "HD 720". */
-    fun valueOf(label: String): Int {
-        val l = label.lowercase()
-        Regex("(\\d{3,4})\\s*p?").findAll(l).mapNotNull { it.groupValues[1].toIntOrNull() }
-            .firstOrNull { it in 144..4320 }?.let { return it }
-        return when {
-            "8k" in l -> 4320
-            "4k" in l || "uhd" in l -> 2160
-            "2k" in l || "qhd" in l -> 1440
-            "fhd" in l || "full hd" in l -> 1080
-            "hd" in l -> 720
-            "sd" in l -> 480
-            else -> 0
-        }
-    }
+    fun valueOf(label: String): Int = com.example.data.remote.QualityPlan.valueOf(label)
 
     fun valueOf(option: StreamOption): Int = valueOf(option.quality.ifBlank { option.label })
 
@@ -87,12 +74,18 @@ object QualityLadder {
      * language playing now) its links come first; the other servers' links in other languages
      * follow (each shows its language), so no server's qualities are hidden.
      */
-    fun choices(streams: List<StreamOption>, preferAudio: String? = null): List<Choice> {
+    fun choices(
+        streams: List<StreamOption>,
+        preferAudio: String? = null,
+        /** The admin's order for this list (watching or saving); links without a place come after. */
+        rank: (StreamOption) -> Int? = { it.playRank }
+    ): List<Choice> {
         val pool = streams
         val byQuality = compareByDescending<Choice> { it.step?.value ?: 0 }.thenBy { it.variant }.thenBy { it.server ?: 0 }
         val all = pool
             .groupBy { listOf(stepFor(valueOf(it))?.value ?: 0, serverOf(it) ?: 0, variantOf(it), it.audioLanguage) }
             .map { (key, list) -> Choice(stepFor(key[0] as Int), serverOf(list.first()), list.first(), key[2] as String, list.first().audioLanguage) }
+        if (all.any { rank(it.stream) != null }) return all.sortedWith(compareBy<Choice> { rank(it.stream) ?: Int.MAX_VALUE }.then(byQuality))
         if (preferAudio == null) return all.sortedWith(byQuality)
         val (same, other) = all.partition { it.audio == preferAudio }
         return same.sortedWith(byQuality) + other.sortedWith(byQuality)

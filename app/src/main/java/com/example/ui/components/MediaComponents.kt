@@ -80,6 +80,9 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.WatchHistoryItem
 import com.example.data.model.MediaItem
+import com.example.data.model.isSeriesLike
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Schedule
 import com.example.data.model.SportsMatch
 import com.example.ui.theme.ShimmerBase
 import com.example.ui.theme.RankOutline
@@ -595,12 +598,14 @@ fun PosterCard(
     item: MediaItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    rankNumber: Int? = null
+    rankNumber: Int? = null,
+    /** Under the name: when it was added (else the day it came out), and on a series what came last. */
+    timed: Boolean = false
 ) {
     // Each title gets its own card: when a list changes under the finger while it loads (new titles
     // come in, copies fold together), a tap that began on one poster never opens the one that took its place.
     androidx.compose.runtime.key(item.source, item.id, item.title) {
-        PosterCardContent(item, onClick, modifier, rankNumber)
+        PosterCardContent(item, onClick, modifier, rankNumber, timed)
     }
 }
 
@@ -609,7 +614,8 @@ private fun PosterCardContent(
     item: MediaItem,
     onClick: () -> Unit,
     modifier: Modifier,
-    rankNumber: Int?
+    rankNumber: Int?,
+    timed: Boolean
 ) {
     val posterWidth = 106.dp
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -677,7 +683,18 @@ private fun PosterCardContent(
                     modifier = Modifier.fillMaxSize()
                 )
                 GlassSheen()
-                val shownRating = rememberRating(item)
+                val episodes = if (timed && item.isSeriesLike) remember(item) { com.example.data.remote.AddedTime.episodes(item) } else ""
+                val shownRating = if (episodes.isEmpty()) rememberRating(item) else ""
+                if (episodes.isNotEmpty()) {
+                    Text(
+                        text = episodes,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                        color = OnMediaText, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                            .clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.62f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
                 if (shownRating.isNotBlank()) {
                     RatingBadge(
                         rating = shownRating,
@@ -702,8 +719,9 @@ private fun PosterCardContent(
                     .fillMaxWidth()
                     .padding(start = 2.dp, end = 2.dp, top = 7.dp)
             )
-            val shownYear = item.year.take(4).ifBlank { yearFromTitle(item.title) }
-            if (shownYear.isNotBlank() || tag.isNotBlank()) {
+            if (timed) TimeLine(item)
+            val shownYear = if (timed) "" else item.year.take(4).ifBlank { yearFromTitle(item.title) }
+            if (!timed && (shownYear.isNotBlank() || tag.isNotBlank())) {
                 Row(
                     modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -737,6 +755,27 @@ private fun PosterCardContent(
             }
             Spacer(modifier = Modifier.height(4.dp))
         }
+    }
+}
+
+/** "2h ago" in the theme colour when the server gave the time, else the day it came out in grey. */
+@Composable
+private fun TimeLine(item: MediaItem) {
+    val added = item.addedAt > 0
+    val text = if (added) com.example.data.remote.AddedTime.ago(item.addedAt)
+        else com.example.data.remote.AddedTime.day(item.releaseDate).ifBlank { item.year.take(4).ifBlank { yearFromTitle(item.title) } }
+    if (text.isBlank()) return
+    val ink = if (added) CinetorRed else TextMuted
+    Row(Modifier.padding(start = 2.dp, end = 2.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            if (added) Icons.Rounded.Schedule else Icons.Rounded.CalendarToday,
+            contentDescription = if (added) "Added" else "Released", tint = ink, modifier = Modifier.size(11.dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text, color = ink, maxLines = 1,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = if (added) FontWeight.Bold else FontWeight.Medium)
+        )
     }
 }
 

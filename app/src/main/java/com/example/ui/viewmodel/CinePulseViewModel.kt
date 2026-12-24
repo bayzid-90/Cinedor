@@ -27,13 +27,13 @@ import com.example.data.model.kind
 import com.example.data.model.MediaCategoryType
 import com.example.data.model.ReelItem
 import com.example.data.model.SportsMatch
-import com.example.data.model.StaffDetail
 import com.example.data.model.StreamOption
 import com.example.data.remote.CinePulseApiClient
 import com.example.data.remote.CinePulseApiException
 import com.example.data.remote.MovieBoxDirectClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -117,6 +117,9 @@ data class ExploreUiState(
     val suggestions: List<String> = emptyList(),
     /** Titles shown under the search bar while typing (posters), best matches of the chosen category first. */
     val liveResults: List<MediaItem> = emptyList(),
+    /** Actors the search names, and the first one's newest films when the whole name was written. */
+    val people: List<com.example.data.remote.Person> = emptyList(),
+    val peopleFilms: List<MediaItem> = emptyList(),
     val hotSearches: List<String> = emptyList(),
     val categories: List<CategoryChip> = emptyList(),
     val filterOptions: FilterOptions = FilterOptions(),
@@ -130,6 +133,14 @@ data class ExploreUiState(
     val page: Int = 1,
     val canLoadMore: Boolean = true,
     val isLoadingMore: Boolean = false
+)
+
+/** "Recently Added": every copy the servers have, newest first (the page folds the copies). */
+data class RecentUiState(
+    val items: List<MediaItem> = emptyList(),
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+    val ended: Boolean = false
 )
 
 data class ReelsUiState(
@@ -251,8 +262,6 @@ class CinePulseViewModel(
     private val _apiStatus = MutableStateFlow<ApiStatusInfo?>(null)
     val apiStatus: StateFlow<ApiStatusInfo?> = _apiStatus.asStateFlow()
 
-    private val _staffState = MutableStateFlow<UiState<StaffDetail>?>(null)
-    val staffState: StateFlow<UiState<StaffDetail>?> = _staffState.asStateFlow()
 
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
@@ -260,7 +269,6 @@ class CinePulseViewModel(
     private var suggestJob: Job? = null
     private var detailJob: Job? = null
     private var streamJob: Job? = null
-    private var staffJob: Job? = null
     private var lastSavedProgressMs: Long = -1L
 
     init {
@@ -402,24 +410,18 @@ class CinePulseViewModel(
                         }
                     }
                 }
-                // New uploads (Server 2 / MovieLink) live in their own list: shown from the phone's copy
-                // at once, replaced by the fresh list when it arrives, and never cleared by a refresh.
+                // "Recently Added" lives in its own list: the phone's copy of Server 2's titles shows at once,
+                // the fresh list of every server takes its place, and a refresh never clears it.
                 if (prefs.source != com.example.data.model.ContentSource.MOVIEBOX) launch {
                     if (_homeState.value.newUploads.isEmpty()) {
                         val saved = com.example.data.remote.Server2Client.cachedHome()
                         if (saved.isNotEmpty()) _homeState.update { it.copy(newUploads = saved.take(30)) }
                     }
-                    val s3 = async { if (s3OnAll()) runCatching { com.example.data.remote.Server3Client.home(1) }.getOrDefault(emptyList()) else emptyList() }
-                    val s4 = async { if (s4OnAll()) runCatching { com.example.data.remote.Server4Client.home(1) }.getOrDefault(emptyList()) else emptyList() }
-                    val s5 = async { if (s5OnAll()) runCatching { com.example.data.remote.Server5Client.home(1) }.getOrDefault(emptyList()) else emptyList() }
-                    val fresh = runCatching { com.example.data.remote.Server2Client.home() }.getOrDefault(emptyList())
-                    if (fresh.isNotEmpty()) _homeState.update { it.copy(newUploads = fresh.take(30)) }
-                    // "All Servers": Server 3's newest titles join the same row after the ones already shown,
-                    // so nothing moves under the viewer's finger (one poster per title).
-                    val more = s3.await() + s4.await() + s5.await()
-                    if (more.isNotEmpty()) _homeState.update {
-                        it.copy(newUploads = (it.newUploads.ifEmpty { fresh.take(30) } + more.take(30)).distinctBy { m -> "${m.source.lowercase()}:${m.id}" })
-                    }
+                    // Every server's newest titles, newest first (the same list the "Recently Added" page goes on with).
+                    startRecent(force = forceRefresh)
+                    if (_recentState.value.items.isEmpty()) viewModelScope.launch { loadRecent() }.join()
+                    val fresh = _recentState.value.items
+                    if (fresh.isNotEmpty()) _homeState.update { it.copy(newUploads = fresh.take(45)) }
                 }
                 updatesJob.join()
             } catch (e: CancellationException) {
@@ -507,6 +509,110 @@ class CinePulseViewModel(
     /** "All Servers" brings Server 5's titles in too. */
     private fun s5OnAll(): Boolean =
         preferences.value.source == ContentSource.ALL && com.example.data.remote.Server5Client.enabled
+
+    // ---------------------------------------------------------------- Recently Added
+
+    private val _recentState = MutableStateFlow(RecentUiState())
+    val recentState: StateFlow<RecentUiState> = _recentState.asStateFlow()
+    private var recentFeed: com.example.data.remote.RecentFeed? = null
+    private var recentAt = 0L
+    private var recentFor = ""
+    private val recentLock = kotlinx.coroutines.sync.Mutex()
+
+    private fun newRecentFeed(): com.example.data.remote.RecentFeed {
+        val prefs = preferences.value
+        fun ok(l: List<MediaItem>) = l.filter { !com.example.data.remote.CinePulseJsonParser.isAdult(it) && "Adult" !in it.genres }
+        val lines = ArrayList<com.example.data.remote.RecentFeed.Source>()
+        fun line(on: Boolean, name: String, newestFirst: Boolean, load: suspend (Int) -> List<MediaItem>) {
+            if (on) lines += com.example.data.remote.RecentFeed.Source(name, newestFirst) { p -> ok(load(p)) }
+        }
+        line(serverOn(ContentSource.MOVIELINKBD) && com.example.data.remote.Server2Client.enabled, "s2", true) { com.example.data.remote.Server2Client.list(it) }
+        line(serverOn(ContentSource.BDHD) && com.example.data.remote.Server4Client.enabled, "s4", true) { com.example.data.remote.Server4Client.home(it) }
+        line(serverOn(ContentSource.RTALLY) && com.example.data.remote.Server5Client.enabled, "s5", false) { com.example.data.remote.Server5Client.home(it) }
+        line(serverOn(ContentSource.MOVIENEST) && com.example.data.remote.Server3Client.enabled, "s3", false) { com.example.data.remote.Server3Client.home(it) }
+        for (c in listOf("movies", "tv")) line(serverOn(ContentSource.MOVIEBOX), "s1$c", false) {
+            apiClient.filterCatalog(ContentSource.MOVIEBOX, c, "", "", it, prefs.safeMode, prefs.language.code)
+        }
+        return com.example.data.remote.RecentFeed(lines)
+    }
+
+    /** A new list when there is none yet, the server choice changed, or [force]. */
+    private fun startRecent(force: Boolean) {
+        // Which servers are on may only be known a moment after the app starts.
+        val key = prefsKey() + "|" + listOf(com.example.data.remote.Server2Client.enabled, com.example.data.remote.Server3Client.enabled, com.example.data.remote.Server4Client.enabled, com.example.data.remote.Server5Client.enabled)
+        val old = System.currentTimeMillis() - recentAt > 15 * 60_000L
+        if (!force && recentFeed != null && recentFor == key && !old) return
+        recentFeed = null
+        recentAt = System.currentTimeMillis(); recentFor = key
+        _recentState.value = RecentUiState(loading = true)
+        recentFeed = newRecentFeed()
+    }
+
+    fun openRecent() {
+        startRecent(force = false)
+        if (_recentState.value.items.isEmpty()) viewModelScope.launch { loadRecent() }
+    }
+
+    fun refreshRecent() { startRecent(force = true); viewModelScope.launch { loadRecent() } }
+
+    fun loadMoreRecent() { viewModelScope.launch { loadRecent() } }
+
+    /** The next piece. Asked twice at once, the servers are read once and both get the answer. */
+    private suspend fun loadRecent() {
+        val feed = recentFeed ?: return
+        val before = _recentState.value.items.size
+        recentLock.withLock {
+            if (recentFeed !== feed || _recentState.value.items.size != before) return
+            _recentState.update { it.copy(loading = true, failed = false) }
+            val got = feed.next()
+            if (recentFeed !== feed) return
+            val all = _recentState.value.items + got
+            _recentState.value = RecentUiState(items = all, loading = false, failed = all.isEmpty(), ended = feed.ended || got.isEmpty())
+        }
+    }
+
+    // ---------------------------------------------------------------- Actors
+
+    /** The films of an actor (or, when TMDB doesn't know the name, what the server lists for them). */
+    suspend fun actorPage(member: CastMember): com.example.data.remote.PersonPage {
+        val person = com.example.data.remote.TmdbPeople.find(member)
+        if (person != null) return com.example.data.remote.TmdbPeople.page(person.id)
+        val d = apiClient.getStaffDetail(member, preferences.value.safeMode)
+        return com.example.data.remote.PersonPage(
+            com.example.data.remote.Person(0, d.member.name.ifBlank { member.name }, d.member.avatarUrl.ifBlank { member.avatarUrl }),
+            d.works.sortedByDescending { it.releaseDate.takeIf { r -> r.length >= 10 } ?: it.year.take(4) }
+        )
+    }
+
+    /** An actor's film on Cinedor's servers, or null when none of them has it. */
+    suspend fun findFilm(film: MediaItem): MediaItem? {
+        val prefs = preferences.value
+        val name = film.title.substringBefore(':').trim().takeIf { it.length >= 4 }
+        val asks = listOfNotNull(film.title, name, film.description.takeIf { it.isNotBlank() }).distinctBy { normTitle(it) }
+        for (q in asks) {
+            val found = runCatching { apiClient.search(q, 1, prefs.source, prefs.safeMode, prefs.language.code) }
+                .onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
+            com.example.data.remote.TmdbPeople.match(film, found)?.let { return it }
+        }
+        return null
+    }
+
+    private var peopleJob: Job? = null
+
+    /** The actor a search names, with their newest films when the whole name was written. */
+    private fun lookForPeople(q: String, wait: Long) {
+        peopleJob?.cancel()
+        if (q.length < 3) { _exploreState.update { it.copy(people = emptyList(), peopleFilms = emptyList()) }; return }
+        peopleJob = viewModelScope.launch {
+            delay(wait)
+            val people = try { com.example.data.remote.TmdbPeople.search(q) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            if (_exploreState.value.query.trim() != q) return@launch
+            _exploreState.update { it.copy(people = people, peopleFilms = if (people.firstOrNull()?.id == it.people.firstOrNull()?.id) it.peopleFilms else emptyList()) }
+            val first = people.firstOrNull()?.takeIf { it.exact } ?: return@launch
+            val films = try { com.example.data.remote.TmdbPeople.page(first.id).films } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            if (_exploreState.value.query.trim() == q) _exploreState.update { it.copy(peopleFilms = films.take(9)) }
+        }
+    }
 
     /** Several servers' lists taken in turn (1st of each, 2nd of each…), each copy once. */
     private fun mixLists(vararg lists: List<MediaItem>): List<MediaItem> = buildList {
@@ -896,6 +1002,7 @@ class CinePulseViewModel(
         _exploreState.update { it.copy(query = newQuery) }
         suggestJob?.cancel()
         val q = newQuery.trim()
+        lookForPeople(q, 350)
         if (q.length < 2) {
             _exploreState.update { it.copy(suggestions = emptyList(), liveResults = emptyList()) }
             if (newQuery.isBlank()) {
@@ -942,6 +1049,7 @@ class CinePulseViewModel(
 
     fun executeSearch(explicitQuery: String? = null) {
         val q = (explicitQuery ?: _exploreState.value.query).trim()
+        val samePeople = q == _exploreState.value.query.trim() && _exploreState.value.people.isNotEmpty()
         if (q.isBlank()) {
             loadFilteredCatalog(reset = true)
             return
@@ -958,6 +1066,7 @@ class CinePulseViewModel(
                 page = 1
             )
         }
+        if (!samePeople) lookForPeople(q, 0)
         viewModelScope.launch {
             val prefs = preferences.value
             try {
@@ -993,7 +1102,7 @@ class CinePulseViewModel(
     fun selectPlatform(platformKey: String?, platformLabel: String) {
         _exploreState.update {
             it.copy(
-                query = "",
+                query = "", people = emptyList(), peopleFilms = emptyList(),
                 suggestions = emptyList(),
                 selectedPlatform = platformKey,
                 selectedCategoryChip = null,
@@ -1055,7 +1164,7 @@ class CinePulseViewModel(
         exploreJob?.cancel()
         _exploreState.update {
             it.copy(
-                query = "",
+                query = "", people = emptyList(), peopleFilms = emptyList(),
                 suggestions = emptyList(),
                 selectedPlatform = null,
                 selectedCategoryChip = chip,
@@ -1198,7 +1307,7 @@ class CinePulseViewModel(
         cached.forEach { collectionSeen.putIfAbsent(collectionKey(it), it) }
         _exploreState.update {
             it.copy(
-                query = "", suggestions = emptyList(), selectedPlatform = null, selectedCategoryChip = null,
+                query = "", people = emptyList(), peopleFilms = emptyList(), suggestions = emptyList(), selectedPlatform = null, selectedCategoryChip = null,
                 activeCatalogTitle = title,
                 itemsState = if (cached.isNotEmpty()) UiState.Success(cached) else UiState.Loading,
                 page = 1, canLoadMore = true
@@ -1243,7 +1352,7 @@ class CinePulseViewModel(
     fun updateFilter(category: String? = null, genre: String? = null, year: String? = null) {
         _exploreState.update {
             it.copy(
-                query = "",
+                query = "", people = emptyList(), peopleFilms = emptyList(),
                 selectedPlatform = null,
                 selectedCategoryChip = null,
                 selectedCategory = category ?: it.selectedCategory,
@@ -1390,6 +1499,7 @@ class CinePulseViewModel(
 
     fun openTvChannel(channel: com.example.data.remote.TvChannel) {
         if (channel.sources.isEmpty()) return
+        com.example.ui.components.PipState.inAppMini = false
         val item = MediaItem(
             id = channel.id,
             title = channel.name,
@@ -1492,7 +1602,11 @@ class CinePulseViewModel(
         /** The player to keep showing while this title's video loads (a dub switch from the Audio menu). */
         keepPlaying: DetailUiState? = null
     ) {
-        if (keepPlaying == null) dubSwitchFrom = null
+        if (keepPlaying == null) {
+            dubSwitchFrom = null
+            // A new title opens as a full page (a language change goes on where it is).
+            com.example.ui.components.PipState.inAppMini = false
+        }
         detailJob?.cancel()
         streamJob?.cancel()
         lastSavedProgressMs = -1L
@@ -1687,10 +1801,11 @@ class CinePulseViewModel(
                         fallbackStreams = detail.streams
                     )
                 } else if (detail.streams.isNotEmpty() && currentStreams.isEmpty() && !_detailState.value.isStreamLoading) {
+                    val own = com.example.data.remote.QualityPlan.mark(detail.item, resolvedIsMovie, effectiveSeason, effectiveEpisode, detail.streams)
                     _detailState.update {
                         it.copy(
-                            streams = detail.streams,
-                            selectedStream = com.example.ui.components.PremiumAccess.preferred(detail.streams),
+                            streams = own,
+                            selectedStream = com.example.ui.components.PremiumAccess.preferred(own),
                             captions = detail.captions,
                             selectedCaption = null,
                             isStreamLoading = false,
@@ -1822,7 +1937,9 @@ class CinePulseViewModel(
                 val detailFallback = fallbackStreams.ifEmpty {
                     if (isMovie || episode <= 1) (_detailState.value.detailState as? UiState.Success)?.data?.streams.orEmpty() else emptyList()
                 }
-                val resolvedStreams = fetchedStreams.ifEmpty { detailFallback }
+                val resolvedStreams = fetchedStreams.ifEmpty {
+                    com.example.data.remote.QualityPlan.mark(item, isMovie, season, episode, detailFallback)
+                }
                 // A dub switch: the language picked from the Audio menu now takes over the player.
                 val switching = dubSwitchFrom?.takeIf { _detailState.value.selectedItem?.id == item.id }
                 if (switching != null) {
@@ -1835,7 +1952,7 @@ class CinePulseViewModel(
                         return@launch
                     }
                     val p = switching.selectedStream
-                    val pick = p?.let { com.example.ui.components.QualityLadder.pick(resolvedStreams, com.example.ui.components.QualityLadder.valueOf(it)) }
+                    val pick = p?.let { com.example.ui.components.QualityLadder.pick(com.example.data.remote.QualityPlan.toWatch(resolvedStreams), com.example.ui.components.QualityLadder.valueOf(it)) }
                         ?.takeIf { !com.example.ui.components.PremiumAccess.isLocked(it) }
                     _detailState.update {
                         it.copy(
@@ -1852,10 +1969,16 @@ class CinePulseViewModel(
                     }
                 }
                 // Next episode keeps the language and quality the viewer was watching (Hindi 1080p stays Hindi 1080p).
-                val prev = _detailState.value.selectedStream?.takeIf { _detailState.value.selectedItem?.id == item.id }
+                // With an admin order for this title, a link the viewer didn't pick by hand isn't kept: the order decides.
+                val prev = _detailState.value.let { st ->
+                    st.selectedStream?.takeIf { p ->
+                        st.selectedItem?.id == item.id && (resolvedStreams.none { it.playRank != null } ||
+                            com.example.ui.components.PremiumAccess.preferred(st.streams)?.url != p.url)
+                    }
+                }
                 val keepPick = prev?.let { p ->
                     val lang = com.example.ui.components.AudioLangs.canonical(p.audioLanguage)
-                    val sameLang = resolvedStreams.filter { com.example.ui.components.AudioLangs.canonical(it.audioLanguage) == lang }
+                    val sameLang = com.example.data.remote.QualityPlan.toWatch(resolvedStreams).filter { com.example.ui.components.AudioLangs.canonical(it.audioLanguage) == lang }
                     com.example.ui.components.QualityLadder.pick(sameLang, com.example.ui.components.QualityLadder.valueOf(p))
                 }?.takeIf { !com.example.ui.components.PremiumAccess.isLocked(it) }
                 if (switching == null) _detailState.update {
@@ -1983,10 +2106,15 @@ class CinePulseViewModel(
         val current = _detailState.value
         val failedHost = runCatching { Uri.parse(failedStream.url).host?.lowercase().orEmpty() }.getOrDefault("")
         val updatedFailed = current.failedStreamUrls + failedStream.url
-        val remaining = current.streams.filter { it.url !in updatedFailed }
+        val remaining = com.example.data.remote.QualityPlan.toWatch(current.streams).filter { it.url !in updatedFailed }
+        // With an admin order, the next one in that order is tried.
+        val planned = remaining.filter {
+            it.playRank != null && com.example.data.remote.QualityPlan.watch(it) != com.example.data.remote.QualityPlan.Watch.NO &&
+                !com.example.ui.components.PremiumAccess.isLocked(it)
+        }.minByOrNull { it.playRank!! }
 
         // Always prefer a genuinely different CDN host first, then try remaining stream URLs
-        val next = remaining.firstOrNull { candidate ->
+        val next = planned ?: remaining.firstOrNull { candidate ->
             val candidateHost = runCatching { Uri.parse(candidate.url).host?.lowercase().orEmpty() }.getOrDefault("")
             candidateHost.isNotBlank() && candidateHost != failedHost
         } ?: remaining.firstOrNull()
@@ -2010,31 +2138,10 @@ class CinePulseViewModel(
         _detailState.update { it.copy(selectedCaption = track) }
     }
 
-    fun openStaff(member: CastMember) {
-        staffJob?.cancel()
-        _staffState.value = UiState.Loading
-        staffJob = viewModelScope.launch {
-            try {
-                val detail = apiClient.getStaffDetail(member, preferences.value.safeMode)
-                _staffState.value = UiState.Success(detail)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _staffState.value = UiState.Error(com.example.data.remote.NetworkErrors.friendly(e))
-            }
-        }
-    }
-
-    fun closeStaff() {
-        staffJob?.cancel()
-        _staffState.value = null
-    }
-
     fun closeDetail() {
+        com.example.ui.components.PipState.inAppMini = false
         detailJob?.cancel()
         streamJob?.cancel()
-        staffJob?.cancel()
-        _staffState.value = null
         _detailState.update { it.copy(selectedItem = null) }
     }
 

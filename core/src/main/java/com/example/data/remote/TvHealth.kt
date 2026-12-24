@@ -168,4 +168,32 @@ object TvHealth {
         save(context)
         current().also { lastChecked = it }
     }
+
+    /**
+     * Checks extra channels (the ones of the group being looked at) without touching the saved main
+     * list. Already checked links answer from memory. [onProgress] is told when the order may change.
+     */
+    suspend fun checkMore(context: Context, channels: List<TvChannel>, onProgress: suspend (done: Int, total: Int) -> Unit) =
+        withContext(Dispatchers.IO) {
+            loadSaved(context)
+            val todo = channels.filter { ch -> ch.sources.none { known(it.url) == true } && !isDown(ch) }
+            if (todo.isEmpty()) return@withContext
+            val done = AtomicInteger(0)
+            val gate = Semaphore(12)
+            try {
+                coroutineScope {
+                    todo.map { ch ->
+                        async {
+                            gate.withPermit {
+                                ch.sources.firstOrNull { alive(it) }
+                                val d = done.incrementAndGet()
+                                if (d % 40 == 0 || d == todo.size) onProgress(d, todo.size)
+                            }
+                        }
+                    }.awaitAll()
+                }
+            } finally {
+                save(context)
+            }
+        }
 }

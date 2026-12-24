@@ -85,7 +85,9 @@ fun CollectionHomeScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     loadingMore: Boolean = false,
-    onLoadMore: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    /** The servers' Home rows of this kind ("Top Anime Series", "Original K-Drama"…). */
+    homeRows: List<com.example.data.model.HomeSection> = emptyList()
 ) {
     val (title, subtitle, colors, icon) = when (kind) {
         ContentKind.KDRAMA -> Quad("K-Drama", "Korean dramas", listOf(Color(0xFFFF4F8B), Color(0xFFB0124F)), Icons.Rounded.Favorite)
@@ -156,6 +158,7 @@ fun CollectionHomeScreen(
                         }
                         Spacer(Modifier.height(18.dp))
                     }
+                    homeRows.forEach { homeShelf(it, numbered = it.isRanked, onOpen = onOpenMedia) }
                     shelf("Trending", all.take(16), onOpenMedia)
                     shelf("Top Rated", all.filter { (it.rating.toDoubleOrNull() ?: 0.0) > 0 }
                         .sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }.take(16), onOpenMedia)

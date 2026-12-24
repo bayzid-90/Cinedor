@@ -30,10 +30,10 @@ class DetailNewLookTest {
     private val played = ArrayList<Pair<Int, Int>>()
     private fun p(i: Int) = System.getenv("POSTER_DIR")?.let { "$it/$i.img" } ?: ""
 
-    private fun open(series: Boolean, theme: Int = 0) {
+    private fun open(series: Boolean, theme: Int = 0, name: String = "One Piece [Hindi]", rating: String = "8.3", inList: Boolean = false) {
         com.example.ui.components.AppSettings.setSnow(ApplicationProvider.getApplicationContext(), false)
         ThemeState.current = CinedorPalettes[theme]
-        val item = if (series) MediaItem(id = "1", title = "One Piece [Hindi]", year = "2023", rating = "8.3", genres = listOf("Action", "Adventure", "Comedy"),
+        val item = if (series) MediaItem(id = "1", title = name, year = "2023", rating = rating, genres = listOf("Action", "Adventure", "Comedy"),
             posterUrl = p(8), backdropUrl = p(8), mediaType = MediaCategoryType.SERIES)
         else MediaItem(id = "2", title = "Kalki 2898 AD [Hindi]", year = "2024", rating = "7.6", genres = listOf("Action", "Sci-Fi"),
             posterUrl = System.getenv("POSTER_DIR")?.let { "$it/p0.png" } ?: "", backdropUrl = System.getenv("POSTER_DIR")?.let { "$it/p0.png" } ?: "")
@@ -47,7 +47,7 @@ class DetailNewLookTest {
             related = listOf(0, 1, 2, 3, 4, 6).map { i -> MediaItem(id = "r$i", title = names[i], posterUrl = p(i), year = "202${i % 5}", rating = "7.${i + 1}") })
         rule.setContent { CinePulseTheme { DetailPlayerScreen(
             state = DetailUiState(selectedItem = item, detailState = UiState.Success(detail), isStreamLoading = false, streamError = "Preview", selectedSeason = 1, selectedEpisode = 1),
-            isInWatchlist = false, onBack = {}, onToggleWatchlist = {}, onSelectEpisode = { s, e -> played += s to e }, onSelectStream = {},
+            isInWatchlist = inList, onBack = {}, onToggleWatchlist = {}, onSelectEpisode = { s, e -> played += s to e }, onSelectStream = {},
             onSelectCaption = {}, onRetryStream = {}, onRetryDetail = {}, onOpenRelated = {}, onProgressUpdate = { _, _ -> }, onStreamExhausted = { _, _ -> false }) } }
         rule.waitForIdle()
     }
@@ -75,6 +75,28 @@ class DetailNewLookTest {
         open(false); shot("dn_movie.png")
         rule.onNodeWithText("Episodes").assertDoesNotExist(); rule.onNodeWithTag("season_button").assertDoesNotExist()
         rule.onNodeWithTag("episode_1_1").assertDoesNotExist(); rule.onNodeWithTag("cast_button").assertExists()
+    }
+
+    private fun mid(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot().let { (it.left + it.right).value / 2 }
+
+    private fun posterInTheMiddle() = assertEquals(393f / 2, mid("detail_poster"), 1f)
+
+    @Test fun fourEqualButtonsAndPosterInTheMiddle() {
+        open(true); posterInTheMiddle()
+        val b = listOf("detail_download_button", "detail_dub_button", "detail_watchlist_button", "detail_share_button").map { rule.onNodeWithTag(it).getBoundsInRoot() }
+        b.forEach { assertEquals((b[0].right - b[0].left).value, (it.right - it.left).value, 1f); assertEquals((b[0].bottom - b[0].top).value, (it.bottom - it.top).value, 1f) }
+    }
+
+    @Test fun longNameWithoutRating() { open(true, name = "The Extraordinary Misunderstanding of Operation Molecatcher", rating = "", inList = true); posterInTheMiddle(); shot("dn_long.png") }
+
+    @Test fun detailsOpenOnlyAfterATap() {
+        open(true)
+        val story = hasText("mythical treasure", substring = true)
+        rule.onNode(story).assertDoesNotExist(); rule.onNodeWithText("Adventure").assertDoesNotExist()
+        rule.onNodeWithTag("details_button").performClick(); rule.waitForIdle()
+        rule.onNode(story).assertExists(); rule.onNodeWithText("Adventure").assertExists(); shot("dn_details.png")
+        rule.onNodeWithTag("details_button").performClick(); rule.waitForIdle()
+        rule.onNode(story).assertDoesNotExist()
     }
 
     @Test fun otherTheme() { open(true, 1); shot("dn_blue.png") }

@@ -61,6 +61,7 @@ import com.example.data.remote.TvChannels
 import com.example.ui.components.TvRemote
 import com.example.ui.components.tvFocus
 import com.example.data.remote.TvHealth
+import com.example.data.remote.WorldTv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.ui.components.glassAccent
@@ -113,13 +114,13 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
     LaunchedEffect(consoleNow, channels == null) {
         val cur = channels ?: return@LaunchedEffect
         channels = withConsole(cur)
-        TvRemote.setChannels(TvChannels.load(context))
+        TvRemote.setChannels(TvChannels.load(context) + TvChannels.applyOverrides(WorldTv.cached))
     }
     LaunchedEffect(Unit) {
         TvHealth.lastChecked?.let { checked ->
             // Channels added in the Admin panel after the last check must still show up (first, like always).
             val all = TvChannels.load(context)
-            TvRemote.setChannels(all)
+            TvRemote.setChannels(all + TvChannels.applyOverrides(WorldTv.cached))
             channels = withConsole(checked)
             return@LaunchedEffect
         }
@@ -142,7 +143,30 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
         checking = null
     }
 
-    val all = channels.orEmpty()
+    // The rest of the world's free channels come in on their own, after the usual list is on screen.
+    var world by remember { mutableStateOf(WorldTv.cached) }
+    var worldTick by remember { mutableStateOf(0) }
+    LaunchedEffect(channels == null) {
+        if (channels == null) return@LaunchedEffect
+        val base = TvChannels.load(context)
+        world = WorldTv.load(context, base)
+        TvRemote.setChannels(base + TvChannels.applyOverrides(world))
+    }
+    // Their links are tested only for the group being looked at, once the usual check is over.
+    LaunchedEffect(group, world, checking == null) {
+        if (group == "All" || world.isEmpty() || checking != null || !TvHealth.enabled) return@LaunchedEffect
+        kotlinx.coroutines.delay(800)
+        TvHealth.checkMore(context, world.filter { group in it.tags }) { _, _ ->
+            withContext(Dispatchers.Main) { worldTick++ }
+        }
+    }
+    val all by androidx.compose.runtime.produceState(channels.orEmpty(), channels, world, worldTick, consoleNow) {
+        val main = channels.orEmpty()
+        value = if (world.isEmpty() || main.isEmpty()) main else withContext(Dispatchers.Default) {
+            val have = main.mapTo(HashSet()) { it.id }
+            main + TvHealth.applyKnown(context, TvChannels.applyOverrides(world).filter { it.id !in have })
+        }
+    }
     val favGroup = "★ প্রিয়"
     val groups = remember(all, favKeys) {
         (if (favKeys.isNotEmpty()) listOf(favGroup) else emptyList()) +
@@ -159,8 +183,10 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
         }
             // Favourite channels always come first.
             .sortedBy { if (TvFavorites.keyOf(it) in favKeys) 0 else 1 }
+            .distinctBy { it.id }
     }
 
+    val upCount = remember(all) { all.count { !TvHealth.isDown(it) } }
     val featured = remember(all, consoleNow) { com.example.ui.components.featuredIn(all) }
     Column(modifier.fillMaxSize().glassBackground()) {
         // Header: Live TV mark, channel count, search and groups.
@@ -187,7 +213,7 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (all.isEmpty()) "চ্যানেল আসছে…"
-                            else "${all.count { !TvHealth.isDown(it) }}টি চ্যানেল চালু • 24/7",
+                            else "${upCount}টি চ্যানেল • 24/7",
                             color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -278,10 +304,10 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
                     Row(Modifier.padding(start = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (group == "All") "সব চ্যানেল" else group, color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                         Spacer(Modifier.width(8.dp))
-                        Text("${shown.distinctBy { it.id }.size}টি", color = TextMuted, fontSize = 12.5.sp)
+                        Text("${shown.size}টি", color = TextMuted, fontSize = 12.5.sp)
                     }
                 }
-                itemsIndexed(shown.distinctBy { it.id }, key = { _, ch -> ch.id }) { i, ch ->
+                itemsIndexed(shown, key = { _, ch -> ch.id }) { i, ch ->
                     com.example.ui.components.LiveChannelRow(
                         ch = ch,
                         number = i + 1,

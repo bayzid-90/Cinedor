@@ -169,4 +169,12 @@ object PipState {
     var togglePlay: (() -> Unit)? = null
     /** Where the video playing now is (ms), for sending it to the TV at the same spot. */
     var position: (() -> Long)? = null
+    /** How long it is (ms); 0 while unknown. */
+    var duration: (() -> Long)? = null
+    /** True while the person is really watching: it has started, and isn't paused, over or broken. */
+    var watching: (() -> Boolean)? = null
+    /** The video in the mini player can't be played. */
+    var failed by mutableStateOf(false)
+    /** False for 18+ videos: they have no mini player. */
+    var miniAllowed by mutableStateOf(true)
 }

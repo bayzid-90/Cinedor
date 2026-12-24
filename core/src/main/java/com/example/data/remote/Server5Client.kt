@@ -246,7 +246,8 @@ object Server5Client {
         languageBadge = p.badge,
         detailPath = p.slug,
         description = p.raw.str("description"),
-        genres = if (p.adult) listOf("Adult") else titles(p.raw, "genres")
+        genres = if (p.adult) listOf("Adult") else titles(p.raw, "genres"),
+        addedAt = AddedTime.parseUtc(p.raw.str("_createdAt"))
     )
 
     private enum class Mode { NORMAL, ADULT }

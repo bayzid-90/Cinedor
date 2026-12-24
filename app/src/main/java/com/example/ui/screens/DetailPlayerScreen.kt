@@ -110,6 +110,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -125,7 +126,6 @@ import com.example.data.model.CommentItem
 import com.example.data.model.MediaCategoryType
 import com.example.data.model.MediaDetail
 import com.example.data.model.MediaItem
-import com.example.data.model.StaffDetail
 import com.example.data.model.StreamOption
 import com.example.ui.components.ApiErrorOrKeyCard
 import com.example.ui.components.CinePulseVideoPlayer
@@ -169,7 +169,6 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun DetailPlayerScreen(
     state: DetailUiState,
     isInWatchlist: Boolean,
-    staffState: UiState<StaffDetail>? = null,
     onBack: () -> Unit,
     onToggleWatchlist: (MediaItem) -> Unit,
     onSelectEpisode: (season: Int, episode: Int) -> Unit,
@@ -179,7 +178,6 @@ fun DetailPlayerScreen(
     onRetryDetail: () -> Unit,
     onOpenRelated: (MediaItem) -> Unit,
     onOpenStaff: (CastMember) -> Unit = {},
-    onCloseStaff: () -> Unit = {},
     onProgressUpdate: (positionMs: Long, durationMs: Long) -> Unit,
     onStreamExhausted: (StreamOption, Int?) -> Boolean,
     onFetchEpisodeStreams: suspend (MediaItem, Int, Int) -> Pair<List<StreamOption>, List<CaptionTrack>> = { _, _, _ -> emptyList<StreamOption>() to emptyList() },
@@ -195,7 +193,9 @@ fun DetailPlayerScreen(
 ) {
     val context = LocalContext.current
     var isFullscreen by remember { mutableStateOf(false) }
-    var infoExpanded by remember { mutableStateOf(false) }
+    var detailsOpen by remember(state.selectedItem?.id) { mutableStateOf(false) }
+    // Where Download, Dub, My list and Share are: no snow falls there.
+    val actionsAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     var subtitlesExpanded by remember { mutableStateOf(false) }
     var allEpisodesExpanded by remember { mutableStateOf(false) }
     var qualityDropdownExpanded by remember { mutableStateOf(false) }
@@ -326,7 +326,7 @@ fun DetailPlayerScreen(
         com.example.ui.components.CastSheet(
             title = (castDetail?.item ?: item).title,
             stream = state.selectedStream,
-            streams = state.streams,
+            streams = com.example.data.remote.QualityPlan.toWatch(state.streams, state.selectedStream?.url),
             captions = state.captions,
             onDismiss = { com.example.ui.components.CastState.open = false },
             onCasted = { if (PipState.videoPlaying) PipState.togglePlay?.invoke() }
@@ -387,7 +387,8 @@ fun DetailPlayerScreen(
                     CinePulseVideoPlayer(
                         title = playerTitle,
                         stream = activeStream,
-                        streams = state.streams,
+                        // Without the qualities the admin switched off for watching.
+                        streams = remember(state.streams, activeStream.url) { com.example.data.remote.QualityPlan.toWatch(state.streams, activeStream.url) },
                         caption = state.selectedCaption,
                         captions = state.captions,
                         initialPositionMs = state.resumePositionMs,
@@ -426,7 +427,10 @@ fun DetailPlayerScreen(
                             .background(Color.Black.copy(alpha = 0.55f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (state.isStreamLoading) {
+                        // The mini player has room for the wheel only.
+                        if (miniMode) {
+                            if (state.isStreamLoading) CircularProgressIndicator(color = CinedorMagenta, strokeWidth = 3.dp, modifier = Modifier.size(24.dp))
+                        } else if (state.isStreamLoading) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 CircularProgressIndicator(color = CinedorMagenta, strokeWidth = 3.dp)
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -476,7 +480,7 @@ fun DetailPlayerScreen(
                     }
 
                     // Back chevron shown while stream is loading/unavailable (during playback, player overlay handles it & auto-hides cleanly)
-                    IconButton(
+                    if (!miniMode) IconButton(
                         onClick = {
                             if (isFullscreen) isFullscreen = false else onBack()
                         },
@@ -503,6 +507,8 @@ fun DetailPlayerScreen(
 
         // Winter look under the player: snow over the details and ice on their posters, never on the video.
         Box(Modifier.weight(1f)) {
+        // The snow falls behind the page, so names, buttons and the story stay easy to read.
+        com.example.ui.components.WinterSnowOverlay(plain = true, free = { actionsAt[0] })
         androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) {
         // Scrollable MovieBox Detail Body
         LazyColumn(
@@ -554,9 +560,7 @@ fun DetailPlayerScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     val ctxShare = LocalContext.current
                     // Dub: every language MovieBox keeps inside this title plus the copies found on the servers.
-                    val currentLang = com.example.data.remote.TitleVersions.languageOf(displayItem.title)
                     TitleActions(
-                        dub = if (currentLang == "Original") "Dub" else currentLang,
                         dubCount = versions.size,
                         showDownload = displayItem.source != "tmdb",
                         inList = isInWatchlist,
@@ -569,16 +573,13 @@ fun DetailPlayerScreen(
                                 putExtra(Intent.EXTRA_TEXT, "🎬 Watch \"${displayItem.title}\" free on Cinedor — movies, series & live sports in HD.\n\n📲 Download the app: https://cinedor.vercel.app")
                             }
                             ctxShare.startActivity(Intent.createChooser(sendIntent, "Share via"))
-                        }
+                        },
+                        modifier = Modifier.onGloballyPositioned { actionsAt[0] = it }
                     )
                     val genreList = displayItem.genres.filter { it.isNotBlank() }.distinct()
-                    if (genreList.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        GenreLine(genreList)
-                    }
-                    if (headerSynopsis.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        StoryText(headerSynopsis, infoExpanded) { infoExpanded = !infoExpanded }
+                    if (genreList.isNotEmpty() || headerSynopsis.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        DetailsBlock(genreList, headerSynopsis, detailsOpen) { detailsOpen = !detailsOpen }
                     }
                     if (dubSheetOpen) {
                         com.example.ui.components.DubVersionSheet(
@@ -749,130 +750,6 @@ fun DetailPlayerScreen(
             }
         }
         }
-        com.example.ui.components.WinterSnowOverlay(plain = true)
-        }
-    }
-
-    if (staffState != null) {
-        ModalBottomSheet(
-            onDismissRequest = onCloseStaff,
-            containerColor = ObsidianSurface,
-            contentColor = TextPrimary
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                when (staffState) {
-                    is UiState.Loading -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = CinedorMagenta)
-                        }
-                    }
-
-                    is UiState.Error -> {
-                        Text(
-                            text = staffState.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
-                            modifier = Modifier.padding(vertical = 20.dp)
-                        )
-                    }
-
-                    is UiState.Success -> {
-                        val staff = staffState.data
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(ObsidianCard),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (staff.member.avatarUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = staff.member.avatarUrl,
-                                        contentDescription = staff.member.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Text(
-                                        text = staff.member.name.take(2).uppercase(),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = TextSecondary
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = staff.member.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary
-                                )
-                                if (staff.member.role.isNotBlank()) {
-                                    Text(
-                                        text = staff.member.role,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = CinedorMagenta
-                                    )
-                                }
-                            }
-                        }
-
-                        if (staff.bio.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = staff.bio,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                maxLines = 4,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "Known For",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        if (staff.works.isEmpty()) {
-                            Text(
-                                text = "No filmography titles found yet.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                                modifier = Modifier.padding(bottom = 16.dp)
-                            )
-                        } else {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(bottom = 16.dp)
-                            ) {
-                                items(staff.works.take(12), key = { "${it.source}:${it.id}:${it.title}" }) { work ->
-                                    PosterCard(
-                                        item = work,
-                                        onClick = {
-                                            onCloseStaff()
-                                            onOpenRelated(work)
-                                        },
-                                        modifier = Modifier.width(114.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

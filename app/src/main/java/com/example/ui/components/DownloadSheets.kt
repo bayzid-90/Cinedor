@@ -228,7 +228,7 @@ internal object DownloadJobs {
                 val got = known[s to e]?.takeIf { it.first.isNotEmpty() }
                     ?: runCatching { fetch(s, e) }.getOrNull()
                     ?: (emptyList<StreamOption>() to emptyList())
-                val files = got.first.filter { it.isDownloadable() && !PremiumAccess.isLocked(it) }
+                val files = com.example.data.remote.QualityPlan.toSave(got.first).filter { it.isDownloadable() && !PremiumAccess.isLocked(it) }
                 val inLang = files.filter { downloadLangOf(it) == language }.ifEmpty { files }
                 val pick = QualityLadder.pick(inLang, qualityValue)
                 if (pick == null) { failed++; continue }
@@ -544,6 +544,8 @@ internal fun MovieDownloadBody(
     loading: Boolean = false
 ) {
     val context = LocalContext.current
+    @Suppress("NAME_SHADOWING")
+    val streams = remember(streams) { com.example.data.remote.QualityPlan.toSave(streams) }
     val files = remember(streams) { streams.filter { it.isDownloadable() } }
     // Two sections: Server 1 (MovieBox, one copy per language) and Server 2 (MovieLinkBD: 480p,
     // 720p, 1080p, 4K, Best Quality). The language chips only choose among Server 1's copies;
@@ -552,14 +554,15 @@ internal fun MovieDownloadBody(
     val s1Files = remember(files) { files.filter { (QualityLadder.serverOf(it) ?: 1) == 1 } }
     val s2Files = remember(files) { files.filter { (QualityLadder.serverOf(it) ?: 1) != 1 } }
     val languages = remember(s1Files) { AudioLangs.sorted(s1Files.map { downloadLangOf(it) }.distinct()) { it } }
-    var lang by remember(languages) { mutableStateOf(languages.firstOrNull().orEmpty()) }
-    val rows1 = remember(s1Files, lang) { QualityLadder.choices(s1Files.filter { downloadLangOf(it) == lang }.ifEmpty { s1Files }).distinctBy { it.title } }
+    var lang by remember(languages) { mutableStateOf(s1Files.firstOrNull { it.saveRank != null }?.let { downloadLangOf(it) } ?: languages.firstOrNull().orEmpty()) }
+    val rows1 = remember(s1Files, lang) { QualityLadder.choices(s1Files.filter { downloadLangOf(it) == lang }.ifEmpty { s1Files }) { it.saveRank }.distinctBy { it.title } }
     // One row per quality on EACH server (Server 2's 720p and Server 4's 720p are both listed).
-    val rows2 = remember(s2Files) { QualityLadder.choices(s2Files).distinctBy { "${it.title}|${it.server}" } }
+    val rows2 = remember(s2Files) { QualityLadder.choices(s2Files) { it.saveRank }.distinctBy { "${it.title}|${it.server}" } }
     // One Quality list like a simple menu: best first, Server 1 before Server 2 at the same quality.
     val rows = remember(rows1, rows2) {
         (rows1 + rows2).sortedWith(
-            compareByDescending<QualityLadder.Choice> { it.step?.value ?: if ("best" in it.title.lowercase()) 1500 else 0 }
+            // The admin's order first, when there is one.
+            compareBy<QualityLadder.Choice> { it.stream.saveRank ?: Int.MAX_VALUE }.thenByDescending { it.step?.value ?: if ("best" in it.title.lowercase()) 1500 else 0 }
                 .thenBy { QualityLadder.serverOf(it.stream) ?: 1 }
         )
     }
@@ -628,7 +631,7 @@ internal fun MovieDownloadBody(
 
     // Servers whose files are saved through their download page (opened inside the app).
     val pageChoices = remember(streams) {
-        QualityLadder.choices(streams.filter { it.downloadPage.isNotBlank() && !it.isDownloadable() }).distinctBy { it.stream.downloadPage }
+        QualityLadder.choices(streams.filter { it.downloadPage.isNotBlank() && !it.isDownloadable() }) { it.saveRank }.distinctBy { it.stream.downloadPage }
     }
     @Composable
     fun PageRow(ch: QualityLadder.Choice) {
@@ -805,15 +808,20 @@ internal fun EpisodeDownloadBody(
     val list = remember(seasons) { seasons.filter { it.episodes.isNotEmpty() }.sortedBy { it.seasonNumber } }
     var shownSeason by remember { mutableStateOf(list.firstOrNull { it.seasonNumber == currentSeason }?.seasonNumber ?: list.firstOrNull()?.seasonNumber ?: 1) }
     var chosen by remember { mutableStateOf(setOf(currentSeason to currentEpisode)) }
-    val files = remember(streams) { streams.filter { it.isDownloadable() } }
+    val files = remember(streams) { com.example.data.remote.QualityPlan.toSave(streams.filter { it.isDownloadable() }) }
+    val planned = files.firstOrNull { it.saveRank != null }
     val languages = remember(files) { AudioLangs.sorted(files.map { downloadLangOf(it) }.distinct().ifEmpty { listOf("Original") }) { it } }
-    var lang by remember(languages) { mutableStateOf(languages.first()) }
+    var lang by remember(languages) { mutableStateOf(planned?.let { downloadLangOf(it) } ?: languages.first()) }
     val qualitySteps = remember(files, lang) {
         val pool = files.filter { downloadLangOf(it) == lang }.ifEmpty { files }
         QualityLadder.steps.filter { s -> pool.any { QualityLadder.stepFor(QualityLadder.valueOf(it))?.value == s.value } }
             .ifEmpty { QualityLadder.steps.filter { it.value in setOf(1080, 720, 480) } }
     }
-    var quality by remember(qualitySteps) { mutableStateOf(qualitySteps.first().value) }
+    var quality by remember(qualitySteps) {
+        // The admin's first download quality is the one picked at the start.
+        val first = files.firstOrNull { it.saveRank != null && downloadLangOf(it) == lang }?.let { QualityLadder.stepFor(QualityLadder.valueOf(it))?.value }
+        mutableStateOf(qualitySteps.firstOrNull { it.value == first }?.value ?: qualitySteps.first().value)
+    }
     val subNames = remember(captions) { captions.map { it.label.ifBlank { it.language } }.filter { it.isNotBlank() }.distinct() }
     var subs by remember { mutableStateOf(setOf<String>()) }
     val total = list.sumOf { it.episodes.size }

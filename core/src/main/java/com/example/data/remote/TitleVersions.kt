@@ -474,7 +474,14 @@ object TitleVersions {
     }
 
     /** The copy that stands for a group on a poster: the original language with a poster, newest season first. */
-    private fun face(g: List<MediaItem>): MediaItem =
+    private fun face(g: List<MediaItem>): MediaItem = pick(g).let { f ->
+        // The poster tells when the newest copy came, whichever copy stands for the title.
+        val newest = g.maxByOrNull { it.addedAt } ?: f
+        val out = if (newest.addedAt > f.addedAt) f.copy(addedAt = newest.addedAt, addedNote = newest.addedNote) else f
+        if (out.addedAt == 0L && out.releaseDate.isBlank()) g.firstOrNull { it.releaseDate.isNotBlank() }?.let { out.copy(releaseDate = it.releaseDate) } ?: out else out
+    }
+
+    private fun pick(g: List<MediaItem>): MediaItem =
         // Server 3 and Server 5 stand for a title only when no other server has its original
         // (their videos are web pages, which start slower than files).
         g.firstOrNull { isOriginal(it) && it.posterUrl.isNotBlank() && serverOf(it) !in setOf(3, 5) }

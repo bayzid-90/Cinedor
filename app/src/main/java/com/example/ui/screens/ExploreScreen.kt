@@ -106,7 +106,9 @@ fun ExploreScreen(
     onLoadMore: () -> Unit,
     onOpenMedia: (MediaItem) -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenActor: (com.example.data.remote.Person) -> Unit = {},
+    onOpenFilm: (MediaItem) -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -227,6 +229,10 @@ fun ExploreScreen(
             }
         }
 
+        // An actor's name was written: the actor first, then their newest films.
+        val sure = state.people.firstOrNull()?.exact == true
+        if (sure) actorSection(state, onOpenActor) { focusManager.clearFocus(); onOpenFilm(it) }
+
         // Live results while typing: posters of matching titles (the chosen category first).
         if (state.liveResults.isNotEmpty() && state.query.trim().length >= 2) {
             item(key = "search_live_results") {
@@ -281,6 +287,9 @@ fun ExploreScreen(
                 }
             }
         }
+
+        // One word that begins an actor's name ("Kalki"): most likely a film is meant, so the actor comes after.
+        if (!sure) actorSection(state, onOpenActor) {}
 
         // Live autocomplete suggestions
         if (state.suggestions.isNotEmpty() && state.liveResults.isEmpty()) {
@@ -744,4 +753,35 @@ object SearchHistory {
         prefs(c).edit().putString(KEY, all(c).filterNot { it == q }.joinToString("\n")).apply()
     }
     fun clear(c: android.content.Context) = prefs(c).edit().remove(KEY).apply()
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.actorSection(
+    state: ExploreUiState,
+    onOpenActor: (com.example.data.remote.Person) -> Unit,
+    onOpenFilm: (MediaItem) -> Unit
+) {
+    if (state.people.isEmpty() || state.query.isBlank()) return
+    item(key = "actors") {
+        val focus = LocalFocusManager.current
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            SectionHeaderRow(title = if (state.people.size > 1) "Actors" else "Actor")
+            Spacer(modifier = Modifier.height(6.dp))
+            state.people.forEach { p -> ActorRow(p) { focus.clearFocus(); onOpenActor(p) } }
+        }
+    }
+    if (state.peopleFilms.isEmpty()) return
+    item(key = "actor_films_head") {
+        Spacer(modifier = Modifier.height(14.dp))
+        SectionHeaderRow(title = "Movies & Series", actionLabel = "All", onActionClick = { onOpenActor(state.people.first()) })
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+    items(state.peopleFilms.chunked(3), key = { row -> "actor_film_" + row.first().id }) { row ->
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            row.forEach { m -> PosterCard(item = m, onClick = { onOpenFilm(m) }, modifier = Modifier.weight(1f)) }
+            repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+        }
+    }
 }

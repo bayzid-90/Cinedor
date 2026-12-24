@@ -60,7 +60,7 @@ object Server4Client {
     private const val SKIP_CATEGORIES = "7,8,2163"
     private val adultWords = Regex("(?i)\\b(18\\+|adult|short\\s*films?|uncut\\s+short|hot\\s+(web|short)|ullu|kooku|primeplay|xprime|hunters|rabbit\\s+movies|bindastimes|nueflicks|nuefliks|besharams|fugi|moodx|navarasa)\\b")
 
-    private const val FIELDS = "id,slug,title,date,categories,content"
+    private const val FIELDS = "id,slug,title,date_gmt,categories,content"
 
     private fun fetch(path: String): String? {
         if (!enabled) return null
@@ -91,7 +91,8 @@ object Server4Client {
         val isSeries: Boolean,
         val poster: String,
         val streams: List<StreamOption>,
-        val adult: Boolean = false
+        val adult: Boolean = false,
+        val added: Long = 0L
     )
 
     private val posts = ConcurrentHashMap<Long, Post>()
@@ -204,7 +205,7 @@ object Server4Client {
             ?: imgRx.find(html)?.groupValues?.get(1).orEmpty()
         val streams = readStreams(id, html, lang, isSeries, pages = adult)
         if (streams.isEmpty()) return null
-        return Post(id, o.optString("slug"), raw, title, year, lang, isSeries, poster, streams, adult).also { posts[id] = it }
+        return Post(id, o.optString("slug"), raw, title, year, lang, isSeries, poster, streams, adult, AddedTime.parseUtc(o.optString("date_gmt"))).also { posts[id] = it }
     }
 
     private fun toItem(p: Post) = MediaItem(
@@ -220,7 +221,8 @@ object Server4Client {
         detailPath = if (p.adult) p.slug else p.slug.replace(Regex("(?i)-?uncut"), ""),
         languageBadge = p.language,
         // Marks 18+ posts as adult, so they show only in the PIN-locked 18+ Zone.
-        genres = if (p.adult) listOf("Adult") else emptyList()
+        genres = if (p.adult) listOf("Adult") else emptyList(),
+        addedAt = p.added
     )
 
     private fun list(path: String, mode: Mode = Mode.NORMAL): List<MediaItem> {

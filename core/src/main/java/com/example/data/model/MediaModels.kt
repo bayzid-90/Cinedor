@@ -69,7 +69,11 @@ data class MediaItem(
     val bookedCount: String = "",
     val rank: Int? = null,
     val detailPath: String = "",
-    val description: String = ""
+    val description: String = "",
+    /** When the server put it up (epoch ms), 0 = the server doesn't say. */
+    val addedAt: Long = 0L,
+    /** What was put up last of a series ("S01 | Ep 1-14 Completed"), as the server writes it. */
+    val addedNote: String = ""
 )
 
 private val SERIES_TITLE = Regex("(?i)\\bseason\\b|\\bS\\d{1,2}(E\\d{1,3})?\\b|web.?series")
@@ -213,8 +217,15 @@ data class StreamOption(
     val sizeText: String = "",
     val headers: Map<String, String> = emptyMap(),
     /** A web page that saves this video (Server 3: the site's own download page), when there is no file link. */
-    val downloadPage: String = ""
-)
+    val downloadPage: String = "",
+    /** The admin's order and switches for this link (see QualityPlan); null = the admin didn't place it. */
+    val playRank: Int? = null,
+    val playOff: Boolean = false,
+    val saveRank: Int? = null,
+    val saveOff: Boolean = false
+) {
+    val isPlanned: Boolean get() = playRank != null || saveRank != null || playOff || saveOff
+}
 
 data class CaptionTrack(
     val id: String,

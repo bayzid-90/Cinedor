@@ -72,6 +72,12 @@ object TitleEdits {
         return map[k] ?: map.values.firstOrNull { it.title.isNotBlank() && key(it.title) == k }
     }
 
+    /** The key of the title that now shows the admin's new name [title], or null when it wasn't renamed. */
+    fun originalKey(title: String): String? {
+        val k = key(title)
+        return edits.entries.firstOrNull { it.value.title.isNotBlank() && key(it.value.title) == k }?.key
+    }
+
     /** The admin's caption line for a title (shown under its name), or "". */
     fun caption(title: String): String = find(title)?.caption.orEmpty()
 
