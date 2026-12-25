@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 86dp = WidgetArt.WAVE, 92dp = WidgetArt.WAVE_BALL. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/w_art" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/w_play" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginBottom="86dp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="86dp" android:layout_gravity="bottom" android:orientation="horizontal">
+        <FrameLayout android:id="@+id/w_search" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Search" />
+        <FrameLayout android:id="@+id/w_tv" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Live TV" />
+        <FrameLayout android:id="@+id/w_ball" android:layout_width="92dp" android:layout_height="match_parent" android:contentDescription="Play" />
+        <FrameLayout android:id="@+id/w_list" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="My List" />
+        <FrameLayout android:id="@+id/w_down" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Downloads" />
+    </LinearLayout>
+</FrameLayout>

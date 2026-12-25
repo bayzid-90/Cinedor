@@ -538,7 +538,7 @@ object CinePulseJsonParser {
                         ?: ""
                 }
                 val videoUrl = resolveVideoUrl(rawVideoUrl)
-                if (videoUrl.isBlank()) continue
+                if (videoUrl.isBlank() || ServiceClip.isOne(videoUrl)) continue
                 if (safeMode && !isSafeText(title)) continue
 
                 list.add(
@@ -612,7 +612,7 @@ object CinePulseJsonParser {
                 val videoUrl = videoAddr?.firstNonBlank("url", "playUrl", "mp4")
                     ?.ifBlank { trailerObj.firstNonBlank("url", "videoUrl", "playUrl") }
                     .orEmpty()
-                if (!videoUrl.startsWith("http") || !seenUrls.add(videoUrl)) continue
+                if (!videoUrl.startsWith("http") || ServiceClip.isOne(videoUrl) || !seenUrls.add(videoUrl)) continue
 
                 val poster = obj.extractImageUrl("cover", "poster", "posterUrl", "verticalCover", "thumbnail", "image")
                 val subjectId = obj.firstNonBlank("subjectId", "id")
@@ -932,7 +932,7 @@ object CinePulseJsonParser {
         val trailerAddr = (subject.optJSONObject("trailer") ?: data.optJSONObject("trailer"))
             ?.optJSONObject("videoAddress")
         val trailerUrl = trailerAddr?.firstNonBlank("url", "playUrl", "mp4").orEmpty()
-        if (embeddedStreams.isEmpty() && trailerUrl.startsWith("http")) {
+        if (embeddedStreams.isEmpty() && trailerUrl.startsWith("http") && !ServiceClip.isOne(trailerUrl)) {
             embeddedStreams.add(
                 StreamOption(
                     id = "trailer_${parsedItem.id}",
@@ -1017,7 +1017,7 @@ object CinePulseJsonParser {
             headers: Map<String, String>
         ) {
             val url = normalizeUrl(rawUrl)
-            if (url.isBlank() || !seenUrls.add(url)) return
+            if (url.isBlank() || ServiceClip.isOne(url) || !seenUrls.add(url)) return
             out.add(
                 StreamOption(
                     id = id.ifBlank { "stream_${out.size}" },
@@ -1049,6 +1049,8 @@ object CinePulseJsonParser {
                 val format = obj.firstNonBlank("format", "type")
                 val size = obj.firstNonBlank("size", "fileSize")
                 val headers = extractHeaders(obj)
+                val seconds = obj.optInt("duration", 0)
+                val bytes = size.toLongOrNull() ?: 0L
 
                 val proxyUrl = obj.firstNonBlank("proxyUrl", "proxy", "streamProxy", "proxyStreamUrl", "workerUrl")
                 if (proxyUrl.isNotBlank()) {
@@ -1065,7 +1067,7 @@ object CinePulseJsonParser {
                 }
 
                 val url = obj.firstNonBlank("url", "streamUrl", "playUrl", "file", "src", "hls", "mp4")
-                if (url.isNotBlank()) {
+                if (url.isNotBlank() && !ServiceClip.isOne(url, seconds, bytes)) {
                     addStream(
                         rawUrl = url,
                         quality = quality,

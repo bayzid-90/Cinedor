@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -56,9 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AccentBright
 import com.example.ui.theme.CinetorRed
 import com.example.ui.theme.CinetorRedDark
-import com.example.ui.theme.CinetorRedSoft
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianSurfaceVariant
+import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -85,6 +82,9 @@ fun formatBytes(bytes: Long): String = when {
 
 object NetSpeed {
     private const val TEST_HOST = "https://speed.cloudflare.com"
+
+    /** The last speed test's download, bytes per second (0 = not tested since the app was opened). */
+    var lastDown by mutableLongStateOf(0L)
 
     fun networkName(context: Context): String {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return "Unknown"
@@ -187,7 +187,7 @@ private fun qualityAdvice(bytesPerSec: Long): String {
     }
 }
 
-/** Settings card: live phone speed, speed test (ping / download / upload) and Cinedor's data usage. */
+/** Settings: live phone speed, speed test (ping / download / upload) and Cinedor's data usage. */
 @Composable
 fun NetSpeedCard() {
     val context = LocalContext.current
@@ -244,17 +244,17 @@ fun NetSpeedCard() {
         // Gauge
         Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(170.dp)) {
-                val stroke = 14.dp.toPx()
+                val stroke = 7.dp.toPx()
                 val arcSize = Size(size.width - stroke, size.height - stroke)
                 val tl = Offset(stroke / 2, stroke / 2)
-                drawArc(ObsidianBorder, 150f, 240f, false, tl, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                drawArc(TextPrimary.copy(alpha = 0.13f), 150f, 240f, false, tl, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                 drawArc(
                     Brush.sweepGradient(listOf(AccentBright, CinetorRed, CinetorRedDark, AccentBright)),
                     150f, 240f * frac, false, tl, arcSize, style = Stroke(stroke, cap = StrokeCap.Round)
                 )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("%.1f".format(mbps(shown)), color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 32.sp)
+                Text("%.1f".format(mbps(shown)), color = TextPrimary, fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 40.sp)
                 Text("Mbps · ${formatRate(shown)}", color = TextSecondary, fontSize = 12.sp)
                 if (testing) Text(phase, color = CinetorRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
@@ -282,7 +282,7 @@ fun NetSpeedCard() {
             Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(CircleShape)
                 .background(Brush.horizontalGradient(listOf(AccentBright, CinetorRedDark)))
                 .clickable(enabled = !testing) {
                     testing = true
@@ -295,6 +295,7 @@ fun NetSpeedCard() {
                             gauge = r
                             if (mbps(r) > maxSeen * 0.9) maxSeen = mbps(r) * 1.4
                         }
+                        NetSpeed.lastDown = down
                         phase = "Testing upload…"
                         gauge = 0
                         up = NetSpeed.upload(5) { r -> gauge = r }
@@ -308,38 +309,31 @@ fun NetSpeedCard() {
                 CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(phase, color = Color.White, fontWeight = FontWeight.Bold)
-            } else Text(if (down > 0) "Test again" else "Run speed test", color = Color.White, fontWeight = FontWeight.Black)
+            } else Text(if (down > 0) "Test again" else "Run speed test", color = Color.White, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(12.dp))
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CinetorRedSoft).padding(12.dp),
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Data used by Cinedor", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                Text("Since the phone was last restarted", color = TextMuted, fontSize = 11.5.sp)
+                Text("Data used by Cinedor", color = TextPrimary, fontSize = 16.5.sp)
+                Text("Since the phone was last restarted", color = TextMuted, fontSize = 12.5.sp)
             }
-            Text(formatBytes(appUsed), color = CinetorRed, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Text(formatBytes(appUsed), color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         }
     }
 }
 
 @Composable
 private fun MiniStat(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(ObsidianSurfaceVariant)
-            .padding(horizontal = 10.dp, vertical = 9.dp)
-    ) {
+    Column(modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(18.dp).clip(CircleShape).background(CinetorRedSoft), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = CinetorRed, modifier = Modifier.size(12.dp))
-            }
-            Spacer(Modifier.width(5.dp))
-            Text(label, color = TextMuted, fontSize = 11.sp, maxLines = 1)
+            Icon(icon, contentDescription = null, tint = CinetorRed, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
         }
-        Spacer(Modifier.height(3.dp))
-        Text(value, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(value, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
     }
 }

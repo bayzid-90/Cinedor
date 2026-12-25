@@ -10,6 +10,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,7 +90,7 @@ fun AccountAvatar(u: AccountUser, size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-private fun copyId(c: Context, id: String) {
+internal fun copyId(c: Context, id: String) {
     (c.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText("Cinedor ID", id))
     Toast.makeText(c, "ID copied", Toast.LENGTH_SHORT).show()
 }
@@ -142,24 +144,6 @@ fun UserIdCard(u: AccountUser, onClick: (() -> Unit)?, onPhoto: (() -> Unit)? = 
     }
 }
 
-/** On the Me page for people without an account. Nothing in the app needs it. */
-@Composable
-fun SignInRow(onClick: () -> Unit) {
-    Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().glassBubble(RoundedCornerShape(24.dp)).clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp).testTag("me_sign_in"),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RowIcon(Icons.Rounded.Person)
-        Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Sign in", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text("Keep My List when you change phones", color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = TextMuted)
-    }
-}
-
 @Composable
 private fun RowIcon(icon: ImageVector) {
     val shape = RoundedCornerShape(12.dp)
@@ -199,10 +183,10 @@ private fun Back(onClick: () -> Unit, tint: Color = TextPrimary) {
 
 /** Welcome, then email if they choose it. Google opens Google's own picker. */
 @Composable
-fun SignInScreen(posters: List<String>, onClose: () -> Unit) {
+fun SignInScreen(posters: List<String>, onClose: () -> Unit, onGuest: () -> Unit = onClose, atStart: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var withEmail by rememberSaveable { mutableStateOf(!Account.config.googleReady) }
+    var withEmail by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     val google: () -> Unit = {
@@ -213,18 +197,19 @@ fun SignInScreen(posters: List<String>, onClose: () -> Unit) {
             busy = false
         }
     }
-    BackHandler { if (withEmail && Account.config.googleReady && !busy) { withEmail = false; problem = null } else onClose() }
+    BackHandler { if (withEmail && !busy) { withEmail = false; problem = null } else onClose() }
     if (withEmail) EmailScreen(busy, { busy = it }, problem, { problem = it }, google) {
-        if (Account.config.googleReady) { withEmail = false; problem = null } else onClose()
+        withEmail = false; problem = null
     }
-    else Welcome(posters, busy, problem, google, { withEmail = true; problem = null }, onClose)
+    else Welcome(posters, busy, problem, google, { withEmail = true; problem = null }, onGuest, if (atStart) 22.dp else 96.dp)
 }
 
 @Composable
-private fun Welcome(posters: List<String>, busy: Boolean, problem: String?, onGoogle: () -> Unit, onEmail: () -> Unit, onSkip: () -> Unit) {
+private fun Welcome(posters: List<String>, busy: Boolean, problem: String?, onGoogle: () -> Unit, onEmail: () -> Unit, onGuest: () -> Unit, bottom: Dp) {
     // Always dark: the page is a wall of posters.
     val base = lerp(CinetorRedDark, Color.Black, 0.86f)
-    Box(Modifier.fillMaxSize().background(base)) {
+    // Taps stay on this page: at the start of the app Home lies under it.
+    Box(Modifier.fillMaxSize().background(base).pointerInput(Unit) { detectTapGestures { } }) {
         if (posters.isNotEmpty()) Row(
             Modifier.fillMaxWidth().fillMaxHeight(0.64f).graphicsLayer { rotationZ = -7f; scaleX = 1.24f; scaleY = 1.24f; translationY = -40f },
             horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -247,7 +232,7 @@ private fun Welcome(posters: List<String>, busy: Boolean, problem: String?, onGo
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.40f), 0.18f to base.copy(alpha = 0.12f), 0.50f to base.copy(alpha = 0.88f), 0.62f to base)))
         Column(
             Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp).padding(top = 60.dp).navigationBarsPadding().padding(bottom = 96.dp)
+                .padding(horizontal = 24.dp).padding(top = 60.dp).navigationBarsPadding().padding(bottom = bottom)
         ) {
             Image(painterResource(R.drawable.cinedor_logo), contentDescription = null, modifier = Modifier.height(46.dp))
             Spacer(Modifier.height(14.dp))
@@ -256,7 +241,7 @@ private fun Welcome(posters: List<String>, busy: Boolean, problem: String?, onGo
             Text("Sign in to keep My List and your watch progress safe, even if you change phones.", color = Color.White.copy(alpha = 0.78f), fontSize = 14.5.sp, lineHeight = 21.sp)
             if (problem != null) { Spacer(Modifier.height(12.dp)); Text(problem, color = Color(0xFFFF9DA2), fontSize = 13.5.sp, modifier = Modifier.testTag("sign_in_problem")) }
             Spacer(Modifier.height(20.dp))
-            BigButton("Continue with Google", onGoogle, Modifier.testTag("google_button"), fill = Color.White, ink = Color(0xFF1B1215), busy = busy,
+            if (Account.config.googleReady) BigButton("Continue with Google", onGoogle, Modifier.testTag("google_button"), fill = Color.White, ink = Color(0xFF1B1215), busy = busy,
                 icon = { Image(painterResource(R.drawable.ic_google_g), null, Modifier.size(20.dp)) })
             if (Account.config.emailReady) {
                 Spacer(Modifier.height(11.dp))
@@ -270,9 +255,10 @@ private fun Welcome(posters: List<String>, busy: Boolean, problem: String?, onGo
                 }
             }
             Text(
-                "Skip for now", color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(CircleShape).clickable(enabled = !busy, onClick = onSkip).padding(14.dp).testTag("skip")
+                "Continue as Guest", color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(CircleShape).clickable(enabled = !busy, onClick = onGuest).padding(14.dp).testTag("guest")
             )
+            Text("A guest's list stays on this phone only.", color = Color.White.copy(alpha = 0.60f), fontSize = 12.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
     }
 }

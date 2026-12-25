@@ -1991,9 +1991,9 @@ class CinePulseViewModel(
                         isStreamLoading = false,
                         streamError = if (resolvedStreams.isEmpty()) {
                             if (isMovie) {
-                                "No playable stream available yet for this movie."
+                                "This movie has no video on Cinedor right now. Please try again later."
                             } else {
-                                "No playable stream found for S${season} E${episode}. Try another episode."
+                                "S${season} E${episode} has no video on Cinedor right now. Try another episode."
                             }
                         } else {
                             null

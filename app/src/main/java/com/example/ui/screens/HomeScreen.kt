@@ -618,6 +618,8 @@ fun HomeScreen(
                                 .take(10)
                             if (top10.size >= 3) {
                                 item(key = "ranking_top10") {
+                                    val widgetContext = androidx.compose.ui.platform.LocalContext.current
+                                    androidx.compose.runtime.LaunchedEffect(top10.map { it.id }) { com.example.widget.CinedorWidgets.saveTop(widgetContext, top10) }
                                     SectionHeaderRow(
                                         title = "\uD83C\uDFC6 Top 10 Today",
                                         actionLabel = "All",

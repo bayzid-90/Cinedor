@@ -59,6 +59,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -133,6 +134,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         // Leaving the app: save My List and watch progress to the account (if signed in and it's time).
         com.example.ui.account.Account.saveInBackground(applicationContext)
+        com.example.widget.CinedorWidgets.refresh(applicationContext)
     }
 
     override fun onResume() {
@@ -146,7 +148,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A fresh start shows the splash again: popups must wait for it, even if the app's
         // process was still alive from last time (the flag would otherwise still say "ready").
-        if (savedInstanceState == null) com.example.ui.components.AppGate.ready = false
+        if (savedInstanceState == null) {
+            com.example.ui.components.AppGate.ready = false
+            com.example.ui.account.LoginGate.start(byLink = com.example.ui.components.PushLink.pending != null)
+        }
         com.example.ui.components.AppSettings.load(applicationContext)
         // Silent "Top 10 / Search" shortcut notification (can be turned off in Me › Settings).
         com.example.ui.components.QuickAccessNotification.show(applicationContext)
@@ -160,9 +165,12 @@ class MainActivity : ComponentActivity() {
         }
         // Continue downloads that were running when the app was closed.
         com.example.ui.components.CinedorDownloader.resumeInterrupted(applicationContext)
-        // PiP button: shrink the player to a floating window inside the app (keep browsing).
-        // Leaving the app with Home still uses Android's system picture-in-picture.
-        com.example.ui.components.PipState.requestPip = { if (com.example.ui.components.PipState.miniAllowed) com.example.ui.components.PipState.inAppMini = true }
+        // PiP button: Android's own floating window, over other apps too (the bar over the menu comes with Back).
+        com.example.ui.components.PipState.requestPip = {
+            if (com.example.ui.components.PipState.miniAllowed && !enterPipIfAllowed()) {
+                android.widget.Toast.makeText(this, "Picture-in-picture is off for Cinedor in the phone's settings", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
 
         // Lazy Coil ImageLoaderFactory: avoids synchronous DiskCache I/O on Main Thread during onCreate
         // Fast poster loading: many parallel image requests, large memory + disk cache,
@@ -221,7 +229,12 @@ class MainActivity : ComponentActivity() {
                     return@CinePulseTheme
                 }
                 var showSplash by rememberSaveable { mutableStateOf(true) }
-                LaunchedEffect(showSplash) { com.example.ui.components.AppGate.ready = !showSplash }
+                // Popups also wait for the sign-in page.
+                val loginOpen = com.example.ui.account.LoginGate.open
+                LaunchedEffect(showSplash, loginOpen) {
+                    if (!showSplash) com.example.ui.account.LoginGate.decide(applicationContext)
+                    com.example.ui.components.AppGate.ready = !showSplash && !com.example.ui.account.LoginGate.open
+                }
                 Box(modifier = Modifier.fillMaxSize()) {
                     CinedorMainShell()
                     androidx.compose.animation.AnimatedVisibility(
@@ -229,7 +242,7 @@ class MainActivity : ComponentActivity() {
                         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(1)),
                         exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))
                     ) {
-                        com.example.ui.components.CinedorSplash(onFinished = { showSplash = false; com.example.ui.components.AppGate.ready = true })
+                        com.example.ui.components.CinedorSplash(onFinished = { showSplash = false })
                     }
                 }
             }
@@ -285,10 +298,11 @@ class MainActivity : ComponentActivity() {
         runCatching { setPictureInPictureParams(params) }
     }
 
-    private fun enterPipIfAllowed() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        if (!com.example.ui.components.AppSettings.pipEnabled) return
-        runCatching {
+    /** True when the floating window opened. */
+    private fun enterPipIfAllowed(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        if (!com.example.ui.components.AppSettings.pipEnabled) return false
+        return runCatching {
             val params = buildPipParams() ?: PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
             if (!pipReceiverOn) {
                 androidx.core.content.ContextCompat.registerReceiver(
@@ -298,7 +312,7 @@ class MainActivity : ComponentActivity() {
                 pipReceiverOn = true
             }
             enterPictureInPictureMode(params)
-        }
+        }.getOrDefault(false)
     }
 
     /** Remote control: channel keys / numbers on live TV, media keys and left-right seek while a video plays. */
@@ -490,13 +504,19 @@ fun CinedorMainShell() {
     // Tapping a notification opens the movie/series it is about (falls back to search).
     val pushLink = com.example.ui.components.PushLink.pending
     val linkContext = androidx.compose.ui.platform.LocalContext.current
+    // Opened in a scope of its own: clearing the link below restarts this effect, which would stop
+    // a link that is still waiting for something (the watch history, a search).
+    val linkScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(pushLink) {
-        if (!pushLink.isNullOrBlank()) {
+        if (!pushLink.isNullOrBlank()) linkScope.launch {
             com.example.ui.components.PushLink.pending = null
             val uri = runCatching { android.net.Uri.parse(pushLink) }.getOrNull()
             fun param(k: String) = runCatching { uri?.getQueryParameter(k) }.getOrNull().orEmpty()
             // App pages: cinedor://open?page=tv
             if (pushLink.startsWith("cinedor://open")) {
+                // The page must not open under a title's page (a video in the bar over the menu goes on).
+                if (!com.example.ui.components.PipState.inAppMini) viewModel.closeDetail()
+                platformOpen = null; recentOpen = false; actorOpen = null
                 when (val page = param("page").lowercase()) {
                     "home" -> currentTab = CinedorTab.HOME
                     // Quick-access notification buttons
@@ -515,7 +535,7 @@ fun CinedorMainShell() {
                     }
                     else -> { currentTab = CinedorTab.ME; com.example.ui.components.PushLink.mePage = page }
                 }
-                return@LaunchedEffect
+                return@launch
             }
             // A live TV channel: cinedor://tv?id=tv_atnbangla_bd&t=ATN Bangla
             if (pushLink.startsWith("cinedor://tv")) {
@@ -529,7 +549,7 @@ fun CinedorMainShell() {
                     ?: list.firstOrNull { name.isNotBlank() && it.name.lowercase() == name }
                     ?: list.firstOrNull { name.isNotBlank() && it.name.lowercase().contains(name) }
                 if (ch != null) viewModel.openTvChannel(ch)
-                return@LaunchedEffect
+                return@launch
             }
             // Search results: cinedor://search?q=gopal bhar
             if (pushLink.startsWith("cinedor://search")) {
@@ -538,7 +558,7 @@ fun CinedorMainShell() {
                 currentTab = CinedorTab.EXPLORE
                 viewModel.onSearchQueryChanged(q)
                 viewModel.executeSearch(q)
-                return@LaunchedEffect
+                return@launch
             }
             // Web links open in the browser.
             if (pushLink.startsWith("http://") || pushLink.startsWith("https://")) {
@@ -548,8 +568,10 @@ fun CinedorMainShell() {
                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 }
-                return@LaunchedEffect
+                return@launch
             }
+            // A widget's "go on watching": on a fresh start the watch history must be read first.
+            if (param("resume") == "1") kotlinx.coroutines.withTimeoutOrNull(2_500L) { viewModel.historyState.first { it is UiState.Success } }
             val item = viewModel.findForPush(pushLink)
             if (item != null) {
                 viewModel.openMediaDetail(item)
@@ -920,6 +942,12 @@ fun CinedorMainShell() {
                                     (homeState.feedState as? UiState.Success)?.data?.let { it.trendingItems + it.banners }.orEmpty()
                                         .map { it.posterUrl }.filter { it.isNotBlank() }.distinct().take(16)
                                 },
+                                // Wide pictures for the Settings page (Home never holds 18+; checked again to be safe).
+                                wideArt = remember(homeState.feedState) {
+                                    (homeState.feedState as? UiState.Success)?.data?.banners.orEmpty()
+                                        .filter { "Adult" !in it.genres && !com.example.data.remote.CinePulseJsonParser.isAdult(it) }
+                                        .map { it.backdropUrl.ifBlank { it.posterUrl } }.filter { it.isNotBlank() }.distinct().take(6)
+                                },
                                 onOpenMedia = openPoster,
                                 onResumeHistory = { entry ->
                                     viewModel.openMediaDetail(
@@ -1201,4 +1229,12 @@ fun CinedorMainShell() {
         onDownload = { viewModel.openMediaDetail(it) }
     )
     }
+    // Over everything, menu included.
+    com.example.ui.account.LoginGateHost(
+        posters = remember(homeState.feedState) {
+            (homeState.feedState as? UiState.Success)?.data?.let { it.trendingItems + it.banners }.orEmpty()
+                .filter { "Adult" !in it.genres && !com.example.data.remote.CinePulseJsonParser.isAdult(it) }
+                .map { it.posterUrl }.filter { it.isNotBlank() }.distinct().take(16)
+        }
+    )
 }

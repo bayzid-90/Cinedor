@@ -14,4 +14,14 @@
     <string name="in_my_list">In List</string>
     <string name="share">Share</string>
     <string name="retry">Retry</string>
+    <string name="widget_wave_name">Cinedor menu</string>
+    <string name="widget_wave_about">Go on watching, or open Search, Live TV, My List and Downloads</string>
+    <string name="widget_stage_name">Cinema stage</string>
+    <string name="widget_stage_about">The movie you are watching, on a lit stage</string>
+    <string name="widget_cover_name">Continue watching</string>
+    <string name="widget_cover_about">Go on from where you stopped</string>
+    <string name="widget_wall_name">Top 10 today</string>
+    <string name="widget_wall_about">Today\'s most watched, tap a poster to open it</string>
+    <string name="widget_dial_name">Minutes left</string>
+    <string name="widget_dial_about">How much is left of the movie you are watching</string>
 </resources>

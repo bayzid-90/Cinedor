@@ -53,6 +53,7 @@ import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.OnAccent
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -289,6 +290,8 @@ fun AppUpdatePrompt(manualCheck: Boolean = false, onFinished: () -> Unit = {}) {
             )
         }
         if (latest != null && latest.versionCode > AppUpdater.currentVersionCode) {
+            // Not over the splash or the sign-in page.
+            if (!manualCheck) androidx.compose.runtime.snapshotFlow { AppGate.ready }.first { it }
             info = latest
         } else {
             if (manualCheck) {

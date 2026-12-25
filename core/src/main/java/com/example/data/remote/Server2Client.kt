@@ -308,10 +308,20 @@ object Server2Client {
      * The same title on this server (found by name), for showing every quality of both servers
      * together. Only an exact name match of the same kind (movie / series) counts.
      */
-    suspend fun streamsByTitle(title: String, year: String, isSeries: Boolean, season: Int, episode: Int): List<StreamOption> {
-        if (!enabled) return emptyList()
+    suspend fun streamsByTitle(title: String, year: String, isSeries: Boolean, season: Int, episode: Int): List<StreamOption> =
+        copyByTitle(title, year, isSeries, season, episode).streams
+
+    /**
+     * [sure] = this is certainly the same film, or the same season and episode, so it may start playing
+     * in place of another server's file. Without it the links are only offered in the list.
+     */
+    data class Copy(val streams: List<StreamOption>, val sure: Boolean)
+
+    suspend fun copyByTitle(title: String, year: String, isSeries: Boolean, season: Int, episode: Int): Copy {
+        val none = Copy(emptyList(), false)
+        if (!enabled) return none
         val name = matchName(title)
-        if (name.length < 2) return emptyList()
+        if (name.length < 2) return none
         val q1 = title.substringBefore(" (").substringBefore(" [").trim()
         var hits = runCatching { search(q1) }.getOrDefault(emptyList())
         // Nothing found with the raw title: try the cleaned name (no year / language words).
@@ -328,13 +338,53 @@ object Server2Client {
                 year.isNotBlank() && h.year == year && kindOk(h) && compact.length >= 4 && hn.length >= 4 &&
                     (hn.startsWith(compact) || compact.startsWith(hn))
             }
-            ?: return emptyList()
+            ?: return none
         // The movie's own 480p / 720p / 1080p / 4K files come together with the player's links.
         return kotlinx.coroutines.coroutineScope {
             val own = async { runCatching { streams(best, season, episode) }.getOrDefault(emptyList()) }
             val files = async { runCatching { qualities(best, season, episode) }.getOrDefault(emptyList()) }
-            (own.await() + files.await()).distinctBy { it.url }
+            val links = (own.await() + files.await()).distinctBy { it.url }
+            Copy(links, links.isNotEmpty() && isSameVideo(best, title, year, isSeries, season, episode))
         }
+    }
+
+    private suspend fun isSameVideo(found: MediaItem, title: String, year: String, isSeries: Boolean, season: Int, episode: Int): Boolean {
+        // "Borbaad (2025) Full HD": the picture words aren't part of the name.
+        val picture = Regex("(?i)\\b(full ?hd|uhd|hd|4k)\\b")
+        if (matchName(found.title.replace(picture, " ")) != matchName(title.replace(picture, " "))) return false
+        if (!isSeries) return kindOf(found) == "movies" && year.isNotBlank() && found.year == year
+        // A season is a post of its own here: the post's season and its list of episodes must both agree.
+        val named = seasonOf(found.title)
+        if (named != null && named != season) return false
+        val d = detail(found.detailPath.ifBlank { found.id }) ?: return false
+        return (season to episode).let { it in d.episodeStreams || it in d.episodePaths }
+    }
+
+    /**
+     * The language a title is heard in when that is certain: the one its copy is named after, or Bangla
+     * for a film made in Bangladesh. "" = not known (an Indian film may be Hindi, Tamil, Telugu…).
+     */
+    fun knownLanguage(item: MediaItem): String {
+        val named = TitleVersions.languageOf(item)
+        return when {
+            named != "Original" -> named
+            item.country.equals("Bangladesh", ignoreCase = true) -> "Bangla"
+            else -> ""
+        }
+    }
+
+    /**
+     * Links good enough to start with when a title's own server only has a small picture: 720p or
+     * more, named as [language]. A copy with any link in another language doesn't count. They come
+     * back without the name: it is this title's own sound, not a dub to be passed over.
+     */
+    fun startable(copy: Copy, language: String): List<StreamOption> {
+        if (!copy.sure || language.isBlank()) return emptyList()
+        if (copy.streams.any { it.audioLanguage.isNotBlank() && !it.audioLanguage.trim().equals(language, ignoreCase = true) }) return emptyList()
+        return copy.streams.filter { o ->
+            o.audioLanguage.isNotBlank() && QualityPlan.watch(o) == QualityPlan.Watch.PLAYER && !o.quality.contains("best", ignoreCase = true) &&
+                (QualityPlan.valueOf(o.quality) >= 700 || o.quality.equals("Auto", ignoreCase = true))
+        }.map { it.copy(audioLanguage = "") }
     }
 
     /**

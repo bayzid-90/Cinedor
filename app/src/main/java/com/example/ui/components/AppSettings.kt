@@ -54,6 +54,10 @@ object AppSettings {
     var dnsMode by mutableStateOf(com.example.data.remote.SmartDns.Mode.AUTO)
         private set
 
+    /** The picked theme, for the home screen widgets: they are drawn without the app being open. */
+    fun savedTheme(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("theme", DEFAULT_THEME_INDEX).coerceIn(0, CinedorPalettes.lastIndex)
+
     fun load(context: Context) {
         if (loaded) return
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

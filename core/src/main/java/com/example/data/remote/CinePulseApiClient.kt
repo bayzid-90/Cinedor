@@ -1246,9 +1246,9 @@ class CinePulseApiClient(
         val server2MatchDeferred = side.async {
             if (!isMovieLinkBdItem && Server2Client.enabled) {
                 withTimeoutOrNull(10_000L) {
-                    Server2Client.streamsByTitle(item.title, item.year, !isMovie, effectiveSe, effectiveEp)
-                }.orEmpty()
-            } else emptyList()
+                    Server2Client.copyByTitle(item.title, item.year, !isMovie, effectiveSe, effectiveEp)
+                }
+            } else null
         }
 
         // The names this title goes by, and Server 3's copy (full pass only).
@@ -1521,8 +1521,16 @@ class CinePulseApiClient(
         // Add Server 2's qualities of the same title (Server 1 titles).
         val s2Wait = if (collectedStreams.isEmpty()) 10_000L else 7_000L
         // Quick pass: only wait for Server 2 when Server 1 gave nothing (the full pass adds it later).
-        val s2Extra = if (fast && collectedStreams.isNotEmpty()) emptyList()
-            else withTimeoutOrNull(s2Wait) { server2MatchDeferred.await() }.orEmpty()
+        val ownBest = collectedStreams.maxOfOrNull { QualityPlan.valueOf(it.quality) } ?: 0
+        val startLanguage = Server2Client.knownLanguage(item)
+        val s2Extra = when {
+            !fast || collectedStreams.isEmpty() -> withTimeoutOrNull(s2Wait) { server2MatchDeferred.await() }?.streams.orEmpty()
+            // Server 1 only has 480p or less: a moment more for Server 2's 720p / 1080p of the very same video.
+            // Only when its language is known, so nobody waits for nothing.
+            ownBest in 1..699 && startLanguage.isNotEmpty() -> withTimeoutOrNull(3_500L) { server2MatchDeferred.await() }
+                ?.let { Server2Client.startable(it, startLanguage) }.orEmpty()
+            else -> emptyList()
+        }
         if (!server2MatchDeferred.isCompleted) server2MatchDeferred.cancel()
         collectedStreams.addAll(s2Extra.ifEmpty { server2ByOtherName() }.map { decorateStream(tagServer(it, 2)) })
         // Server 4's files of the same title (direct MP4s: ranked with the others).

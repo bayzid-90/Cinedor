@@ -67,6 +67,27 @@
                 <data android:scheme="cinedor" />
             </intent-filter>
         </activity>
+        <!-- Home screen widgets. -->
+        <receiver android:name=".widget.WaveWidget" android:exported="false" android:label="@string/widget_wave_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wave" />
+        </receiver>
+        <receiver android:name=".widget.StageWidget" android:exported="false" android:label="@string/widget_stage_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_stage" />
+        </receiver>
+        <receiver android:name=".widget.CoverWidget" android:exported="false" android:label="@string/widget_cover_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cover" />
+        </receiver>
+        <receiver android:name=".widget.WallWidget" android:exported="false" android:label="@string/widget_wall_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wall" />
+        </receiver>
+        <receiver android:name=".widget.DialWidget" android:exported="false" android:label="@string/widget_dial_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_dial" />
+        </receiver>
         <service
             android:name=".ui.components.DownloadWatchService"
             android:exported="false"
