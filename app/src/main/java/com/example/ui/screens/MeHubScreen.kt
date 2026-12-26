@@ -230,7 +230,8 @@ fun MeHubScreen(
     adultPin?.let { mode ->
         AdultPinDialog(
             mode = mode,
-            title = if (mode == PinMode.CREATE) "Set 18+ PIN" else "Unlock 18+",
+            title = if (mode == PinMode.CREATE) "Set 18+ PIN" else "18+ Zone",
+            fingerprint = true,
             onSuccess = {
                 adultPin = null
                 AdultLock.sessionUnlocked = true

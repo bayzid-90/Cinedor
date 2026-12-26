@@ -92,23 +92,25 @@ private fun foldTitles(items: List<MediaItem>): List<MediaItem> {
 
 /** The same lists with each title once (dubbed copies of one title folded into one poster). */
 internal fun HomeUiState.folded(): HomeUiState {
+    // Titles that have a video come first in every row; coming titles have none yet and stay as they are.
+    fun first(l: List<MediaItem>) = com.example.data.remote.VideoFirst.arrange(foldTitles(l))
     val feed = (feedState as? UiState.Success)?.data
     return copy(
         feedState = if (feed == null) feedState else UiState.Success(
             feed.copy(
-                banners = foldTitles(feed.banners),
-                sections = feed.sections.map { it.copy(items = foldTitles(it.items)) },
-                trendingItems = foldTitles(feed.trendingItems),
+                banners = first(feed.banners),
+                sections = feed.sections.map { it.copy(items = if (it.isUpcoming) foldTitles(it.items) else first(it.items)) },
+                trendingItems = first(feed.trendingItems),
                 upcomingItems = foldTitles(feed.upcomingItems)
             )
         ),
-        filteredItems = foldTitles(filteredItems),
-        updates24h = foldTitles(updates24h),
-        ranking = foldTitles(ranking),
-        newUploads = foldTitles(newUploads),
-        trendingAll = foldTitles(trendingAll),
+        filteredItems = foldTitles(filteredItems).let { if (selectedTab == "Upcoming") it else com.example.data.remote.VideoFirst.visible(it) },
+        updates24h = first(updates24h),
+        ranking = first(ranking),
+        newUploads = first(newUploads),
+        trendingAll = first(trendingAll),
         aniTrending = foldTitles(aniTrending),
-        banglaLatest = foldTitles(banglaLatest)
+        banglaLatest = first(banglaLatest)
     )
 }
 
@@ -243,7 +245,7 @@ class CinePulseViewModel(
             .take(18)
     }
 
-    val homeState: StateFlow<HomeUiState> = _homeState.map { it.folded() }
+    val homeState: StateFlow<HomeUiState> = kotlinx.coroutines.flow.combine(_homeState, com.example.data.remote.VideoFirst.version) { st, _ -> st.folded() }
         .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, _homeState.value.folded())
 
@@ -341,8 +343,25 @@ class CinePulseViewModel(
         }
     }
 
+    /** Asks now and then whether MovieBox gives videos; when that changes, pages already loaded are made again. */
+    fun checkMovieBox() {
+        viewModelScope.launch {
+            val was = com.example.data.remote.VideoFirst.closed
+            runCatching { apiClient.checkMovieBox() }
+            if (was != com.example.data.remote.VideoFirst.closed) {
+                memo.clear(); collectionCache.clear()
+                _homeState.value.selectedTab.let { if (it in listOf("Movies", "Series", "Anime", "Dramas") && _homeState.value.categoryPage == 1) selectHomeTab(it) }
+            }
+        }
+    }
+
+    /** The titles of the open Home category tab, those with a video first. */
+    private val tabPage = com.example.data.remote.VideoFirst.Page { it.title.lowercase().trim() + it.year }
+    private fun waitsForVideo() = preferences.value.source != ContentSource.MOVIEBOX
+
     fun loadHome(forceRefresh: Boolean = false) {
         if (forceRefresh) memo.clear()
+        checkMovieBox()
         viewModelScope.launch {
             val prefs = preferences.value
             val feedKey = "${prefs.source.name}:${prefs.language.code}:${prefs.safeMode}"
@@ -465,7 +484,8 @@ class CinePulseViewModel(
         val tabKey = "tab:$tab:${prefsKey()}"
         val saved = memoGet(tabKey, 60 * 60_000L)
         if (saved != null) {
-            _homeState.update { it.copy(filteredItems = saved, isCategoryLoading = false, categoryPage = 1, categoryEnd = false) }
+            val first = if (tab == "Upcoming") saved else { tabPage.clear(); tabPage.add(saved, done = true, waitFor = waitsForVideo()) }
+            _homeState.update { it.copy(filteredItems = first, isCategoryLoading = false, categoryPage = 1, categoryEnd = false) }
             if (memoGet(tabKey, 10 * 60_000L) != null) return
         }
         homeTabJob = viewModelScope.launch {
@@ -494,7 +514,9 @@ class CinePulseViewModel(
             memoPut(tabKey, items)
             // A quiet refresh never swaps the list once the viewer has scrolled into more pages.
             if (saved != null && (items.isEmpty() || _homeState.value.categoryPage > 1)) return@launch
-            fillTab(tab) { it.copy(filteredItems = items, isCategoryLoading = false, categoryPage = 1, categoryEnd = items.isEmpty()) }
+            tabPage.clear()
+            val first = tabPage.add(items, done = true, waitFor = waitsForVideo())
+            fillTab(tab) { it.copy(filteredItems = first, isCategoryLoading = false, categoryPage = 1, categoryEnd = items.isEmpty()) }
         }
     }
 
@@ -512,6 +534,17 @@ class CinePulseViewModel(
 
     /** "All Servers" brings Server 6's titles in too. */
     private fun s6OnAll(): Boolean = preferences.value.source == ContentSource.ALL && com.example.data.remote.Server6Client.enabled
+
+    /** "All Servers" brings Server 7's titles in too. */
+    private fun s7OnAll(): Boolean = preferences.value.source == ContentSource.ALL && com.example.data.remote.Server7Client.enabled
+
+    /** Servers 6 and 7's own list of a kind, on "All Servers". */
+    private suspend fun moreOf(category: String, page: Int): List<MediaItem> = kotlinx.coroutines.coroutineScope {
+        val lists = listOf<Pair<Boolean, suspend () -> List<MediaItem>>>(
+            s6OnAll() to { com.example.data.remote.Server6Client.catalog(category, page) }, s7OnAll() to { com.example.data.remote.Server7Client.catalog(category, page) }
+        ).map { (on, load) -> async { if (on) kotlinx.coroutines.withTimeoutOrNull(15_000L) { runCatching { load() }.getOrNull() }.orEmpty() else emptyList() } }
+        mixLists(*lists.map { it.await() }.toTypedArray())
+    }
 
     // ---------------------------------------------------------------- Recently Added
 
@@ -532,6 +565,7 @@ class CinePulseViewModel(
         line(serverOn(ContentSource.MOVIELINKBD) && com.example.data.remote.Server2Client.enabled, "s2", true) { com.example.data.remote.Server2Client.list(it) }
         line(serverOn(ContentSource.BDHD) && com.example.data.remote.Server4Client.enabled, "s4", true) { com.example.data.remote.Server4Client.home(it) }
         line(serverOn(ContentSource.FILMSOO) && com.example.data.remote.Server6Client.enabled, "s6", true) { com.example.data.remote.Server6Client.home(it) }
+        line(serverOn(ContentSource.FMXBD) && com.example.data.remote.Server7Client.enabled, "s7", false) { com.example.data.remote.Server7Client.home(it) }
         line(serverOn(ContentSource.RTALLY) && com.example.data.remote.Server5Client.enabled, "s5", false) { com.example.data.remote.Server5Client.home(it) }
         line(serverOn(ContentSource.MOVIENEST) && com.example.data.remote.Server3Client.enabled, "s3", false) { com.example.data.remote.Server3Client.home(it) }
         for (c in listOf("movies", "tv")) line(serverOn(ContentSource.MOVIEBOX), "s1$c", false) {
@@ -543,7 +577,7 @@ class CinePulseViewModel(
     /** A new list when there is none yet, the server choice changed, or [force]. */
     private fun startRecent(force: Boolean) {
         // Which servers are on may only be known a moment after the app starts.
-        val key = prefsKey() + "|" + listOf(com.example.data.remote.Server2Client.enabled, com.example.data.remote.Server3Client.enabled, com.example.data.remote.Server4Client.enabled, com.example.data.remote.Server5Client.enabled, com.example.data.remote.Server6Client.enabled)
+        val key = prefsKey() + "|" + listOf(com.example.data.remote.Server2Client.enabled, com.example.data.remote.Server3Client.enabled, com.example.data.remote.Server4Client.enabled, com.example.data.remote.Server5Client.enabled, com.example.data.remote.Server6Client.enabled, com.example.data.remote.Server7Client.enabled)
         val old = System.currentTimeMillis() - recentAt > 15 * 60_000L
         if (!force && recentFeed != null && recentFor == key && !old) return
         recentFeed = null
@@ -653,8 +687,9 @@ class CinePulseViewModel(
                     if (s3OnAll()) runCatching { com.example.data.remote.Server3Client.catalog("anime", page) }.getOrDefault(emptyList())
                     else emptyList()
                 }
+                val moreJob = async { moreOf("anime", page) }
                 val direct = directJob.await()
-                val mlbd = mlbdJob.await().filter { it.source.equals("movielinkbd", ignoreCase = true) && looksLikeAnime(it) } + s3Job.await()
+                val mlbd = mlbdJob.await().filter { it.source.equals("movielinkbd", ignoreCase = true) && looksLikeAnime(it) } + s3Job.await() + moreJob.await().filter { it.kind == com.example.data.model.ContentKind.ANIME }
                 val pool = direct.ifEmpty {
                     runCatching { apiClient.filterCatalog(prefs.source, "anime", "", "", page, prefs.safeMode) }
                         .getOrDefault(emptyList())
@@ -703,6 +738,11 @@ class CinePulseViewModel(
                     if (s6OnAll()) runCatching { com.example.data.remote.Server6Client.catalog(catParam, page) }.getOrDefault(emptyList())
                     else emptyList()
                 }
+                // ... and Server 7's.
+                val s7Job = async {
+                    if (s7OnAll()) runCatching { com.example.data.remote.Server7Client.catalog(catParam, page) }.getOrDefault(emptyList())
+                    else emptyList()
+                }
                 // Each tab keeps only its own kind: no movies under Series, no series under Movies.
                 val keep: (MediaItem) -> Boolean = when (tab) {
                     "Movies" -> { it -> it.kind == com.example.data.model.ContentKind.MOVIE && !it.isSeriesLike }
@@ -715,7 +755,7 @@ class CinePulseViewModel(
                 val third = s3Job.await().filter(keep)
                 val fourth = s4Job.await().filter(keep)
                 val fifth = s5Job.await().filter(keep)
-                mixLists(main, extra, third, fourth, fifth, s6Job.await().filter(keep))
+                mixLists(main, extra, third, fourth, fifth, s6Job.await().filter(keep), s7Job.await().filter(keep))
             }
         }
     }
@@ -730,15 +770,15 @@ class CinePulseViewModel(
         homeTabJob = viewModelScope.launch {
             val next = st.categoryPage + 1
             val more = fetchCategoryPage(tab, next)
+            val merged = if (_homeState.value.selectedTab == tab) tabPage.add(more, done = true, waitFor = waitsForVideo()) else emptyList()
             _homeState.update { cur ->
                 if (cur.selectedTab != tab) cur.copy(categoryLoadingMore = false)
                 else {
-                    val merged = (cur.filteredItems + more).distinctBy { it.title.lowercase().trim() + it.year }
                     cur.copy(
                         filteredItems = merged,
                         categoryPage = next,
                         categoryLoadingMore = false,
-                        categoryEnd = merged.size == cur.filteredItems.size
+                        categoryEnd = merged.size <= cur.filteredItems.size
                     )
                 }
             }
@@ -855,7 +895,7 @@ class CinePulseViewModel(
         "india" -> "hindi"; "usa", "uk" -> "english"; "korea" -> "korean"; "china" -> "chinese"; "japan" -> "japanese"; "turkey" -> "turkish"; "thailand" -> "thai"; else -> ""
     }
 
-    /** Cinedor 3, 4, 5 and 6's own list of a language (each server names its lists its own way). */
+    /** Cinedor 3 to 7's own list of a language (each server names its lists its own way). */
     private fun serverLists(lang: String, page: Int): List<Pair<Boolean, suspend () -> List<MediaItem>>> {
         val s3 = serverOn(ContentSource.MOVIENEST) && com.example.data.remote.Server3Client.enabled
         val s4 = serverOn(ContentSource.BDHD) && com.example.data.remote.Server4Client.enabled
@@ -865,12 +905,14 @@ class CinePulseViewModel(
         fun s5(c: String) = s5 to suspend { com.example.data.remote.Server5Client.catalog(c, page) }
         val on6 = serverOn(ContentSource.FILMSOO) && com.example.data.remote.Server6Client.enabled
         fun s6(c: String) = on6 to suspend { com.example.data.remote.Server6Client.catalog(c, page) }
+        val on7 = serverOn(ContentSource.FMXBD) && com.example.data.remote.Server7Client.enabled
+        fun s7(c: String) = on7 to suspend { com.example.data.remote.Server7Client.catalog(c, page) }
         return when (lang) {
-            "hindi" -> listOf(s3("bollywood"), s4("hindi"), s5("hindi"), s6("hindi"))
-            "english" -> listOf(s4("english"), s5("english"), s6("english"))
-            "korean" -> listOf(s3("korean"), s5("korean"), s6("korean"))
-            "tamil", "telugu" -> listOf(s3("south"), s4("south"), s5("south"), s6(lang))
-            "chinese", "japanese", "turkish", "spanish", "thai" -> listOf(s6(lang))
+            "hindi" -> listOf(s3("bollywood"), s4("hindi"), s5("hindi"), s6("hindi"), s7("hindi"))
+            "english" -> listOf(s4("english"), s5("english"), s6("english"), s7("english"))
+            "korean" -> listOf(s3("korean"), s5("korean"), s6("korean"), s7("korean"))
+            "tamil", "telugu" -> listOf(s3("south"), s4("south"), s5("south"), s6(lang), s7(lang))
+            "chinese", "japanese", "turkish", "spanish", "thai" -> listOf(s6(lang), s7(lang))
             else -> emptyList()
         }
     }
@@ -898,6 +940,7 @@ class CinePulseViewModel(
         val s4 = job(serverOn(ContentSource.BDHD) && com.example.data.remote.Server4Client.enabled) { com.example.data.remote.Server4Client.catalog("bangla", page) }
         val s5 = job(serverOn(ContentSource.RTALLY) && com.example.data.remote.Server5Client.enabled) { com.example.data.remote.Server5Client.catalog("bangla", page) }
         val s6 = job(serverOn(ContentSource.FILMSOO) && com.example.data.remote.Server6Client.enabled) { com.example.data.remote.Server6Client.catalog("bangla", page) }
+        val s7 = job(serverOn(ContentSource.FMXBD) && com.example.data.remote.Server7Client.enabled) { com.example.data.remote.Server7Client.catalog("bangla", page) }
         val mb = listOf("movies", "tv").map { c ->
             job(serverOn(ContentSource.MOVIEBOX)) { apiClient.filterCatalog(ContentSource.MOVIEBOX, c, "", "", page, prefs.safeMode, prefs.language.code, "Bangladesh") }
         }
@@ -910,7 +953,7 @@ class CinePulseViewModel(
         // Search hits: only titles that really are Bangla (original or dubbed).
         fun hits(l: List<MediaItem>) = l.filter { com.example.ui.components.BrowseCatalog.languageOf(it) == "bangla" }
         val mixed = mixLists(
-            ownList(s4.await()), ownList(s5.await()), ownList(s3.await()), ownList(s6.await()),
+            ownList(s4.await()), ownList(s5.await()), ownList(s3.await()), ownList(s6.await()), ownList(s7.await()),
             ownList(mb[0].await()), hits(s2.flatMap { it.await() }), ownList(mb[1].await())
         ).filter { !com.example.data.remote.CinePulseJsonParser.isAdult(it) && "Adult" !in it.genres }
         // Newest year first; the servers' own order (newest uploads) is kept inside a year.
@@ -1216,10 +1259,10 @@ class CinePulseViewModel(
     private val collectionCache = HashMap<com.example.data.model.ContentKind, List<MediaItem>>()
     private var collectionKind: com.example.data.model.ContentKind? = null
     private var collectionPage = 0
-    private val collectionSeen = LinkedHashMap<String, MediaItem>()
     /** One entry per title: its dubbed copies ([Hindi], [Tamil]…) share the key and are folded together. */
     private fun collectionKey(m: MediaItem): String =
         com.example.data.remote.TitleVersions.key(m.title).ifBlank { m.title.lowercase().trim() } + "|" + m.year.take(4)
+    private val collectionSeen = com.example.data.remote.VideoFirst.Page(::collectionKey)
     private val collectionLock = kotlinx.coroutines.sync.Mutex()
     private var collectionJob: Job? = null
     private val _collectionLoadingMore = MutableStateFlow(false)
@@ -1253,6 +1296,7 @@ class CinePulseViewModel(
                 mb("tv", country = "Korea")
                 out += true to { com.example.data.remote.Server2Client.catalog("drama", page) }
                 if (s3OnAll()) out += true to { com.example.data.remote.Server3Client.catalog("korean", page) }
+                out += true to { moreOf("korean", page) }
                 if (page == 1) {
                     out += false to { apiClient.search("Korean drama", 1, prefs.source, prefs.safeMode, prefs.language.code) }
                     out += false to { com.example.data.remote.Server2Client.search("Korean") }
@@ -1262,6 +1306,7 @@ class CinePulseViewModel(
                 mb("tv", country = "China")
                 mb("tv", country = "Taiwan")
                 mb("tv", country = "Hong Kong")
+                out += true to { moreOf("chinese", page) }
                 out += true to { com.example.data.remote.Server2Client.catalog("drama", page) }
                 if (page == 1) {
                     out += false to { apiClient.search("Chinese drama", 1, prefs.source, prefs.safeMode, prefs.language.code) }
@@ -1274,6 +1319,7 @@ class CinePulseViewModel(
                 mb("tv", genre = "Animation", country = "Japan")
                 out += true to { com.example.data.remote.Server2Client.catalog("anime", page) }
                 if (s3OnAll()) out += true to { com.example.data.remote.Server3Client.catalog("anime", page) }
+                out += true to { moreOf("anime", page) }
             }
             com.example.data.model.ContentKind.SERIES -> out += true to { fetchCategoryPage("Series", page) }
             com.example.data.model.ContentKind.MOVIE -> out += true to { fetchCategoryPage("Movies", page) }
@@ -1298,14 +1344,20 @@ class CinePulseViewModel(
                     }
                     if (keep.isNotEmpty() && collectionKind == kind) {
                         collectionLock.withLock {
-                            keep.forEach { collectionSeen.putIfAbsent(collectionKey(it), it) }
-                            val snap = collectionSeen.values.toList()
-                            _exploreState.update { if (it.activeCatalogTitle == title) it.copy(itemsState = UiState.Success(snap)) else it }
+                            val snap = collectionSeen.add(keep, waitFor = waitsForVideo())
+                            if (snap.isNotEmpty()) _exploreState.update { if (it.activeCatalogTitle == title) it.copy(itemsState = UiState.Success(snap)) else it }
                         }
                     }
                 }
             }.forEach { it.await() }
         }
+        // Every server answered: what only MovieBox has is shown when there is little else.
+        suspend fun show(done: Boolean) { if (collectionKind == kind) collectionLock.withLock {
+            val snap = collectionSeen.add(emptyList(), done = done, waitFor = waitsForVideo())
+            if (snap.isNotEmpty()) _exploreState.update { if (it.activeCatalogTitle == title) it.copy(itemsState = UiState.Success(snap)) else it }
+        } }
+        if (waitsForVideo()) apiClient.findOnServer2(collectionSeen.waiting(), max = 40) { show(done = false) }
+        show(done = true)
     }
 
     fun openCollection(kind: com.example.data.model.ContentKind) {
@@ -1316,8 +1368,7 @@ class CinePulseViewModel(
         collectionSeen.clear()
         _collectionLoadingMore.value = false
         // Titles seen last time show at once; fresh ones are added as each server answers.
-        val cached = collectionCache[kind].orEmpty()
-        cached.forEach { collectionSeen.putIfAbsent(collectionKey(it), it) }
+        val cached = collectionCache[kind].orEmpty().let { if (it.isEmpty()) it else collectionSeen.add(it, waitFor = waitsForVideo()) }
         _exploreState.update {
             it.copy(
                 query = "", people = emptyList(), peopleFilms = emptyList(), suggestions = emptyList(), selectedPlatform = null, selectedCategoryChip = null,
@@ -1333,7 +1384,7 @@ class CinePulseViewModel(
             } finally {
                 if (collectionKind == kind) _collectionLoadingMore.value = false
             }
-            val finalList = collectionLock.withLock { collectionSeen.values.toList() }
+            val finalList = collectionLock.withLock { collectionSeen.all() }
             if (finalList.isNotEmpty()) collectionCache[kind] = finalList.take(400)
             _exploreState.update {
                 if (it.activeCatalogTitle != title) it
@@ -1357,7 +1408,7 @@ class CinePulseViewModel(
             } finally {
                 _collectionLoadingMore.value = false
             }
-            val all = collectionLock.withLock { collectionSeen.values.toList() }
+            val all = collectionLock.withLock { collectionSeen.all() }
             if (all.isNotEmpty()) collectionCache[kind] = all.take(400)
         }
     }
@@ -1501,9 +1552,10 @@ class CinePulseViewModel(
             val s5 = async { runCatching { com.example.data.remote.Server5Client.searchAdult(query.trim()) }.getOrDefault(emptyList()) }
             val s3 = async { runCatching { com.example.data.remote.Server3Client.searchAdult(query.trim()) }.getOrDefault(emptyList()) }
             val s6 = async { runCatching { com.example.data.remote.Server6Client.searchAdult(query.trim()) }.getOrDefault(emptyList()) }
+            val s7 = async { runCatching { com.example.data.remote.Server7Client.searchAdult(query.trim()) }.getOrDefault(emptyList()) }
             val main = runCatching { apiClient.search(query.trim(), 1, prefs.source, false, prefs.language.code) }.getOrDefault(emptyList())
                 .filter { com.example.data.remote.CinePulseJsonParser.isAdult(it) }
-            com.example.data.remote.AdultRules.filter(main + s4.await() + s5.await() + s3.await() + s6.await())
+            com.example.data.remote.AdultRules.filter(main + s4.await() + s5.await() + s3.await() + s6.await() + s7.await())
         }
     }
 
@@ -1618,6 +1670,7 @@ class CinePulseViewModel(
     ) {
         if (keepPlaying == null) {
             dubSwitchFrom = null
+            shownDubs = emptyList()
             // A new title opens as a full page (a language change goes on where it is).
             com.example.ui.components.PipState.inAppMini = false
         }
@@ -1656,7 +1709,8 @@ class CinePulseViewModel(
         val historyMatch = (historyState.value as? UiState.Success)?.data?.firstOrNull {
             it.id == sanitizeLocalDocId(item.id, item.title) || it.contentId == item.id
         }
-        val initialIsMovie = item.mediaType == com.example.data.model.MediaCategoryType.MOVIE
+        // Another language of what is playing: a film stays a film, an episode stays that episode.
+        val initialIsMovie = keepPlaying?.isMovie ?: (item.mediaType == com.example.data.model.MediaCategoryType.MOVIE)
         val startSeason = if (initialSeason > 1) initialSeason else (historyMatch?.season?.coerceAtLeast(1) ?: 1)
         val startEpisode = if (initialEpisode > 1) initialEpisode else (historyMatch?.episode?.coerceAtLeast(1) ?: 1)
         // Resume where the viewer stopped, unless they had basically finished it.
@@ -1755,7 +1809,8 @@ class CinePulseViewModel(
         val speculativeSe = if (initialIsMovie) 0 else startSeason
         val speculativeEp = if (initialIsMovie) 0 else startEpisode
         // Start fetching playable stream IMMEDIATELY in parallel with details for instant start
-        val speculativeStarted = item.id.isNotBlank() && item.id.all(Char::isDigit)
+        // A language change does so on every server: which episode is wanted is already known.
+        val speculativeStarted = item.id.isNotBlank() && (item.id.all(Char::isDigit) || keepPlaying?.selectedStream != null)
         if (speculativeStarted) {
             loadStreamForEpisode(
                 item = item,
@@ -1855,8 +1910,12 @@ class CinePulseViewModel(
         }
     }
 
-    private var nextPrefetchJob: kotlinx.coroutines.Job? = null
-    @Volatile private var nextPrefetchOf: Triple<String, Int, Int>? = null
+    private val warmer = LinkWarmer(viewModelScope) { m, movie, se, ep ->
+        apiClient.getStreams(item = m, isMovie = movie, season = se, episode = ep, lang = preferences.value.language.code, fast = true)
+    }
+    /** The languages the open title page lists (their links are got ready too). */
+    @Volatile private var shownDubs: List<MediaItem> = emptyList()
+    fun dubsShown(list: List<MediaItem>) { shownDubs = list }
 
     fun selectEpisode(season: Int, episode: Int) {
         val item = _detailState.value.selectedItem ?: return
@@ -1926,8 +1985,7 @@ class CinePulseViewModel(
     ) {
         streamJob?.cancel()
         // The one being got ready is the one picked: its links are waited for. Any other stops, so the net is free.
-        val ready = nextPrefetchJob?.takeIf { it.isActive && nextPrefetchOf == Triple(item.id, season, episode) }
-        if (ready == null) nextPrefetchJob?.cancel()
+        val ready = warmer.take(item, season, episode)
         streamJob = viewModelScope.launch {
             _detailState.update { it.copy(isStreamLoading = true, streamError = null) }
             try {
@@ -2020,23 +2078,11 @@ class CinePulseViewModel(
                     )
                 }
 
-                // "Next" should start at once: fetch the next episode's links now, while this one plays
-                // (they are kept in the stream cache, so tapping Next skips the wait).
-                if (!isMovie && resolvedStreams.isNotEmpty()) {
-                    nextPrefetchJob?.cancel()
-                    nextPrefetchJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        kotlinx.coroutines.delay(1_500)
-                        // The next one is the next episode, or episode 1 of the next season after the last episode.
-                        val seasons = (_detailState.value.detailState as? UiState.Success)?.data?.seasons.orEmpty()
-                        val cur = seasons.firstOrNull { it.seasonNumber == season }
-                        val last = cur?.episodes?.lastOrNull()?.episode
-                        val (ns, ne) = if (last != null && episode >= last) {
-                            val nextSeason = seasons.firstOrNull { it.seasonNumber > season }
-                            if (nextSeason != null) nextSeason.seasonNumber to (nextSeason.episodes.firstOrNull()?.episode ?: 1) else (season to episode + 1)
-                        } else season to (cur?.episodes?.firstOrNull { it.episode > episode }?.episode ?: (episode + 1))
-                        nextPrefetchOf = Triple(item.id, ns, ne)
-                        runCatching { apiClient.getStreams(item = item, isMovie = false, season = ns, episode = ne, lang = lang, fast = true) }
-                    }
+                // The next pick should start at once: the links of the episodes around this one and of its
+                // other languages are got now, while it plays (they are kept in the stream cache).
+                if (resolvedStreams.isNotEmpty()) {
+                    val seasons = (_detailState.value.detailState as? UiState.Success)?.data?.seasons.orEmpty()
+                    warmer.start(item, isMovie, season, episode, LinkWarmer.around(seasons.map { se -> se.seasonNumber to se.episodes.map { it.episode } }, season, episode)) { shownDubs }
                 }
                 // The other server's qualities join the list while the video is already playing.
                 if (resolvedStreams.isNotEmpty() && !forceRefresh) launch {

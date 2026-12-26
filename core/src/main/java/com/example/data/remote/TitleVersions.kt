@@ -319,6 +319,7 @@ object TitleVersions {
         item.source.equals("bdhd", true) -> 4
         item.source.equals("rtally", true) -> 5
         item.source.equals(Server6Client.SOURCE, true) -> 6
+        item.source.equals(Server7Client.SOURCE, true) -> 7
         else -> 1
     }
 
@@ -495,6 +496,7 @@ object TitleVersions {
         4 -> Server4Client.allowed
         5 -> Server5Client.allowed
         6 -> Server6Client.allowed
+        7 -> Server7Client.allowed
         else -> true
     }
 
@@ -529,6 +531,15 @@ object TitleVersions {
             keep(known, p.key, m)
             storyKey(m)?.let { keep(knownByStory, it, m) }
             if (p.language == "Original" && p.mainKey != p.key) keep(knownByMain, p.mainKey, m)
+        }
+    }
+
+    /** True when another server that plays in the app has listed this title (Server 4's files can only be saved). */
+    fun playsElsewhere(m: MediaItem): Boolean {
+        val shape = shapeOf(m)
+        val own = serverOf(m)
+        return known[parse(m.title).key].orEmpty().any { o ->
+            serverOf(o).let { it != 1 && it != 4 && it != own } && serverAllowed(o) && shapeOf(o) == shape && (shape == Shape.SERIES || yearsMatch(o, m))
         }
     }
 

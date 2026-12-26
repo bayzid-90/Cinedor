@@ -4,6 +4,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material.icons.rounded.Movie
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -266,6 +267,7 @@ private fun MediaItem.heroImage(): String = posterUrl.ifBlank { backdropUrl }
  * - the genre tags, the title and the Watch now / My List buttons sit inside the card
  * - a progress bar fills while the slide waits, then the next one comes (stops while you swipe)
  * - [onTint] gets the current poster's colour so the screen behind can take it too
+ * - [startAt] = the page and how far past it the carousel opens (what a page left mid-slide comes back to)
  */
 @Composable
 fun HeroBannerCarousel(
@@ -275,7 +277,8 @@ fun HeroBannerCarousel(
     onToggleWatchlist: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
     onTint: (Color?) -> Unit = {},
-    sponsored: List<com.example.data.remote.AdItem> = emptyList()
+    sponsored: List<com.example.data.remote.AdItem> = emptyList(),
+    startAt: Pair<Int, Float> = 0 to 0f
 ) {
     // Sponsored posters go in after the 2nd title, then after every 5 titles.
     val ads = sponsored.filter { it.id !in SponsoredClosed.ids }
@@ -296,7 +299,7 @@ fun HeroBannerCarousel(
         else -> ""
     }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val pagerState = rememberPagerState(pageCount = { slides.size })
+    val pagerState = rememberPagerState(startAt.first, startAt.second) { slides.size }
     val current = slides[pagerState.currentPage.coerceIn(0, slides.lastIndex)]
 
     // Colours of the current poster and its neighbours.
@@ -317,15 +320,28 @@ fun HeroBannerCarousel(
     // Auto slide with a visible timer; swiping stops it until the finger is lifted.
     val progress = remember { androidx.compose.animation.core.Animatable(0f) }
     val dragging by pagerState.interactionSource.collectIsDraggedAsState()
-    // Keyed on the page it has settled on: while a slide is moving nothing restarts, so a slide is
-    // never stopped halfway between two posters.
-    LaunchedEffect(pagerState.settledPage, dragging, slides.size) {
+    // Not keyed on the number of slides: a list that changes while a slide moves never stops it halfway.
+    val many by androidx.compose.runtime.rememberUpdatedState(slides.size)
+    LaunchedEffect(pagerState.settledPage, dragging, slides.size > 1) {
         progress.snapTo(0f)
-        if (dragging || slides.size < 2) return@LaunchedEffect
-        progress.animateTo(1f, tween(5000, easing = androidx.compose.animation.core.LinearEasing))
-        val next = (pagerState.settledPage + 1) % slides.size
-        if (next == 0) pagerState.scrollToPage(0)
-        else pagerState.animateScrollToPage(next, animationSpec = tween(550))
+        while (!dragging && many > 1) {
+            progress.animateTo(1f, tween(5000, easing = androidx.compose.animation.core.LinearEasing))
+            val next = (pagerState.settledPage + 1) % many.coerceAtLeast(1)
+            // On its own: a slide that gets stopped on its way doesn't stop the timer for good.
+            launch { if (next == 0) pagerState.scrollToPage(0) else pagerState.animateScrollToPage(next, animationSpec = tween(550)) }.join()
+            progress.snapTo(0f)
+        }
+    }
+    // Whatever stopped a slide on its way (another page opened, the app left, a cancelled touch):
+    // a carousel that stands still between two posters goes to the nearer one.
+    LaunchedEffect(pagerState) {
+        fun halfway() = !dragging && !pagerState.isScrollInProgress && pagerState.currentPageOffsetFraction.absoluteValue > 0.01f
+        androidx.compose.runtime.snapshotFlow { halfway() }.collect {
+            while (halfway()) {
+                kotlinx.coroutines.delay(80)
+                if (halfway()) launch { pagerState.animateScrollToPage(pagerState.currentPage, animationSpec = tween(300)) }.join()
+            }
+        }
     }
 
     Column(

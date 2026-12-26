@@ -3,13 +3,14 @@ package com.example.data.model
 enum class ContentSource(val apiValue: String, val label: String) {
     // Labels are what viewers see: the content providers' names are not shown in the app.
     ALL("all", "All Servers"),
-    // Shown as Cinedor 1…6: the servers that give files to save (1, 2, 4) are numbered first.
+    // Shown as Cinedor 1…7: the servers that give files to save (1, 2, 4) are numbered first.
     MOVIEBOX("moviebox", "Cinedor 1"),
     MOVIELINKBD("movielinkbd", "Cinedor 2"),
     BDHD("bdhd", "Cinedor 3"),
     MOVIENEST("movienest", "Cinedor 4"),
     RTALLY("rtally", "Cinedor 5"),
-    FILMSOO("filmsoo", "Cinedor 6");
+    FILMSOO("filmsoo", "Cinedor 6"),
+    FMXBD("fmxbd", "Cinedor 7");
 
     companion object {
         fun fromApi(value: String?): ContentSource =

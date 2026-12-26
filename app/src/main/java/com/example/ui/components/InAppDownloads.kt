@@ -687,6 +687,7 @@ fun OfflinePlayerScreen(record: DownloadRecord, onOpenShow: (String) -> Unit = {
         activity?.window?.let { w ->
             val controller = WindowCompat.getInsetsController(w, w.decorView)
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            with(PlayerWindow) { w.useWholeScreen(isFullscreen) }
             if (isFullscreen) controller.hide(WindowInsetsCompat.Type.systemBars())
             else controller.show(WindowInsetsCompat.Type.systemBars())
         }

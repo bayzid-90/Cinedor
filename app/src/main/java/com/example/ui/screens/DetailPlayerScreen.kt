@@ -183,6 +183,7 @@ fun DetailPlayerScreen(
     onFetchEpisodeStreams: suspend (MediaItem, Int, Int) -> Pair<List<StreamOption>, List<CaptionTrack>> = { _, _, _ -> emptyList<StreamOption>() to emptyList() },
     /** Every copy of the title (each dub, both servers), for the Dub button. */
     onFindVersions: suspend (MediaItem) -> List<MediaItem> = { listOf(it) },
+    onDubsShown: (List<MediaItem>) -> Unit = {},
     /** Another language picked in the player: changes over inside the player (no page change). */
     onSwitchDub: (MediaItem) -> Unit = {},
     /** Backup "For you" list (same-genre titles from Home) when the source has none. */
@@ -224,16 +225,7 @@ fun DetailPlayerScreen(
         if (window != null) {
             val controller = WindowCompat.getInsetsController(window, window.decorView)
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            // Let the black player area reach every edge of the phone, including beside the camera notch.
-            if (android.os.Build.VERSION.SDK_INT >= 28) {
-                window.attributes = window.attributes.apply {
-                    layoutInDisplayCutoutMode = if (isFullscreen) {
-                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                    } else {
-                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
-                    }
-                }
-            }
+            with(com.example.ui.components.PlayerWindow) { window.useWholeScreen(isFullscreen) }
             if (isFullscreen) {
                 controller.hide(WindowInsetsCompat.Type.systemBars())
             } else {
@@ -270,6 +262,7 @@ fun DetailPlayerScreen(
     val versions = remember(versionsItem, titleDubs, foundCopies, state.selectedSeason) {
         com.example.data.remote.TitleVersions.merge(versionsItem, titleDubs, foundCopies, state.selectedSeason)
     }
+    LaunchedEffect(versions) { onDubsShown(versions) }
     val versionLabels = remember(versions) { versions.map { com.example.data.remote.TitleVersions.versionLabel(it, versions) } }
 
     if (downloadSheetOpen) {

@@ -768,6 +768,7 @@ class MovieBoxDirectClient {
         }
 
         val streams = allStreams.distinctBy { it.url }
+        if (streams.isNotEmpty() || notice) VideoFirst.movieBoxSaid(subjectId, streams.isNotEmpty())
         if (streams.isEmpty() && notice) noticeOnly.add(subjectId) else noticeOnly.remove(subjectId)
         val captions = allCaptions.distinctBy { it.url }
         streams to captions

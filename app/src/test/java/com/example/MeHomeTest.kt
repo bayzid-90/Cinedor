@@ -122,7 +122,7 @@ class MeHomeTest {
         rule.onNodeWithContentDescription("Edit").performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Account").onFirst().assertExists(); home().assertDoesNotExist()
     }
 
-    @Test fun premiumSwitchedOff() { admin("{}"); show(); rule.onNodeWithTag("me_premium_banner").assertDoesNotExist() }
+    @Test fun premiumSwitchedOff() { admin("""{"plans":{"enabled":false}}"""); show(); rule.onNodeWithTag("me_premium_banner").assertDoesNotExist() }
 
     @Test fun premiumActive() { PremiumState.until = Long.MAX_VALUE; show(); rule.onNodeWithText("Upgrade").assertDoesNotExist(); rule.onNodeWithText("View").assertExists() }
 

@@ -117,6 +117,6 @@ class FanCardTest {
         rule.onNodeWithText("CD 635 253").assertExists(); rule.onNodeWithTag("months_3").performClick(); settle(); rule.onNodeWithText("Pro, ৳150").assertExists(); shot("fc_pay.png")
         rule.onNodeWithTag("pay_to_code").performScrollTo().performClick(); settle(); rule.onNodeWithTag("code_field").assertExists(); shot("fc_code.png")
     }
-    @Test fun nothingForSaleWhileOff() { config("""{"login":{"enabled":true,"email":true}}"""); page(3); rule.onNodeWithTag("get_plan").assertDoesNotExist(); rule.onNodeWithTag("have_code").assertExists(); shot("fc_page_off.png") }
+    @Test fun nothingForSaleWhileOff() { config("""{"login":{"enabled":true,"email":true},"plans":{"enabled":false}}"""); page(3); rule.onNodeWithTag("get_plan").assertDoesNotExist(); rule.onNodeWithTag("have_code").assertExists(); shot("fc_page_off.png") }
     private val Int.dp get() = androidx.compose.ui.unit.Dp(toFloat())
 }

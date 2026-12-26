@@ -185,6 +185,7 @@ object QualityPlan {
         4 -> Server4Client.enabled
         5 -> Server5Client.enabled
         6 -> Server6Client.enabled
+        7 -> Server7Client.enabled
         else -> true
     }
 

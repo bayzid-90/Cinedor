@@ -11,6 +11,7 @@ class CinedorApp : Application() {
         com.example.ui.components.CrashReporter.install(this)
         com.example.data.remote.Server2Client.cacheDir = filesDir
         com.example.data.remote.TitleEdits.init(filesDir)
+        com.example.data.remote.VideoFirst.init(filesDir)
         com.example.data.remote.ConsoleSource.cacheDir = filesDir
         com.example.data.local.AdultTitles.dir = filesDir
         // Server on/off switches from the last saved Admin settings, before anything is loaded.

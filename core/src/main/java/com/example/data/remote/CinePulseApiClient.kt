@@ -68,6 +68,8 @@ class CinePulseApiClient(
         private const val LEGACY_URL = "https://inepulse-edge.siamvai9474737.workers.dev"
         private const val PLACEHOLDER_KEY = "YOUR_CINEPULSE_API_KEY"
         private const val CACHE_TTL_MS = 180_000L
+        /** Video links are kept longer: an episode later, the next one and the other languages are still ready. */
+        private const val LINKS_TTL_MS = 25 * 60_000L
 
         /**
          * Cinedor API addresses set in the Admin app ("server1Url", comma separated). They are
@@ -268,6 +270,27 @@ class CinePulseApiClient(
         HomeFeed(banners = top.take(6), sections = all, trendingItems = top.take(20))
     }
 
+    /** Home for Server 7: the site's home lists (Trending first), then a shelf per list. */
+    private suspend fun server7Home(): HomeFeed = supervisorScope {
+        val latest = async { HomeSection("s7_latest", "Newly Added", withTimeoutOrNull(15_000L) { runCatching { Server7Client.home(1) }.getOrNull() }.orEmpty()) }
+        val shelves = listOf(
+            Triple("s7_movies", "Movies", "movies"),
+            Triple("s7_series", "Web Series", "series"),
+            Triple("s7_bangla", "Bangla", "bangla"),
+            Triple("s7_hindi", "Bollywood", "bollywood"),
+            Triple("s7_english", "Hollywood", "english"),
+            Triple("s7_south", "South Indian", "south"),
+            Triple("s7_korean", "Korean", "korean"),
+            Triple("s7_chinese", "Chinese", "chinese"),
+            Triple("s7_anime", "Anime", "anime")
+        ).map { (id, title, cat) ->
+            async { HomeSection(id, title, withTimeoutOrNull(15_000L) { runCatching { Server7Client.catalog(cat, 1) }.getOrNull() }.orEmpty()) }
+        }
+        val all = (listOf(latest.await()) + shelves.map { it.await() }).filter { it.items.size >= 3 }
+        val top = all.firstOrNull()?.items.orEmpty()
+        HomeFeed(banners = top.take(6), sections = all, trendingItems = top.take(20))
+    }
+
     suspend fun getHome(
         source: ContentSource,
         language: ContentLanguage,
@@ -306,6 +329,12 @@ class CinePulseApiClient(
             val feed = server6Home()
             if (feed.sections.isNotEmpty()) homeCache[cacheKey] = TimedCacheEntry(feed, System.currentTimeMillis() + CACHE_TTL_MS)
             else throw CinePulseApiException(message = "Server 6 isn't answering right now. Please tap Retry.", httpCode = 502)
+            return@supervisorScope feed
+        }
+        if (source == ContentSource.FMXBD) {
+            val feed = server7Home()
+            if (feed.sections.isNotEmpty()) homeCache[cacheKey] = TimedCacheEntry(feed, System.currentTimeMillis() + CACHE_TTL_MS)
+            else throw CinePulseApiException(message = "Server 7 isn't answering right now. Please tap Retry.", httpCode = 502)
             return@supervisorScope feed
         }
 
@@ -561,6 +590,9 @@ class CinePulseApiClient(
         if (source == ContentSource.FILMSOO && Server6Client.enabled) {
             return runCatching { Server6Client.catalog(category, page) }.getOrDefault(emptyList())
         }
+        if (source == ContentSource.FMXBD && Server7Client.enabled) {
+            return runCatching { Server7Client.catalog(category, page) }.getOrDefault(emptyList())
+        }
         if (source == ContentSource.MOVIELINKBD && Server2Client.enabled && country.isBlank()) {
             val kind = when (category.lowercase()) { "tv", "series" -> "tv"; "anime" -> "anime"; "drama" -> "drama"; "movies", "movie" -> "movies"; else -> "" }
             val own = runCatching { Server2Client.catalog(kind, page) }.getOrDefault(emptyList())
@@ -651,7 +683,14 @@ class CinePulseApiClient(
                     runCatching { withTimeoutOrNull(12_000L) { Server6Client.search(cleanQuery) } }.getOrNull().orEmpty()
                 else emptyList()
             }
+            // Server 7 is searched on "All Servers" too (first page).
+            val s7Search = async {
+                if (page == 1 && Server7Client.enabled && (source == ContentSource.ALL || source == ContentSource.FMXBD))
+                    runCatching { withTimeoutOrNull(12_000L) { Server7Client.search(cleanQuery) } }.getOrNull().orEmpty()
+                else emptyList()
+            }
             if (source == ContentSource.FILMSOO) return@supervisorScope rankByQuery(cleanQuery, s6Search.await())
+            if (source == ContentSource.FMXBD) return@supervisorScope rankByQuery(cleanQuery, s7Search.await())
             if (source == ContentSource.RTALLY) {
                 s2Search.cancel(); s3Search.cancel(); s4Search.cancel()
                 return@supervisorScope rankByQuery(cleanQuery, s5Search.await())
@@ -676,7 +715,7 @@ class CinePulseApiClient(
             }
             if (source == ContentSource.MOVIEBOX || !isApiKeyConfigured) {
                 val mb = runCatching { movieBoxDirect.search(cleanQuery, page, lang, safeMode) }.getOrDefault(emptyList())
-                return@supervisorScope rankByQuery(cleanQuery, s2Search.await() + mb + s3Search.await() + s4Search.await() + s5Search.await() + s6Search.await())
+                return@supervisorScope rankByQuery(cleanQuery, s2Search.await() + mb + s3Search.await() + s4Search.await() + s5Search.await() + s6Search.await() + s7Search.await())
             }
 
             // Dual-Site Parallel Search (ALL): query BOTH MovieBox Direct + CinePulse Unified Worker (MovieBox + MovieLinkBD)
@@ -703,7 +742,7 @@ class CinePulseApiClient(
 
             if (directList.isEmpty() && workerList.isEmpty()) {
                 // MovieBox gave nothing: still show MovieLink's titles, or retry MovieBox once.
-                val own = server2Deferred.await() + s3Search.await() + s4Search.await() + s5Search.await() + s6Search.await()
+                val own = server2Deferred.await() + s3Search.await() + s4Search.await() + s5Search.await() + s6Search.await() + s7Search.await()
                 if (own.isNotEmpty()) return@supervisorScope rankByQuery(cleanQuery, own)
                 return@supervisorScope movieBoxDirect.search(cleanQuery, page, lang, safeMode)
             }
@@ -718,9 +757,10 @@ class CinePulseApiClient(
             val s4Items = withTimeoutOrNull(6000L) { s4Search.await() }.orEmpty()
             val s5Items = withTimeoutOrNull(6000L) { s5Search.await() }.orEmpty()
             val s6Items = withTimeoutOrNull(6000L) { s6Search.await() }.orEmpty()
+            val s7Items = withTimeoutOrNull(6000L) { s7Search.await() }.orEmpty()
 
             buildList {
-                val maxLen = maxOf(combinedMb.size, mlbdItems.size, s3Items.size, s4Items.size, s5Items.size, s6Items.size)
+                val maxLen = maxOf(combinedMb.size, mlbdItems.size, s3Items.size, s4Items.size, s5Items.size, s6Items.size, s7Items.size)
                 for (i in 0 until maxLen) {
                     if (i < combinedMb.size) add(combinedMb[i])
                     if (i < mlbdItems.size) add(mlbdItems[i])
@@ -728,6 +768,7 @@ class CinePulseApiClient(
                     if (i < s4Items.size) add(s4Items[i])
                     if (i < s5Items.size) add(s5Items[i])
                     if (i < s6Items.size) add(s6Items[i])
+                    if (i < s7Items.size) add(s7Items[i])
                 }
             }.distinctBy { "${it.source.lowercase()}:${it.id.ifBlank { it.title.lowercase() }}" }
                 .let { rankByQuery(cleanQuery, it) }
@@ -797,9 +838,10 @@ class CinePulseApiClient(
         val s4 = if (Server4Client.enabled) listOf(runCatching { Server4Client.adult(page) }.getOrDefault(emptyList())) else emptyList()
         val s5 = if (Server5Client.enabled) listOf(runCatching { Server5Client.adult(page) }.getOrDefault(emptyList())) else emptyList()
         val s6 = if (Server6Client.enabled) listOf(runCatching { Server6Client.adult(page) }.getOrDefault(emptyList())) else emptyList()
+        val s7 = if (Server7Client.enabled) listOf(runCatching { Server7Client.adult(page) }.getOrDefault(emptyList())) else emptyList()
         // Server 3's 18+ list (kept out of the rest of the app).
         val s3 = if (Server3Client.enabled) listOf(runCatching { Server3Client.adult(page) }.getOrDefault(emptyList())) else emptyList()
-        val all = lists + s2 + s4 + s5 + s3 + s6
+        val all = lists + s2 + s4 + s5 + s3 + s6 + s7
         val out = LinkedHashMap<String, MediaItem>()
         val longest = all.maxOfOrNull { it.size } ?: 0
         for (i in 0 until longest) all.forEach { l -> l.getOrNull(i)?.let { out.putIfAbsent(it.source + it.id, it) } }
@@ -928,6 +970,17 @@ class CinePulseApiClient(
             }
             return@supervisorScope full
         }
+        // Server 7 titles: the site's own post (story, genres, every season and episode).
+        if (Server7Client.isServer7(item)) {
+            val own = runCatching { Server7Client.mediaDetail(item) }.getOrNull() ?: MediaDetail(item = item)
+            // Its files are looked up when playing, so a film's page has none here.
+            val known = own.synopsis.isNotBlank() || own.audioLanguages.isNotEmpty() || own.seasons.isNotEmpty()
+            val full = if (!known || Server7Client.isAdult(own.item)) own else withServer1Info(own, lang, safeMode)
+            if (known) {
+                detailCache[cacheKey] = TimedCacheEntry(full, System.currentTimeMillis() + CACHE_TTL_MS)
+            }
+            return@supervisorScope full
+        }
 
         // Server 2 titles come from the user's own worker when it is set up.
         if (item.source.equals(Server2Client.SOURCE, ignoreCase = true) && Server2Client.enabled && item.id.startsWith("/")) {
@@ -1040,7 +1093,7 @@ class CinePulseApiClient(
     suspend fun namesOf(item: MediaItem, lang: String): List<String> {
         val names = mutableListOf(item.title)
         val movieBox = item.id.isNotBlank() && item.id.all(Char::isDigit) &&
-            !Server3Client.isServer3(item) && !Server4Client.isServer4(item) && !Server5Client.isServer5(item) && !Server6Client.isServer6(item) && !item.source.equals(Server2Client.SOURCE, ignoreCase = true)
+            !Server3Client.isServer3(item) && !Server4Client.isServer4(item) && !Server5Client.isServer5(item) && !Server6Client.isServer6(item) && !Server7Client.isServer7(item) && !item.source.equals(Server2Client.SOURCE, ignoreCase = true)
         if (!movieBox) return names
         val original = withTimeoutOrNull(5_000L) {
             runCatching { getDetails(item, true, lang).dubs.firstOrNull { it.original } }.getOrNull()
@@ -1100,6 +1153,11 @@ class CinePulseApiClient(
         if (!Server6Client.enabled || Server6Client.isServer6(item)) return emptyList()
         return copyStreams(6, item, names, season, isMovie, { Server6Client.search(it) }) { Server6Client.streams(it, season, episode) }
     }
+    /** Server 7's files of the same title (for a title of another server), each marked "Server 7". */
+    private suspend fun server7Copy(item: MediaItem, names: List<String>, season: Int, episode: Int, isMovie: Boolean): List<StreamOption> {
+        if (!Server7Client.enabled || Server7Client.isServer7(item)) return emptyList()
+        return copyStreams(7, item, names, season, isMovie, { Server7Client.search(it) }) { Server7Client.streams(it, season, episode) }
+    }
 
     private suspend fun copyStreams(
         server: Int,
@@ -1122,6 +1180,19 @@ class CinePulseApiClient(
         return emptyList()
     }
 
+    private fun movieBoxTitle(item: MediaItem) = TitleVersions.serverOf(item) == 1 && item.id.isNotBlank() && item.id.all(Char::isDigit)
+
+    /** While MovieBox gives no videos: which of its titles does Server 2 have? (see [VideoFirst.findOnTwo]) */
+    suspend fun findOnServer2(items: List<MediaItem>, max: Int, onFound: suspend () -> Unit) {
+        if (Server2Client.enabled) VideoFirst.findOnTwo(items, max, { Server2Client.has(it, it.isSeriesLike) }, onFound)
+    }
+
+    /** Finds out by itself whether MovieBox gives videos (see [VideoFirst]). */
+    suspend fun checkMovieBox() = VideoFirst.check(
+        { movieBoxDirect.getTrending(1) },
+        { m -> val n = if (m.isSeriesLike) 1 else 0; movieBoxDirect.getStreams(m.id, m.detailPath, n, n).first.isNotEmpty() }
+    )
+
     /** A title's links from every server, in the admin's order when the Admin panel has one for it. */
     suspend fun getStreams(
         item: MediaItem,
@@ -1135,6 +1206,15 @@ class CinePulseApiClient(
         fun mark(l: List<StreamOption>) = QualityPlan.mark(item, isMovie, season, episode, l)
         val (found, captions) = serverStreams(item, isMovie, season, episode, lang, forceRefresh, fast)
         val list = mark(found)
+        val own6 = Server6Client.isServer6(item); val own7 = Server7Client.isServer7(item)
+        if (movieBoxTitle(item) || own6 || own7) {
+            val plays = list.any { QualityPlan.watch(it) != QualityPlan.Watch.NO }
+            // Only the first episode (or the film) tells about the whole title, and only when both main servers answered.
+            val sure = !fast && list.isEmpty() && (isMovie || season <= 1 && episode <= 1) &&
+                (if (own6) withContext(Dispatchers.IO) { Server6Client.wasRead(item) } else if (own7) withContext(Dispatchers.IO) { Server7Client.wasRead(item) } else movieBoxDirect.onlyNotice(item.id)) &&
+                (!Server2Client.enabled || System.currentTimeMillis() - Server2Client.answeredAt < 60_000L)
+            if (plays || list.isEmpty()) VideoFirst.looked(item, plays, sure)
+        }
         if (fast && QualityPlan.firstIsMissing(item, isMovie, season, episode, list)) {
             // The admin's first choice is on another server: wait for it (a few seconds at most).
             val full = withTimeoutOrNull(9_000L) { serverStreams(item, isMovie, season, episode, lang) }
@@ -1181,7 +1261,11 @@ class CinePulseApiClient(
         if (isS6 && ("Adult" in item.genres || CinePulseJsonParser.isAdult(item))) {
             return@supervisorScope runCatching { Server6Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList()) to emptyList()
         }
-        if (isS3 || isS5 || isS6 || Server4Client.isServer4(item)) {
+        val isS7 = Server7Client.isServer7(item)
+        if (isS7 && ("Adult" in item.genres || CinePulseJsonParser.isAdult(item))) {
+            return@supervisorScope runCatching { Server7Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList()) to emptyList()
+        }
+        if (isS3 || isS5 || isS6 || isS7 || Server4Client.isServer4(item)) {
             val key = "${item.source}:${item.id}:$effectiveSe:$effectiveEp" + if (fast) ":fast" else ""
             if (!forceRefresh) streamCache.getFresh(key)?.let { return@supervisorScope it }
             // Server 3 and Server 5 links are web pages, which start slowly: even the start-up pass
@@ -1213,8 +1297,9 @@ class CinePulseApiClient(
                         val b = side.async { if (Server4Client.isServer4(item)) emptyList<StreamOption>() else server4Copy(item, names, effectiveSe, effectiveEp, isMovie) }
                         val c = side.async { if (isS5) emptyList<StreamOption>() else server5Copy(item, names, effectiveSe, effectiveEp, isMovie) }
                         val d = side.async { if (isS6) emptyList<StreamOption>() else server6Copy(item, names, effectiveSe, effectiveEp, isMovie) }
-                        // Server 4's and 6's files are real files: they go with the files, the web pages after.
-                        Triple(a.await(), d.await() + b.await(), c.await())
+                        val e = side.async { if (isS7) emptyList<StreamOption>() else server7Copy(item, names, effectiveSe, effectiveEp, isMovie) }
+                        // Server 4's, 6's and 7's files are real files: they go with the files, the web pages after.
+                        Triple(a.await(), d.await() + e.await() + b.await(), c.await())
                     }
                 } ?: none
             }
@@ -1223,6 +1308,7 @@ class CinePulseApiClient(
                     isS3 -> Server3Client.streams(item, effectiveSe, effectiveEp)
                     isS5 -> Server5Client.streams(item, effectiveSe, effectiveEp)
                     isS6 -> Server6Client.streams(item, effectiveSe, effectiveEp)
+                    isS7 -> Server7Client.streams(item, effectiveSe, effectiveEp)
                     else -> Server4Client.streams(item, effectiveSe, effectiveEp)
                 }
             }.getOrDefault(emptyList())
@@ -1250,7 +1336,7 @@ class CinePulseApiClient(
                 val dubCopy = TitleVersions.languageOf(item) != "Original"
                 val quick = ((if (dubCopy) own + files else files + own) + sites?.first.orEmpty() + sites?.third.orEmpty()).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }
                 val result = quick to mbQuick?.second.orEmpty()
-                if (quick.isNotEmpty()) streamCache[key] = TimedCacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
+                if (quick.isNotEmpty()) streamCache[key] = TimedCacheEntry(result, System.currentTimeMillis() + LINKS_TTL_MS)
                 return@supervisorScope result
             }
             val mb = s1.await()
@@ -1270,7 +1356,7 @@ class CinePulseApiClient(
             val (s3Pages, s4Files, s5Pages) = webSite.await()
             val all = (own + HlsVariants.expand((other + s4Files).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }) + s3Pages + s5Pages).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }
             val result = all to mb?.second.orEmpty()
-            if (all.isNotEmpty()) streamCache[key] = TimedCacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
+            if (all.isNotEmpty()) streamCache[key] = TimedCacheEntry(result, System.currentTimeMillis() + LINKS_TTL_MS)
             return@supervisorScope result
         }
         val isMovieLinkBdItem = item.source.equals("movielinkbd", ignoreCase = true)
@@ -1349,6 +1435,14 @@ class CinePulseApiClient(
         suspend fun server6Extra(): List<StreamOption> =
             if (fast) { server6MatchDeferred.cancel(); emptyList() }
             else (withTimeoutOrNull(14_000L) { server6MatchDeferred.await() } ?: emptyList<StreamOption>().also { server6MatchDeferred.cancel() })
+        // Server 7's copy: real files, listed after Server 1's and 2's (most are a whole season in one file).
+        val server7MatchDeferred = side.async {
+            if (fast || !Server7Client.enabled) emptyList()
+            else withTimeoutOrNull(14_000L) { server7Copy(item, namesDeferred.await(), effectiveSe, effectiveEp, isMovie) }.orEmpty()
+        }
+        suspend fun server7Extra(): List<StreamOption> =
+            if (fast) { server7MatchDeferred.cancel(); emptyList() }
+            else (withTimeoutOrNull(14_000L) { server7MatchDeferred.await() } ?: emptyList<StreamOption>().also { server7MatchDeferred.cancel() })
         suspend fun server4Extra(): List<StreamOption> =
             if (fast) { server4MatchDeferred.cancel(); emptyList() }
             else (withTimeoutOrNull(14_000L) { server4MatchDeferred.await() } ?: emptyList<StreamOption>().also { server4MatchDeferred.cancel() })
@@ -1404,7 +1498,7 @@ class CinePulseApiClient(
                 .let { base -> if (fast) base else (base + (withTimeoutOrNull(12_000L) { filesDeferred.await() }.orEmpty())).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } } }
             if (own.isNotEmpty() && fast) {
                 val quick = own.map { tagServer(it, 2) }.distinctBy { it.url } to emptyList<CaptionTrack>()
-                streamCache[streamCacheKey] = TimedCacheEntry(quick, System.currentTimeMillis() + CACHE_TTL_MS)
+                streamCache[streamCacheKey] = TimedCacheEntry(quick, System.currentTimeMillis() + LINKS_TTL_MS)
                 return@supervisorScope quick
             }
             if (own.isNotEmpty()) {
@@ -1412,9 +1506,9 @@ class CinePulseApiClient(
                 val mb = withTimeoutOrNull(4_000L) { mbDeferred.await() }.also { if (it == null) mbDeferred.cancel() }
                 val merged = HlsVariants.expand(
                     (own.map { tagServer(it, 2) } + mb?.first.orEmpty().map { decorateStream(tagServer(it, 1)) } + server4Extra()).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }
-                ) + server6Extra() + server3Extra()
+                ) + server6Extra() + server7Extra() + server3Extra()
                 val result = merged to mb?.second.orEmpty()
-                streamCache[streamCacheKey] = TimedCacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
+                streamCache[streamCacheKey] = TimedCacheEntry(result, System.currentTimeMillis() + LINKS_TTL_MS)
                 return@supervisorScope result
             }
             mbDeferred.cancel()
@@ -1597,6 +1691,7 @@ class CinePulseApiClient(
         val names1 = listOf(item.title)
         val quickFiles = side.async { if (!nothing || !Server4Client.enabled) emptyList() else runCatching { server4Copy(item, names1, effectiveSe, effectiveEp, isMovie) }.getOrDefault(emptyList()) }
         val quickSix = side.async { if (!nothing || !Server6Client.enabled) emptyList() else runCatching { server6Copy(item, names1, effectiveSe, effectiveEp, isMovie) }.getOrDefault(emptyList()) }
+        val quickSeven = side.async { if (!nothing || !Server7Client.enabled) emptyList() else runCatching { server7Copy(item, names1, effectiveSe, effectiveEp, isMovie) }.getOrDefault(emptyList()) }
         val quickPages = listOf(
             side.async { if (!nothing || !Server3Client.enabled) emptyList() else runCatching { server3Copy(item, names1, effectiveSe, effectiveEp, isMovie) }.getOrDefault(emptyList()) },
             side.async { if (!nothing || !Server5Client.enabled) emptyList() else runCatching { server5Copy(item, names1, effectiveSe, effectiveEp, isMovie) }.getOrDefault(emptyList()) }
@@ -1617,8 +1712,9 @@ class CinePulseApiClient(
         collectedStreams.addAll(s2Extra.ifEmpty { server2ByOtherName() }.map { decorateStream(tagServer(it, 2)) })
         // Server 4's files of the same title (direct MP4s: ranked with the others).
         collectedStreams.addAll(server4Extra())
-        // Server 6 first: its files play, Server 4's can only be saved.
+        // Servers 6 and 7 first: their files play, Server 4's can only be saved.
         if (nothing && collectedStreams.isEmpty()) collectedStreams.addAll(withTimeoutOrNull(7_000L) { quickSix.await() }.orEmpty())
+        if (nothing && collectedStreams.isEmpty()) collectedStreams.addAll(withTimeoutOrNull(7_000L) { quickSeven.await() }.orEmpty())
         if (nothing && collectedStreams.isEmpty()) collectedStreams.addAll(withTimeoutOrNull(6_000L) { quickFiles.await() }.orEmpty())
         val quickOther = if (nothing && collectedStreams.isEmpty()) withTimeoutOrNull(6_000L) { quickPages.flatMap { it.await() } }.orEmpty() else emptyList()
 
@@ -1646,12 +1742,12 @@ class CinePulseApiClient(
         val uniqueStreams = collectedStreams.distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }
         // Server 3's links are web pages: listed after every playable file, never picked first.
         val rankedStreams = ((if (fast) uniqueStreams else HlsVariants.expand(uniqueStreams))
-            .sortedByDescending { fastStartScore(it) } + server6Extra() + quickOther + server3Extra()).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }
+            .sortedByDescending { fastStartScore(it) } + server6Extra() + server7Extra() + quickOther + server3Extra()).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }
         val dedupedCaptions = collectedCaptions.distinctBy { it.url }
 
         val result = rankedStreams to dedupedCaptions
         if (rankedStreams.isNotEmpty()) {
-            streamCache[streamCacheKey] = TimedCacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
+            streamCache[streamCacheKey] = TimedCacheEntry(result, System.currentTimeMillis() + LINKS_TTL_MS)
         }
         result
         }

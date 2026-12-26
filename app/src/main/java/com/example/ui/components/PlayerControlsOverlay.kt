@@ -111,6 +111,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -596,16 +597,22 @@ internal fun CinedorPlayerControlsOverlay(
             }
         }
 
-        // Brightness / volume: a slim vertical bar on the same side as the swipe
-        // (left half = brightness, bar on the left; right half = volume, bar on the right)
-        val hudOnLeft = gestureHud?.first == Icons.Rounded.BrightnessMedium
+        // Brightness / volume: a slim vertical bar on the other side from the finger, so the hand never covers it
+        // (left half = brightness, bar on the right; right half = volume, bar on the left).
+        val hudOnLeft = gestureHud != null && gestureHud?.first != Icons.Rounded.BrightnessMedium
+        // Clear of the camera whichever way the phone is turned: the same room on both sides.
+        val cameraRoom = with(androidx.compose.ui.platform.LocalDensity.current) {
+            val d = androidx.compose.ui.unit.LayoutDirection.Ltr
+            androidx.compose.foundation.layout.WindowInsets.displayCutout.let { maxOf(it.getLeft(this, d), it.getRight(this, d)) }.toDp()
+        }
         AnimatedVisibility(
             visible = gestureHud != null,
             enter = fadeIn(tween(100)),
             exit = fadeOut(tween(250)),
             modifier = Modifier
                 .align(if (hudOnLeft) Alignment.CenterStart else Alignment.CenterEnd)
-                .padding(horizontal = if (isFullscreen) 28.dp else 14.dp)
+                .padding(horizontal = if (isFullscreen) maxOf(28.dp, cameraRoom + 12.dp) else 14.dp)
+                .testTag("side_level")
         ) {
             val hud = gestureHud
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2255,6 +2262,24 @@ private fun PanelOptionCard(
     }
 }
 
+
+/** The full-screen player's window. */
+object PlayerWindow {
+    /**
+     * Lets the player reach every edge of the phone, beside the camera too. Without it Android leaves the
+     * camera's strip out on one side only, and the picture sits off the middle.
+     */
+    fun android.view.Window.useWholeScreen(on: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT < 28) return
+        attributes = attributes.apply {
+            layoutInDisplayCutoutMode = when {
+                !on -> android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                android.os.Build.VERSION.SDK_INT >= 30 -> android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else -> android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+    }
+}
 
 /**
  * The screen brightness changed by swiping in the player. It is kept while a player is on screen

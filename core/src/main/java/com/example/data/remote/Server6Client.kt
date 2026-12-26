@@ -210,7 +210,7 @@ object Server6Client {
         when (category.lowercase()) {
             "tv", "series", "web-series" -> lists(page, "/genre/tv-shows/").filter { it.isSeries }
             // Its "Animation" list also holds Hollywood cartoons (and some films by mistake): only the Japanese ones are anime.
-            "anime" -> lists(1, "/genre/japanese/", country = "Japan").let { lists(page, "/genre/animation/") }.filter { Regex("(?i)japan|anime").containsMatchIn(it.badge + " " + countryOf[it.path].orEmpty()) }
+            "anime" -> lists(1, "/genre/japanese/", country = "Japan").let { lists(page * 2 - 1, "/genre/animation/") + lists(page * 2, "/genre/animation/") }.distinctBy { it.path }.filter { Regex("(?i)japan|anime").containsMatchIn(it.badge + " " + countryOf[it.path].orEmpty()) }
             "drama", "kdrama", "korean" -> lists(page, "/genre/korean/", country = "South Korea")
             "bangla", "bengali" -> lists(page, "/genre/bangla/")
             "bollywood" -> own(lists(page, "/genre/hindi/"))
@@ -221,14 +221,14 @@ object Server6Client {
             "tamil" -> lists(page, "/genre/tamil/", country = "India")
             "telugu" -> lists(page, "/genre/telugu/", "/genre/telgu/", country = "India")
             "malayalam" -> lists(page, "/genre/malayalam/", country = "India")
-            "chinese" -> lists(page, "/genre/chinese/", country = "China")
+            "chinese", "cdrama" -> lists(page, "/genre/chinese/", country = "China")
             "japanese" -> lists(page, "/genre/japanese/", country = "Japan")
             "turkish" -> lists(page, "/genre/turkish/", country = "Turkey")
             "spanish" -> lists(page, "/genre/spanish/", country = "Spain")
             "thai" -> lists(page, "/genre/thailend/", country = "Thailand")
             "trending" -> lists(page, "/trending/")
             else -> lists(page, "/movies/").filter { !it.isSeries }
-        }.map(::toItem)
+        }.map { toItem(it).let { m -> if (category.equals("anime", true)) m.copy(genres = listOf("Anime")) else m } }
     }
 
     /** One page of the site's 18+ posts, for the PIN-locked 18+ Zone only. */
@@ -281,10 +281,12 @@ object Server6Client {
         return Page(post, story, genres, players)
     }
 
+    /** True when the title's own page was read (so "no files" means it has none). */
+    fun wasRead(item: MediaItem): Boolean = page(pathOf(item)) != null
     private fun page(path: String): Page? = fetch("/$path/")?.let { readPage(path, it) }
 
-    class VideoFile(val quality: String, val url: String) {
-        val name: String = runCatching { URLDecoder.decode(url.substringAfterLast('/').substringBefore('?').replace("+", "%2B"), "UTF-8") }.getOrDefault(url)
+    class VideoFile(val quality: String, val url: String, title: String = "") {
+        val name: String = if (title.isNotBlank()) title else runCatching { URLDecoder.decode(url.substringAfterLast('/').substringBefore('?').replace("+", "%2B"), "UTF-8") }.getOrDefault(url)
     }
 
     fun readFiles(html: String): List<VideoFile> {
@@ -296,7 +298,7 @@ object Server6Client {
         }.distinctBy { it.url }
     }
 
-    private fun words(s: String): Set<String> =
+    fun words(s: String): Set<String> =
         s.lowercase().replace(Regex("['’`]"), "").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() && it !in setOf("the", "a", "an", "of", "and") }.toSet()
 
     /** The site sometimes links another title's file by mistake: a file named after something else is dropped. */
@@ -354,14 +356,24 @@ object Server6Client {
         val files = ofTitle(post, readFiles(fetch("/?" + player.query, 30 * 60_000L).orEmpty()))
         if (files.isEmpty()) return@coroutineScope emptyList()
         if (episode <= 0) return@coroutineScope files.mapIndexed { i, f -> option(post, f, f.url, i, "") }
+        cut(files, player.episodes, post.episodes, player.episodes?.let { it.first == it.last } == true, times.await(), episode)
+            .map { option(post, it.file, it.url, files.indexOf(it.file), it.pack) }
+    }
+
+    /** The part of a file that is one episode; [pack] says what the whole file holds ("" = just this episode). */
+    class Cut(val file: VideoFile, val url: String, val pack: String)
+
+    /**
+     * One episode out of [files] (the same episodes in several qualities). [told]: the episodes their button or
+     * row says they hold, [inTitle]: those the post's title says, [minutes]: the season's running times.
+     */
+    suspend fun cut(files: List<VideoFile>, told: IntRange?, inTitle: IntRange?, single: Boolean, minutes: List<Int>, episode: Int): List<Cut> = coroutineScope {
         // Which episodes the file holds: its own name knows best ("S05E135-140"), then the button, then the post's title.
-        val minutes = times.await()
         val named = episodesIn(files.first().name)
-        val held = named?.takeIf { it.last > it.first || player.episodes?.let { e -> e.first == e.last } == true || post.episodes == it }
-            ?: player.episodes ?: post.episodes ?: 1..(minutes.size.coerceAtLeast(1))
+        val held = named?.takeIf { it.last > it.first || single || inTitle == it } ?: told ?: inTitle ?: 1..(minutes.size.coerceAtLeast(1))
         if (episode !in held) return@coroutineScope emptyList()
         val count = held.last - held.first + 1
-        if (count == 1 && (minutes.size <= 1 || named != null || player.episodes != null)) return@coroutineScope files.mapIndexed { i, f -> option(post, f, f.url, i, "") }
+        if (count == 1 && (minutes.size <= 1 || named != null || told != null)) return@coroutineScope files.map { Cut(it, it.url, "") }
         // Smallest first: its index is the quickest to read, and mostly serves the others too.
         val all = files.sortedBy { QualityPlan.valueOf(it.quality) }.map { it.url }
         val first = headOf(all.first(), all)
@@ -369,10 +381,12 @@ object Server6Client {
         val mine = minutes.drop(held.first - 1).take(count)
         val spare = rest.values.firstOrNull { it != null }
         val pack = if (named == null || held.first == 1 && held.last >= minutes.size) "Full season" else "Episode ${held.first}-${held.last}"
-        files.mapIndexedNotNull { i, f ->
+        files.mapNotNull { f ->
             val h = rest[f.url] ?: spare
-            FilePart.find(episode - held.first + 1, count, h?.lengthMs ?: 0L, h?.chapters.orEmpty(), mine, h?.quietEnds.orEmpty())
-                ?.let { option(post, f, FilePart.put(f.url, it.startMs, it.endMs), i, pack) }
+            (FilePart.find(episode - held.first + 1, count, h?.lengthMs ?: 0L, h?.chapters.orEmpty(), mine, h?.quietEnds.orEmpty())
+                // Nothing known about the file: its first episode is still at its start.
+                ?: FilePart.Part(0, 0).takeIf { h == null && episode == held.first })
+                ?.let { Cut(f, FilePart.put(f.url, it.startMs, it.endMs), pack) }
         }
     }
 

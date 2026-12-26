@@ -213,7 +213,7 @@ fun HomeScreen(
         if (successFeed == null) {
             emptyList()
         } else {
-            (successFeed.trendingItems + successFeed.sections.flatMap { it.items }).distinctBy { it.id }
+            com.example.data.remote.VideoFirst.arrange((successFeed.trendingItems + successFeed.sections.flatMap { it.items }).distinctBy { it.id })
         }
     }
     // How many posters the bottom grid shows; "More" adds the next ones.
@@ -578,7 +578,7 @@ fun HomeScreen(
                                         val mixed = buildList {
                                             for (i in 0 until maxOf(one.size, two.size)) { one.getOrNull(i)?.let(::add); two.getOrNull(i)?.let(::add) }
                                         }
-                                        (adminSlides.map { it.openItem() } + mixed)
+                                        (adminSlides.map { it.openItem() } + com.example.data.remote.VideoFirst.arrange(mixed))
                                             .filter { it.posterUrl.isNotBlank() || it.backdropUrl.isNotBlank() }
                                             .distinctBy { keyOf(it) }
                                             .take(16)
@@ -612,7 +612,9 @@ fun HomeScreen(
                             }
 
                             // Top 10: the servers' ranking, or what's trending on both servers when it's empty.
-                            val top10 = (homeState.ranking.ifEmpty { homeState.trendingAll.ifEmpty { feed.trendingItems } })
+                            // While MovieBox gives no videos, the ranked titles that play come first, then trending ones that do.
+                            val top10 = (if (com.example.data.remote.VideoFirst.closed && homeState.ranking.isNotEmpty()) com.example.data.remote.VideoFirst.arrange(homeState.ranking + homeState.trendingAll)
+                                else homeState.ranking.ifEmpty { homeState.trendingAll.ifEmpty { feed.trendingItems } })
                                 .filter { it.posterUrl.isNotBlank() }
                                 .distinctBy { it.title.lowercase().trim() }
                                 .take(10)
@@ -712,7 +714,7 @@ fun HomeScreen(
                                 // Bangla: every server's Bangla and Bangla-dubbed list first, then the ones on Home.
                                 val list = if (lang.value == "bangla")
                                     (homeState.banglaLatest + byLanguage[lang.value].orEmpty()).distinctBy { it.title.lowercase().trim() }
-                                else byLanguage[lang.value].orEmpty()
+                                else com.example.data.remote.VideoFirst.arrange(byLanguage[lang.value].orEmpty())
                                 // The Admin panel can hide the "Latest Bangla & Dubbed" row.
                                 val shown = lang.value != "bangla" || com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.BANGLA)
                                 if (shown && list.size >= 4) {

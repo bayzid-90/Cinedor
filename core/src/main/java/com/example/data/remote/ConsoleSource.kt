@@ -47,12 +47,12 @@ data class PremiumSystem(
 )
 
 /**
- * Fan Card plans ("plans" in the config, switched on/off in the Admin panel). Missing = off: nothing is
+ * Fan Card plans ("plans" in the config, switched on/off in the Admin panel). Missing = on; off = nothing is
  * locked and nothing is for sale. It has its own switch on purpose: [PremiumSystem] also locks the older
  * app versions people still use, down to 720p.
  */
 data class PlansConfig(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     /** Best quality without a plan. */
     val freeQuality: Int = 1080,
     /** Taka for one month; Lifetime is paid once. */
@@ -328,12 +328,12 @@ object ConsoleSource {
 
     /**
      * The GitHub copy is only read when Firebase can't be reached and this phone has no saved settings.
-     * It may be old: whatever it doesn't mention about the voice line and the Premium lock counts as OFF,
-     * so neither can switch itself on.
+     * It may be old: whatever it doesn't mention about the voice line, the plans and the Premium lock counts as OFF,
+     * so none of them can switch itself on.
      */
-    internal fun backupDefaults(json: String): String = runCatching {
+    fun backupDefaults(json: String): String = runCatching {
         val o = JSONObject(json)
-        for (key in listOf("premiumSystem", "voiceIntro")) {
+        for (key in listOf("premiumSystem", "plans", "voiceIntro")) {
             val part = o.optJSONObject(key) ?: JSONObject().also { o.put(key, it) }
             if (!part.has("enabled")) part.put("enabled", false)
         }
@@ -358,13 +358,15 @@ object ConsoleSource {
         Server4Client.baseUrl = CinedorApi.route("s3", root.optString("server4Url", ""))
         Server5Client.baseUrl = CinedorApi.route("rt", root.optString("server5Url", ""))
         Server6Client.baseUrl = root.optString("server6Url", "")
+        Server7Client.baseUrl = root.optString("server7Url", "")
         // Servers switched on / off from the Admin panel ("serversOn"). Cinedor 4 is on unless turned off;
-        // Cinedor 3 (Server 4) Cinedor 5 and Cinedor 6 stay off until the Admin panel turns them on.
+        // Cinedor 3 (Server 4) and Cinedor 5 stay off until the Admin panel turns them on.
         val on = root.optJSONObject("serversOn")
         Server3Client.allowed = on?.optBoolean("server3", true) ?: true
         Server4Client.allowed = on?.optBoolean("server4", false) ?: false
         Server5Client.allowed = on?.optBoolean("server5", false) ?: false
-        Server6Client.allowed = on?.optBoolean("server6", false) ?: false
+        Server6Client.allowed = on?.optBoolean("server6", true) ?: true
+        Server7Client.allowed = on?.optBoolean("server7", true) ?: true
         CinePulseApiClient.adminBases = root.optString("server1Url", "").split(',')
             .map { it.trim().trimEnd('/') }.filter { it.startsWith("https://") }
         CinePulseApiClient.adminKey = root.optString("server1Key", "").trim()
@@ -408,7 +410,7 @@ object ConsoleSource {
                 val d = PlansConfig()
                 fun price(key: String, other: Int) = o?.optString(key).orEmpty().filter { it.isDigit() }.take(6).toIntOrNull()?.takeIf { it > 0 } ?: other
                 PlansConfig(
-                    enabled = o?.optBoolean("enabled", false) ?: false,
+                    enabled = o?.optBoolean("enabled", d.enabled) ?: d.enabled,
                     freeQuality = price("freeQuality", d.freeQuality).let { if (it < 360) d.freeQuality else it },
                     basic = price("basic", d.basic), pro = price("pro", d.pro), proMax = price("proMax", d.proMax), lifetime = price("lifetime", d.lifetime)
                 )

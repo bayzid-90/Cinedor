@@ -3,6 +3,19 @@ package com.example.ui.components
 import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.DialogWindowProvider
+import com.example.ui.account.Account
+import com.example.ui.account.GoogleSignIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,10 +61,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.CinetorRed
-import com.example.ui.theme.CinetorRedSoft
-import com.example.ui.theme.ChipBg
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -148,10 +157,16 @@ fun AdultPinDialog(
     onSuccess: () -> Unit,
     onDismiss: () -> Unit,
     store: PinStore = AdultLock,
-    createHint: String = "Create a 4-digit PIN to lock 18+ content"
+    createHint: String = "Create a 4-digit PIN to lock 18+ content",
+    /** Opening the 18+ Zone: the phone's fingerprint does too. Changing or removing the PIN always needs the PIN itself. */
+    fingerprint: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // "Forgot PIN?" was confirmed with the account's own Google sign-in: a new PIN is made.
+    var renewing by remember { mutableStateOf(false) }
+    @Suppress("NAME_SHADOWING") val mode = if (renewing) PinMode.CREATE else mode
+    var asking by remember { mutableStateOf(false) }
     var entered by remember { mutableStateOf("") }
     var firstPin by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -175,11 +190,12 @@ fun AdultPinDialog(
 
     val isLockedOut = nowTick < lockedUntil
     val subtitle = when {
+        asking -> "Checking your Google account…"
         isLockedOut -> "Too many wrong tries. Try again in ${((lockedUntil - nowTick) / 1000) + 1}s"
         message != null -> message!!
-        mode == PinMode.CREATE && firstPin == null -> createHint
+        mode == PinMode.CREATE && firstPin == null -> if (renewing) "Create a new ${store.pinLength}-digit PIN" else createHint
         mode == PinMode.CREATE -> "Enter the same PIN again to confirm"
-        else -> "Enter your ${store.pinLength}-digit PIN"
+        else -> "Enter your PIN"
     }
 
     fun onComplete(pin: String) {
@@ -212,7 +228,7 @@ fun AdultPinDialog(
     }
 
     fun press(d: String) {
-        if (isLockedOut || entered.length >= store.pinLength) return
+        if (isLockedOut || asking || entered.length >= store.pinLength) return
         entered += d
         message = null
         if (entered.length == store.pinLength) {
@@ -224,104 +240,159 @@ fun AdultPinDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            modifier = Modifier
-                .padding(24.dp)
-                .fillMaxWidth()
-                .glassBubble(RoundedCornerShape(28.dp))
-                .padding(horizontal = 22.dp, vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .background(CinetorRedSoft),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Lock, contentDescription = null, tint = CinetorRed, modifier = Modifier.size(26.dp))
+    fun forgot() {
+        val me = Account.user
+        if (store !== AdultLock || me?.provider != "google" || !Account.config.googleReady) {
+            message = "To reset it, clear the app's data in phone Settings"
+            return
+        }
+        asking = true
+        scope.launch {
+            val g = GoogleSignIn.ask(context)
+            val problem = g.problem ?: g.token?.let { Account.confirmGoogle(it) }
+            asking = false
+            when {
+                problem != null -> message = problem
+                g.token == null -> Unit // The picker was closed.
+                fingerprint -> { entered = ""; message = null; lockedUntil = 0L; nowTick = System.currentTimeMillis(); renewing = true }
+                else -> onSuccess()
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 20.sp),
-                color = TextPrimary
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                color = if (message != null || isLockedOut) CinetorRed else TextSecondary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(18.dp))
-            Row(
-                modifier = Modifier.offset { IntOffset(shake.value.toInt(), 0) },
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+        }
+    }
+
+    val canTouch = remember { fingerprint && PhoneFingerprint.ready(context) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        // What was on screen stays behind real blur where the phone can do that, else the app's own lights: no text shows through.
+        val window = (androidx.compose.ui.platform.LocalView.current.parent as? DialogWindowProvider)?.window
+        var blurred by remember { mutableStateOf(false) }
+        LaunchedEffect(window) {
+            if (window == null) return@LaunchedEffect
+            window.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT)
+            if (android.os.Build.VERSION.SDK_INT >= 31 && window.windowManager.isCrossWindowBlurEnabled) {
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.attributes = window.attributes.apply { blurBehindRadius = 90 }
+                blurred = true
+            }
+        }
+        val back = com.example.ui.theme.ThemeState.current.background
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .then(if (blurred) Modifier.background(Brush.verticalGradient(listOf(back.copy(alpha = 0.72f), back.copy(alpha = 0.86f)))) else Modifier.glassBackground())
+                .testTag("pin_page"),
+            contentAlignment = Alignment.Center
+        ) {
+            // Round keys as big as the phone has room for.
+            val key = ((maxHeight - 380.dp) / 4).coerceIn(54.dp, 78.dp)
+            val gap = if (key < 70.dp) 12.dp else 18.dp
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .systemBarsPadding()
+                    .padding(vertical = 20.dp)
+                    .width(key * 3 + 76.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                repeat(store.pinLength) { i ->
-                    val filled = i < entered.length
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(if (filled) CinetorRed else ChipBg)
-                            .border(1.5.dp, if (filled) CinetorRed else ObsidianBorder, CircleShape)
+                Box(Modifier.size(64.dp).glassAccent(RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium, fontSize = 27.sp), color = TextPrimary)
+                Spacer(Modifier.height(5.dp))
+                // Room for two lines, so the keys never jump when a message comes.
+                Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.TopCenter) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                        color = if (message != null || isLockedOut) CinetorRed else TextSecondary,
+                        textAlign = TextAlign.Center
                     )
                 }
-            }
-            Spacer(modifier = Modifier.height(20.dp))
-            val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<")
-            keys.chunked(3).forEach { row ->
+                Spacer(Modifier.height(12.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    modifier = Modifier.offset { IntOffset(shake.value.toInt(), 0) },
+                    horizontalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    row.forEach { k ->
+                    repeat(store.pinLength) { i ->
+                        val filled = i < entered.length
                         Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1.6f)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(if (k.isEmpty()) androidx.compose.ui.graphics.Color.Transparent else ChipBg)
-                                .clickable(enabled = k.isNotEmpty() && !isLockedOut) {
-                                    if (k == "<") entered = entered.dropLast(1) else press(k)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (k == "<") {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.Backspace,
-                                    contentDescription = "Delete",
-                                    tint = TextPrimary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            } else if (k.isNotEmpty()) {
-                                Text(
-                                    text = k,
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 22.sp),
-                                    color = if (isLockedOut) TextMuted else TextPrimary
-                                )
+                            Modifier
+                                .size(15.dp)
+                                .clip(CircleShape)
+                                .background(if (filled) CinetorRed else Color.Transparent)
+                                .border(1.6.dp, if (filled) CinetorRed else TextSecondary, CircleShape)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(28.dp))
+                listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "touch", "0", "<").chunked(3).forEachIndexed { n, row ->
+                    if (n > 0) Spacer(Modifier.height(gap))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        row.forEach { k ->
+                            val digit = k.length == 1 && k[0].isDigit()
+                            val shown = k != "touch" || canTouch && mode == PinMode.VERIFY
+                            Box(
+                                modifier = Modifier
+                                    .size(key)
+                                    .then(if (digit) Modifier.glassBubble(CircleShape) else Modifier.clip(CircleShape))
+                                    .clickable(enabled = shown && !asking && (k == "touch" || !isLockedOut)) {
+                                        when (k) {
+                                            "<" -> entered = entered.dropLast(1)
+                                            "touch" -> PhoneFingerprint.ask(context, title) { store.sessionUnlocked = true; onSuccess() }
+                                            else -> press(k)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when {
+                                    digit -> Text(
+                                        k,
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal, fontSize = 30.sp),
+                                        color = if (isLockedOut) TextMuted else TextPrimary
+                                    )
+                                    k == "<" -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", tint = TextPrimary, modifier = Modifier.size(26.dp))
+                                    shown -> Icon(Icons.Rounded.Fingerprint, contentDescription = "Use fingerprint", tint = TextPrimary, modifier = Modifier.size(32.dp))
+                                }
                             }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary, fontWeight = FontWeight.SemiBold)
-            }
-            if (mode == PinMode.VERIFY) {
-                Text(
-                    text = "Forgot PIN? Clear the app's data in phone Settings to reset it.",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    color = TextMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.width(260.dp)
-                )
+                Spacer(Modifier.height(24.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mode == PinMode.VERIFY) Arrangement.SpaceBetween else Arrangement.Center) {
+                    if (mode == PinMode.VERIFY) TextButton(onClick = ::forgot, enabled = !asking) { Text("Forgot PIN?", color = TextSecondary, fontSize = 15.sp) }
+                    TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary, fontSize = 15.sp) }
+                }
             }
         }
+    }
+}
+
+/** The phone's own fingerprint check. */
+internal object PhoneFingerprint {
+    /** Replaced in tests. */
+    internal var available: (Context) -> Boolean = ::check
+    internal var prompt: (Context, String, () -> Unit) -> Unit = ::show
+
+    /** True when the phone has a fingerprint reader with a finger saved on it. */
+    fun ready(context: Context): Boolean = runCatching { available(context) }.getOrDefault(false)
+    fun ask(context: Context, title: String, onOk: () -> Unit) { runCatching { prompt(context, title, onOk) } }
+
+    private fun check(context: Context): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 29 || !context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT)) return false
+        val m = context.getSystemService(android.hardware.biometrics.BiometricManager::class.java) ?: return false
+        val ok = if (android.os.Build.VERSION.SDK_INT >= 30) m.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            else @Suppress("DEPRECATION") m.canAuthenticate()
+        return ok == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    private fun show(context: Context, title: String, onOk: () -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 29) return
+        val main = context.mainExecutor
+        val b = android.hardware.biometrics.BiometricPrompt.Builder(context).setTitle(title).setNegativeButton("Use PIN", main) { _, _ -> }
+        if (android.os.Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        b.build().authenticate(android.os.CancellationSignal(), main, object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) = onOk()
+        })
     }
 }
 
@@ -335,7 +406,8 @@ fun rememberGuardedSafeModeToggle(onUpdateSafeMode: (Boolean) -> Unit): (Boolean
     pending?.let { mode ->
         AdultPinDialog(
             mode = mode,
-            title = if (mode == PinMode.CREATE) "Set 18+ PIN" else "Unlock 18+",
+            title = if (mode == PinMode.CREATE) "Set 18+ PIN" else "18+ Zone",
+            fingerprint = true,
             onSuccess = {
                 pending = null
                 onUpdateSafeMode(false)

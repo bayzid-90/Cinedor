@@ -1165,6 +1165,7 @@ fun CinedorMainShell() {
                     onStreamExhausted = { failed, httpCode -> viewModel.fallbackToNextStream(failed, httpCode) },
                     onFetchEpisodeStreams = { it, se, ep -> viewModel.streamsForEpisode(it, se, ep) },
                     onFindVersions = { viewModel.versionsOf(it) },
+                    onDubsShown = viewModel::dubsShown,
                     onSwitchDub = { viewModel.switchDub(it) }
                 )
             }

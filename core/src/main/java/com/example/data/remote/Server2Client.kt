@@ -79,12 +79,16 @@ object Server2Client {
         return items(j)
     }
 
+    /** When this server last answered. */
+    @Volatile var answeredAt = 0L
+        private set
+
     private fun fetch(base: String, path: String): JSONObject? {
         val req = Request.Builder().url(base.trimEnd('/') + path).header("Accept", "application/json").build()
         return runCatching {
             http.newCall(req).execute().use { r ->
                 val body = r.body?.string().orEmpty()
-                if (!r.isSuccessful) null else JSONObject(body)
+                if (!r.isSuccessful) null else JSONObject(body).also { answeredAt = System.currentTimeMillis() }
             }
         }.getOrNull()
     }
@@ -362,6 +366,14 @@ object Server2Client {
         val s = TitleVersions.parse(title).season
         val a = s.substringBefore('-').toIntOrNull() ?: return true
         return season <= 0 || season in a..(s.substringAfter('-').toIntOrNull() ?: a)
+    }
+
+    /** True / false = this title has a post here or not; null when the server didn't answer. */
+    suspend fun has(item: MediaItem, isSeries: Boolean): Boolean? {
+        val asked = System.currentTimeMillis()
+        val hits = search(item.title.substringBefore(" (").substringBefore(" [").trim())
+        if (samePosts(hits, item.title, item.year, isSeries, if (isSeries) 1 else 0).isNotEmpty()) return true
+        return if (hits.isNotEmpty() || answeredAt >= asked) false else null
     }
 
     /** [quick] = the player's links are enough to start with; the download files (2 seconds more) come later. */

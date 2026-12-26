@@ -251,6 +251,22 @@ object Account {
         }
     }
 
+    /** Null when this Google sign-in is the signed-in account's own (nothing about the session changes), else what to say. */
+    suspend fun confirmGoogle(googleToken: String): String? = online {
+        val me = user ?: return@online "Please sign in first"
+        val r = google(googleToken)
+        val j = r.json
+        when {
+            !r.ok -> explain(r)
+            j.optString("localId") == me.uid -> null
+            else -> {
+                // Another Google account was picked: don't leave a new empty account behind.
+                if (j.optBoolean("isNewUser")) auth("delete", JSONObject().put("idToken", j.optString("idToken")))
+                "That's another account. Pick ${me.email}"
+            }
+        }
+    }
+
     private fun google(token: String) = auth(
         "signInWithIdp", JSONObject().put("postBody", "id_token=" + URLEncoder.encode(token, "UTF-8") + "&providerId=google.com")
             .put("requestUri", "http://localhost").put("returnSecureToken", true)

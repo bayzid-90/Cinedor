@@ -136,6 +136,7 @@ class HomeFeedDiskCache(dir: File) {
         .filter { com.example.data.remote.Server4Client.enabled || !it.source.equals("bdhd", ignoreCase = true) }
         .filter { com.example.data.remote.Server5Client.enabled || !it.source.equals("rtally", ignoreCase = true) }
         .filter { com.example.data.remote.Server6Client.enabled || !it.source.equals("filmsoo", ignoreCase = true) }
+        .filter { com.example.data.remote.Server7Client.enabled || !it.source.equals("fmxbd", ignoreCase = true) }
         .filter { com.example.data.remote.Server3Client.allowed || !it.source.equals("movienest", ignoreCase = true) }
 
     private fun readItems(arr: JSONArray?): List<MediaItem> { val src = arr
