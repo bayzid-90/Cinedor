@@ -12,6 +12,11 @@ object ServiceClip {
     private const val SHORTEST_SECONDS = 45
     private const val SMALLEST_BYTES = 3_000_000L
 
+    private val link = Regex("https?:[^\"\\s]+")
+
+    /** True when a server's answer holds the notice. */
+    fun isIn(answer: String): Boolean = link.findAll(answer).any { isOne(it.value.replace("\\/", "/")) }
+
     /** [seconds] and [bytes] are what the server says about the file; 0 when it says nothing. */
     fun isOne(url: String, seconds: Int = 0, bytes: Long = 0L): Boolean {
         val u = runCatching { URI(url.trim().substringBefore('?')) }.getOrNull() ?: return false

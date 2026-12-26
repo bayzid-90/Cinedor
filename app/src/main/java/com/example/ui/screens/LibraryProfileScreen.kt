@@ -418,7 +418,7 @@ fun LibraryProfileScreen(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "S${h.season} E${h.episode} • ${(h.progressFraction * 100).toInt()}%",
+                                        text = "${(h.progressFraction * 100).toInt()}%",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSecondary
                                     )

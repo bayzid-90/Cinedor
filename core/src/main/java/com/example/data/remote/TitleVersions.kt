@@ -318,6 +318,7 @@ object TitleVersions {
         item.source.equals("movienest", true) -> 3
         item.source.equals("bdhd", true) -> 4
         item.source.equals("rtally", true) -> 5
+        item.source.equals(Server6Client.SOURCE, true) -> 6
         else -> 1
     }
 
@@ -493,6 +494,7 @@ object TitleVersions {
         3 -> Server3Client.allowed
         4 -> Server4Client.allowed
         5 -> Server5Client.allowed
+        6 -> Server6Client.allowed
         else -> true
     }
 

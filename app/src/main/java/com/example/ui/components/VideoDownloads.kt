@@ -101,9 +101,10 @@ internal fun enqueueVideoDownloadFile(
 internal fun enqueueVideoDownloadRecord(
     context: Context,
     title: String,
-    option: StreamOption,
+    link: StreamOption,
     posterUrl: String = ""
 ): DownloadRecord? {
+    val option = link.copy(url = com.example.data.remote.FilePart.whole(link.url))
     return runCatching {
         val quality = option.quality.ifBlank { option.label }.ifBlank { "HD" }
         val fileName = "${safeFileName("$title [$quality]")}_${System.currentTimeMillis() % 100000}.${guessExtension(option)}"
@@ -119,9 +120,7 @@ internal fun enqueueVideoDownloadRecord(
             quality = quality,
             posterUrl = posterUrl,
             filePath = java.io.File(dir, fileName).absolutePath,
-            createdAt = System.currentTimeMillis(),
-            silentMs = if (QualityLadder.serverOf(option) == 3) SERVER3_SILENT_MS
-                else downloadSilentMs(option.url, headers["Referer"].orEmpty(), option.id)
+            createdAt = System.currentTimeMillis()
         )
         DownloadStore.add(context, record)
         record

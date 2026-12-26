@@ -856,22 +856,6 @@ fun ContinueWatchingCard(
                     )
                 }
             }
-            if (history.season > 0L && history.episode > 0L) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = "S${history.season} E${history.episode}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                        color = OnMediaText
-                    )
-                }
-            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

@@ -289,8 +289,13 @@ private fun ReelVideoPage(
                     }
             }
 
-            LaunchedEffect(isMuted) {
-                player.volume = if (isMuted) 0f else 1f
+            // Silent when muted, and in the first 3.5 seconds as every other video.
+            LaunchedEffect(player, isMuted) {
+                while (true) {
+                    val v = if (isMuted || player.currentPosition < com.example.ui.components.SilentStart.MS) 0f else 1f
+                    if (player.volume != v) player.volume = v
+                    kotlinx.coroutines.delay(50)
+                }
             }
 
             LaunchedEffect(isPausedByUser) {

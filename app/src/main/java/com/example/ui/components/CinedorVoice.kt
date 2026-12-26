@@ -334,21 +334,14 @@ fun CinedorVoiceSync(player: androidx.media3.common.Player?, enabled: Boolean) {
 }
 
 /**
- * Server 2 (MovieLinkBD) videos say "This video downloaded from movielinkbd.com" in their first seconds.
- * The voice is part of the video's own sound, so it can't be cut out: those first seconds play silent instead.
+ * Many files say a site's name ("This video downloaded from ...") in their first seconds. The voice is part
+ * of the video's own sound, so it can't be cut out: every video's first seconds play silent instead (not live channels).
  */
 object SilentStart {
-    const val SERVER2_MS = 3_500L
+    const val MS = 3_500L
     @Volatile var untilMs: Long = 0L
     fun volumeFor(player: androidx.media3.common.Player, wanted: Float): Float =
-        if (untilMs > 0L && player.currentPosition < untilMs) 0f else wanted
-
-    fun isServer2(stream: com.example.data.model.StreamOption): Boolean {
-        if (stream.label.contains("Live", ignoreCase = true)) return false
-        val u = stream.url.lowercase()
-        return stream.label.contains("Server 2", ignoreCase = true) || stream.id.startsWith("s2") ||
-            u.contains("movielinkbd") || u.contains("newcdn.autos") || u.contains("cinedor-server2")
-    }
+        if (untilMs > 0L && player.currentPosition < untilMs && !player.isCurrentMediaItemLive) 0f else wanted
 }
 
 /** Keeps the video silent while it is inside its first [silentMs] (also after a jump back or the next episode). */
@@ -359,7 +352,7 @@ fun SilentStartSync(player: androidx.media3.common.Player?, silentMs: Long) {
         SilentStart.untilMs = silentMs
         var muted = false
         fun check() {
-            if (player.currentPosition < silentMs) {
+            if (player.currentPosition < silentMs && !player.isCurrentMediaItemLive) {
                 if (player.volume != 0f) player.volume = 0f
                 muted = true
             } else if (muted) {

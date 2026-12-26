@@ -606,6 +606,11 @@ fun CinePulseVideoPlayer(
                 .build()
                 .apply {
                     val itemBuilder = MediaItem.Builder().setUri(Uri.parse(activeProfile.url))
+                    // A file with many episodes: only this episode's part of it plays (it starts at 0:00 and ends into the next one).
+                    com.example.data.remote.FilePart.of(stream.url)?.let { p ->
+                        itemBuilder.setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(p.startMs)
+                            .setEndPositionMs(if (p.endMs > 0) p.endMs else C.TIME_END_OF_SOURCE).build())
+                    }
                     when {
                         activeProfile.url.contains(".m3u8", ignoreCase = true) ||
                             stream.format.equals("HLS", ignoreCase = true) -> itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -649,8 +654,8 @@ fun CinePulseVideoPlayer(
     // The Cinedor voice line follows the first seconds of the video (see CinedorVoiceSync). Live channels stay quiet.
     CinedorVoiceSync(exoPlayer, enabled = !isWebViewMode && !stream.label.contains("Live", ignoreCase = true))
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
-    // Server 2 videos: the first 3.5 seconds play silent (their "downloaded from movielinkbd" voice).
-    SilentStartSync(exoPlayer, if (!isWebViewMode && SilentStart.isServer2(stream)) SilentStart.SERVER2_MS else 0L)
+    // Every video, from any server: the first 3.5 seconds play silent. Live channels keep their sound.
+    SilentStartSync(exoPlayer, if (!isWebViewMode && !stream.label.contains("Live", ignoreCase = true)) SilentStart.MS else 0L)
 
     // Quality lock: free users never go above the free limit (also in an HLS stream's auto mode).
     val qualityCap = PremiumAccess.maxQuality

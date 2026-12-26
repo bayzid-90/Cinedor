@@ -283,12 +283,26 @@ object CinedorCloud {
 
     // ------------------------------------------------------------ Premium (codes from the admin)
 
+    // With an account the plan lives there, see [com.example.ui.account.Plans]. What follows is for phones
+    // that used a code without one: it goes on counting here until it is brought to an account.
+
     /** Premium end time in ms (0 = free). Cached so the app knows offline too. */
     fun cachedPremiumUntil(context: Context): Long = prefs(context).getLong("premium_until", 0L)
+
+    fun phonePlan(context: Context): Plan = Plan.of(prefs(context).getString("premium_plan", null))
+
+    /** The code this phone used without an account, as long as it counts. */
+    fun phoneCode(context: Context): String? =
+        prefs(context).getString("premium_code", null)?.takeIf { it.isNotBlank() && cachedPremiumUntil(context) > System.currentTimeMillis() }
+
+    /** The code is in an account now: it stops counting for whoever else uses this phone. */
+    fun phoneCodeMoved(context: Context) =
+        prefs(context).edit().putBoolean("premium_moved", true).putLong("premium_until", 0L).remove("premium_code").apply()
 
     suspend fun refreshPremium(context: Context, force: Boolean = false): Long = withContext(Dispatchers.IO) {
         // Checked at most every 12 hours (every 2 hours while Premium is active), to save Firebase reads.
         val p0 = prefs(context)
+        if (p0.getBoolean("premium_moved", false)) return@withContext 0L
         val active = cachedPremiumUntil(context) > System.currentTimeMillis()
         val gap = if (active) 2 * 3600_000L else 12 * 3600_000L
         if (!force && System.currentTimeMillis() - p0.getLong("premium_checked_at", 0L) < gap) {
@@ -306,14 +320,18 @@ object CinedorCloud {
                 val dev = f?.optJSONObject("device")?.optString("stringValue").orEmpty()
                 if (dev.isNotBlank() && dev != deviceKey(context)) return@runCatching 0L.also {
                     prefs(context).edit().putLong("premium_until", 0L).apply()
-                    PremiumState.until = 0L
+                    com.example.ui.account.Plans.show(context)
                 }
                 val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
                 val startMs = runCatching { iso.parse(start.take(19))?.time }.getOrNull() ?: 0L
                 if (startMs > 0) startMs + days * 86_400_000L else 0L
             } else if (r.code == 404) 0L else cachedPremiumUntil(context)
             prefs(context).edit().putLong("premium_until", until).apply()
-            PremiumState.until = until
+            if (r.code in 200..299) JSONObject(r.body).optJSONObject("fields")?.let { f ->
+                prefs(context).edit().putString("premium_plan", f.optJSONObject("plan")?.optString("stringValue"))
+                    .putString("premium_code", f.optJSONObject("code")?.optString("stringValue")).apply()
+            }
+            com.example.ui.account.Plans.show(context)
             until
         }.getOrDefault(cachedPremiumUntil(context))
     }
@@ -352,6 +370,7 @@ object CinedorCloud {
             val days = f?.optJSONObject("days")?.optString("integerValue")?.toLongOrNull() ?: 0L
             if (days <= 0) return@runCatching false to "This code isn't valid"
             val used = f?.optJSONObject("used")?.optBoolean("booleanValue") == true
+            val plan = Plan.of(f?.optJSONObject("plan")?.optString("stringValue"))
             val usedDevice = f?.optJSONObject("usedDevice")?.optString("stringValue").orEmpty()
             val usedAt = f?.optJSONObject("usedAt")?.optString("timestampValue").orEmpty()
             val root = "projects/$PROJECT/databases/(default)/documents"
@@ -373,7 +392,7 @@ object CinedorCloud {
                         JSONObject()
                             .put("code", str(code))
                             .put("days", JSONObject().put("integerValue", days.toString()))
-                            .put("device", str(device))
+                            .put("device", str(device)).put("plan", str(plan.wire))
                             .put("start", JSONObject().put("timestampValue", usedAt))))
                 )
             } else {
@@ -394,7 +413,7 @@ object CinedorCloud {
                             JSONObject()
                                 .put("code", str(code))
                                 .put("days", JSONObject().put("integerValue", days.toString()))
-                                .put("device", str(device))))
+                                .put("device", str(device)).put("plan", str(plan.wire))))
                         .put("updateTransforms", JSONArray().put(JSONObject().put("fieldPath", "start").put("setToServerValue", "REQUEST_TIME")))
                 )
             }
@@ -404,11 +423,12 @@ object CinedorCloud {
                 return@runCatching false to
                     if (used) "Couldn't restore Premium on this phone. Try again." else "Couldn't activate the code. Try again."
             }
+            prefs(context).edit().remove("premium_moved").apply()
             val until = refreshPremium(context, force = true)
             when {
                 used && until <= System.currentTimeMillis() -> false to "This code has already expired."
-                used -> true to "Premium restored on this phone 🎉"
-                else -> true to "Premium activated for $days days 🎉"
+                used -> true to "${plan.label} is back on this phone"
+                else -> true to (if (plan == Plan.LIFETIME) "Lifetime is on" else "${plan.label} is on for $days days")
             }
         }.getOrDefault(false to "Something went wrong. Try again.")
     }

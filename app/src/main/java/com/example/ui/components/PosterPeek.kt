@@ -100,7 +100,7 @@ object PosterPeek {
             it.url.startsWith("http") &&
                 !it.format.equals(com.example.data.remote.Server3Client.FORMAT_WEB, true) &&
                 !it.format.equals(com.example.data.remote.Server4Client.FORMAT_PAGE, true) &&
-                QualityLadder.serverOf(it) != 4
+                QualityLadder.serverOf(it) != 4 && com.example.data.remote.FilePart.of(it.url) == null
         }
         if (playable.isEmpty()) return null
         val original = AudioLangs.originalFirst(playable) { downloadLangOf(it) }

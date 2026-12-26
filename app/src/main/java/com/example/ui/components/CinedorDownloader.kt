@@ -186,13 +186,18 @@ object CinedorDownloader {
         startNext(context)
     }
 
-    /** Downloads run one file at a time: starts the oldest waiting one when nothing is running. */
+    /** How many files may download at the same time: one, more with a plan. */
+    internal val atOnce: Int get() = PremiumState.plan.downloads
+
+    /** Starts the oldest waiting downloads until as many run as the user's plan allows. */
     private fun startNext(context: Context) {
         val next = synchronized(this) {
-            if (jobs.values.any { it.isActive }) return
-            tasks.values.filter { it.state == DownloadState.QUEUED }.maxByOrNull { it.id } // ids are -time: max = oldest
-        } ?: return
-        start(context, next.id)
+            val room = atOnce - jobs.values.count { it.isActive }
+            if (room <= 0) return
+            tasks.values.filter { it.state == DownloadState.QUEUED && jobs[it.id]?.isActive != true }
+                .sortedByDescending { it.id }.take(room) // ids are -time: biggest = oldest
+        }
+        next.forEach { start(context, it.id) }
     }
 
     fun hasActive(context: Context): Boolean {
@@ -260,8 +265,8 @@ object CinedorDownloader {
         val t = tasks[id] ?: return
         synchronized(this) {
         if (jobs[id]?.isActive == true) return
-        // Only one file downloads at a time; the rest wait as QUEUED and start in turn.
-        if (jobs.any { (k, j) -> k != id && j.isActive }) return
+        // The rest wait as QUEUED and start in turn.
+        if (jobs.count { (k, j) -> k != id && j.isActive } >= atOnce) return
         jobs[id] = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             if (AppSettings.wifiOnlyDownloads && isMetered(app)) {
                 t.state = DownloadState.PAUSED

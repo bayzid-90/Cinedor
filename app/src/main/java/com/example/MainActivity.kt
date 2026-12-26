@@ -612,33 +612,15 @@ fun CinedorMainShell() {
     if (com.example.ui.components.PremiumCta.open) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { com.example.ui.components.PremiumCta.open = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .glassBackground()
-                    .statusBarsPadding()
-            ) {
-                Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
-                        androidx.compose.material3.IconButton(onClick = { com.example.ui.components.PremiumCta.open = false }) {
-                            androidx.compose.material3.Icon(
-                                androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back",
-                                tint = com.example.ui.theme.TextPrimary
-                            )
-                        }
-                        androidx.compose.material3.Text(
-                            "Premium",
-                            color = com.example.ui.theme.TextPrimary,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
-                            fontSize = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp)
-                        )
-                    }
-                    com.example.ui.components.PremiumPage()
-                }
-            }
+            com.example.ui.card.PremiumScreen(
+                posters = remember(homeState.feedState) {
+                    (homeState.feedState as? UiState.Success)?.data?.let { it.trendingItems + it.banners }.orEmpty()
+                        .filter { "Adult" !in it.genres && !com.example.data.remote.CinePulseJsonParser.isAdult(it) }.map { it.posterUrl }.filter { it.isNotBlank() }.distinct().take(12)
+                },
+                onBack = { com.example.ui.components.PremiumCta.open = false }
+            )
         }
     }
     // Download notifications (progress, speed, complete) while the app is open.

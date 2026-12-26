@@ -46,7 +46,7 @@ class MeHomeTest {
     private fun admin(json: String) = set(RemoteConsole, "config", ConsoleSource.parse(json))
 
     @Before @After fun clean() {
-        AppSettings.load(ctx); AppSettings.reset(ctx); set(RemoteConsole, "config", null); user(null); PremiumState.until = 0
+        AppSettings.load(ctx); AppSettings.reset(ctx); admin("""{"plans":{"enabled":true}}"""); user(null); PremiumState.until = 0
         ctx.getSharedPreferences("cinedor_admin", 0).edit().clear().commit()
     }
     private fun show(history: List<WatchHistoryItem> = films, wide: List<String> = emptyList(), bar: Boolean = false) = rule.setContent {
@@ -121,6 +121,8 @@ class MeHomeTest {
         assertEquals("CD 104 286", (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip!!.getItemAt(0).text.toString())
         rule.onNodeWithContentDescription("Edit").performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Account").onFirst().assertExists(); home().assertDoesNotExist()
     }
+
+    @Test fun premiumSwitchedOff() { admin("{}"); show(); rule.onNodeWithTag("me_premium_banner").assertDoesNotExist() }
 
     @Test fun premiumActive() { PremiumState.until = Long.MAX_VALUE; show(); rule.onNodeWithText("Upgrade").assertDoesNotExist(); rule.onNodeWithText("View").assertExists() }
 

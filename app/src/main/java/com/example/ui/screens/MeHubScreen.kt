@@ -288,6 +288,11 @@ fun MeHubScreen(
         return
     }
 
+    if (page == MePage.PREMIUM) {
+        com.example.ui.card.PremiumScreen(posters, onBack = { page = MePage.HUB }, bottom = 104.dp)
+        return
+    }
+
     // Settings has its own pages, with a film picture on top.
     if (page == MePage.SETTINGS) {
         SettingsScreen(
@@ -427,7 +432,7 @@ fun MeHubScreen(
             MePage.ABOUT -> AboutPage(onOpenAdmin = { page = MePage.ADMIN })
             MePage.ADMIN -> AdminGate(onLeave = { page = MePage.HUB })
             MePage.FEEDBACK -> FeedbackPage()
-            MePage.PREMIUM -> com.example.ui.components.PremiumPage()
+            MePage.PREMIUM -> Unit
             MePage.AI -> Unit
             MePage.ADULT -> Unit
             MePage.MUSIC -> Unit

@@ -184,6 +184,9 @@ internal fun withEnglish(all: List<CaptionTrack>, chosen: List<CaptionTrack>): L
 }
 
 /** Downloads that keep going after the sheet closes (episode batches, subtitles). */
+/** "Full season" / "Episode 41-48": what a file with many episodes holds. */
+internal fun seasonFileName(o: StreamOption): String = Regex("^(Full season|Episode [\\d-]+)").find(o.label)?.value ?: "Full season"
+
 internal object DownloadJobs {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -199,7 +202,10 @@ internal object DownloadJobs {
         subtitles: List<CaptionTrack>
     ): Boolean {
         val app = context.applicationContext
-        val path = enqueueVideoDownloadFile(app, title, option, posterUrl) ?: return false
+        // One file with the whole season: named after the season, not the episode it was opened from.
+        val name = if (com.example.data.remote.FilePart.of(option.url) == null) title
+            else title.replace(Regex("(?i)[\\s•·-]*(S\\d+)\\s*E\\d+.*$"), " $1") + " · " + seasonFileName(option)
+        val path = enqueueVideoDownloadFile(app, name, option, posterUrl) ?: return false
         DownloadNotifier.ensureRunning(app)
         if (subtitles.isNotEmpty()) scope.launch { SubtitleSidecars.save(path, subtitles) }
         return true
@@ -224,15 +230,21 @@ internal object DownloadJobs {
         scope.launch {
             var ok = 0
             var failed = 0
+            val seasonFiles = HashSet<String>()
             for ((s, e, name) in episodes) {
                 val got = known[s to e]?.takeIf { it.first.isNotEmpty() }
                     ?: runCatching { fetch(s, e) }.getOrNull()
                     ?: (emptyList<StreamOption>() to emptyList())
                 val files = com.example.data.remote.QualityPlan.toSave(got.first).filter { it.isDownloadable() && !PremiumAccess.isLocked(it) }
+                    // An episode's own file before one that holds the whole season.
+                    .let { l -> l.filter { com.example.data.remote.FilePart.of(it.url) == null }.ifEmpty { l } }
                 val inLang = files.filter { downloadLangOf(it) == language }.ifEmpty { files }
                 val pick = QualityLadder.pick(inLang, qualityValue)
                 if (pick == null) { failed++; continue }
-                val epTitle = buildString {
+                // The whole season is one file: saved once, however many of its episodes were ticked.
+                val season = com.example.data.remote.FilePart.of(pick.url) != null
+                if (season && !seasonFiles.add(com.example.data.remote.FilePart.whole(pick.url))) { ok++; continue }
+                val epTitle = if (season) "$showTitle S$s · ${seasonFileName(pick)}" else buildString {
                     append(showTitle)
                     append(" S").append(s).append("E").append(e)
                     if (name.isNotBlank()) append(" · ").append(name)
@@ -613,6 +625,7 @@ internal fun MovieDownloadBody(
                 )
                 Text(
                     listOf(
+                        if (com.example.data.remote.FilePart.of(ch.stream.url) != null) seasonFileName(ch.stream) else "",
                         ch.stream.format.ifBlank { "mp4" }.uppercase(),
                         if (server != 1) ch.stream.audioLanguage else "",
                         if (PremiumAccess.isLocked(ch.stream)) "Premium" else ""

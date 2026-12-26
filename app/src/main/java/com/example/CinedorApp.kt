@@ -20,8 +20,8 @@ class CinedorApp : Application() {
         com.example.ui.components.NotificationInbox.load(this)
         com.example.ui.components.QuickAccessNotification.load(this)
         com.example.ui.components.CinedorPush.start(this)
-        com.example.ui.components.PremiumState.load(this)
         com.example.ui.account.Account.load(this)
+        com.example.ui.components.PremiumState.load(this)
         com.example.data.remote.MultiNet.start(this)
         // Country / phone stats for the admin, and "your problem is fixed" notices.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
@@ -32,9 +32,9 @@ class CinedorApp : Application() {
             runCatching { com.example.ui.components.CinedorCloud.refreshPremium(this@CinedorApp) }
             runCatching {
                 kotlinx.coroutines.delay(6000) // let the admin settings load first
-                val sys = com.example.ui.components.RemoteConsole.config?.premiumSystem
+                val config = com.example.ui.components.RemoteConsole.config
                 runCatching { com.example.ui.account.Account.syncIfDue(this@CinedorApp) }
-                if (sys?.enabled == true) com.example.ui.components.CinedorCloud.syncReferral(this@CinedorApp, sys.referralDays)
+                if (config?.plans?.enabled == true) com.example.ui.components.CinedorCloud.syncReferral(this@CinedorApp, config.premiumSystem.referralDays)
             }
         }
     }

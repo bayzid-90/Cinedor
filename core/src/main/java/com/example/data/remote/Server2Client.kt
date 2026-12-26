@@ -165,15 +165,23 @@ object Server2Client {
     }
 
     suspend fun search(query: String): List<MediaItem> = withContext(Dispatchers.IO) {
-        if (query.isBlank()) emptyList() else items(get("/search?q=" + URLEncoder.encode(query.trim(), "UTF-8")))
+        val q = query.trim()
+        searchCache[q]?.let { (t, l) -> if (System.currentTimeMillis() - t < 600_000) return@withContext l }
+        if (q.isEmpty()) emptyList() else items(get("/search?q=" + URLEncoder.encode(q, "UTF-8"))).also {
+            if (searchCache.size > 200) searchCache.clear()
+            if (it.isNotEmpty()) searchCache[q] = System.currentTimeMillis() to it
+        }
     }
+
+    /** Kept for 10 minutes: every episode of a series asks for the same name. */
+    private val searchCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<MediaItem>>>()
 
     private val detailCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Detail>>()
 
     /** Title page, kept for 10 minutes so switching episodes doesn't download it again. */
     suspend fun detail(path: String): Detail? {
         detailCache[path]?.let { (t, d) -> if (System.currentTimeMillis() - t < 600_000) return d }
-        return detailFresh(path)?.also { detailCache[path] = System.currentTimeMillis() to it }
+        return detailFresh(path)
     }
 
     private suspend fun detailFresh(path: String): Detail? = withContext(Dispatchers.IO) {
@@ -220,6 +228,8 @@ object Server2Client {
             EpisodeInfo(season = se, episode = ep, title = o.optString("title").ifBlank { "Episode $ep" })
         }.distinctBy { it.season to it.episode }
         Detail(j.optString("title"), j.optString("poster"), j.optString("synopsis"), referer, streams, episodes, paths, epStreams)
+            // Kept here, so a long series' page that came just too late is there for the next try.
+            .also { detailCache[path] = System.currentTimeMillis() to it }
     }
 
     /**
@@ -300,6 +310,7 @@ object Server2Client {
     /** A title's name without year, season or bracket parts, for matching across servers. */
     fun matchName(title: String): String = title.lowercase()
         .replace(Regex("\\[[^\\]]*\\]|\\([^)]*\\)"), " ")
+        .replace(Regex("\\b(seasons? ?|s)\\d{1,2} ?[-–] ?(s|season ?)?\\d{1,2}\\b"), " ")
         .replace(Regex("\\b(s\\d{1,2}(e\\d{1,3})?|season \\d+|ep(isode)? ?\\d+.*|complete|completed|hindi|bangla|dubbed|dual audio|web.?series|19\\d{2}|20\\d{2})\\b"), " ")
         .replace(Regex("[^a-z0-9\\u0980-\\u09ff]+"), " ")
         .trim()
@@ -317,7 +328,44 @@ object Server2Client {
      */
     data class Copy(val streams: List<StreamOption>, val sure: Boolean)
 
-    suspend fun copyByTitle(title: String, year: String, isSeries: Boolean, season: Int, episode: Int): Copy {
+    /** The post that is this title: a film for a film, and for an episode a series that holds its season. */
+    fun samePost(hits: List<MediaItem>, title: String, year: String, isSeries: Boolean, season: Int): MediaItem? =
+        samePosts(hits, title, year, isSeries, season).firstOrNull()
+
+    /** The best first; a season cut in two ("Season 5 Vol Part 1", "Part 2") gives both. */
+    private fun samePosts(hits: List<MediaItem>, title: String, year: String, isSeries: Boolean, season: Int): List<MediaItem> {
+        val half = Regex("\\b(vol(ume)?|part)\\b( \\d+)?")
+        fun lastSeason(t: String) = TitleVersions.parse(t).season.substringAfterLast('-').toIntOrNull() ?: 0
+        fun nameOf(t: String) = matchName(t).let { if (isSeries && lastSeason(t) > 0) it.replace(half, " ").replace(Regex(" +"), " ").trim() else it }
+        val name = nameOf(title)
+        val compact = name.replace(" ", "")
+        fun seriesPost(h: MediaItem) = kindOf(h) != "movies" || h.mediaType == MediaCategoryType.SERIES || TitleVersions.parse(h.title).season.isNotEmpty()
+        fun kindOk(h: MediaItem) = if (isSeries) seriesPost(h) && holdsSeason(h.title, season) else !seriesPost(h) || (year.isNotBlank() && h.year == year)
+        // A series is dated by its first season in one place and by its newest in another.
+        fun yearOk(h: MediaItem) = year.isBlank() || h.year.isBlank() || h.year == year ||
+            (isSeries && ((lastSeason(title) > 1 && h.year < year) || (lastSeason(h.title) > 1 && h.year > year)))
+        val fits = hits.filter { yearOk(it) && kindOk(it) }
+            // A post that names the season goes before one that doesn't.
+            .sortedByDescending { isSeries && lastSeason(it.title) > 0 }
+        // 1) exact name, 2) same letters ignoring spaces ("spider man" / "spiderman"), 3) films only: same year and
+        // one name starts with the other. (A series' longer name is another title: "S.W.A.T.: Under Siege".)
+        return fits.filter { nameOf(it.title) == name }
+            .ifEmpty { fits.filter { nameOf(it.title).replace(" ", "") == compact } }
+            .ifEmpty { fits.filter { h ->
+                val hn = matchName(h.title).replace(" ", "")
+                !isSeries && year.isNotBlank() && h.year == year && compact.length >= 4 && hn.length >= 4 && (hn.startsWith(compact) || compact.startsWith(hn))
+            } }
+    }
+
+    /** False only when the name says other seasons ("S05", "S01-S03"). */
+    fun holdsSeason(title: String, season: Int): Boolean {
+        val s = TitleVersions.parse(title).season
+        val a = s.substringBefore('-').toIntOrNull() ?: return true
+        return season <= 0 || season in a..(s.substringAfter('-').toIntOrNull() ?: a)
+    }
+
+    /** [quick] = the player's links are enough to start with; the download files (2 seconds more) come later. */
+    suspend fun copyByTitle(title: String, year: String, isSeries: Boolean, season: Int, episode: Int, quick: Boolean = false): Copy {
         val none = Copy(emptyList(), false)
         if (!enabled) return none
         val name = matchName(title)
@@ -326,26 +374,24 @@ object Server2Client {
         var hits = runCatching { search(q1) }.getOrDefault(emptyList())
         // Nothing found with the raw title: try the cleaned name (no year / language words).
         if (hits.isEmpty() && name != q1.lowercase()) hits = runCatching { search(name) }.getOrDefault(emptyList())
-        fun kindOk(h: MediaItem) = (kindOf(h) != "movies") == isSeries || (h.mediaType == MediaCategoryType.SERIES) == isSeries ||
-            (year.isNotBlank() && h.year == year)
-        fun yearOk(h: MediaItem) = year.isBlank() || h.year.isBlank() || h.year == year
-        val compact = name.replace(" ", "")
-        // 1) exact name, 2) same letters ignoring spaces ("spider man" / "spiderman"), 3) same year and one name starts with the other.
-        val best = hits.firstOrNull { h -> matchName(h.title) == name && yearOk(h) && kindOk(h) }
-            ?: hits.firstOrNull { h -> matchName(h.title).replace(" ", "") == compact && yearOk(h) && kindOk(h) }
-            ?: hits.firstOrNull { h ->
-                val hn = matchName(h.title).replace(" ", "")
-                year.isNotBlank() && h.year == year && kindOk(h) && compact.length >= 4 && hn.length >= 4 &&
-                    (hn.startsWith(compact) || compact.startsWith(hn))
-            }
-            ?: return none
+        val best = samePosts(hits, title, year, isSeries, season).take(4).firstOrNull { !isSeries || holdsEpisode(it, season, episode) } ?: return none
         // The movie's own 480p / 720p / 1080p / 4K files come together with the player's links.
         return kotlinx.coroutines.coroutineScope {
             val own = async { runCatching { streams(best, season, episode) }.getOrDefault(emptyList()) }
+            if (quick && own.await().isNotEmpty()) return@coroutineScope Copy(own.await(), isSameVideo(best, title, year, isSeries, season, episode))
             val files = async { runCatching { qualities(best, season, episode) }.getOrDefault(emptyList()) }
             val links = (own.await() + files.await()).distinctBy { it.url }
             Copy(links, links.isNotEmpty() && isSameVideo(best, title, year, isSeries, season, episode))
         }
+    }
+
+    /** The episode must be in the post's own list. A post that starts counting at another season only counts when it can't be mistaken. */
+    private suspend fun holdsEpisode(post: MediaItem, season: Int, episode: Int): Boolean {
+        val d = detail(post.detailPath.ifBlank { post.id }) ?: return false
+        val listed = d.episodes.map { it.season to it.episode }
+        if (listed.isEmpty() || (season to episode) in listed) return listed.isNotEmpty()
+        val named = TitleVersions.parse(post.title).season == season.toString()
+        return (named || season == 1) && listed.map { it.first }.distinct().size == 1 && listed.any { it.second == episode }
     }
 
     private suspend fun isSameVideo(found: MediaItem, title: String, year: String, isSeries: Boolean, season: Int, episode: Int): Boolean {

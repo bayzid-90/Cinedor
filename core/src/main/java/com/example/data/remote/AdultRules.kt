@@ -32,7 +32,7 @@ object AdultRules {
     }
 
     /** Servers whose 18+ list is the site's own, newest post first (the others only answer searches). */
-    private val newestFirst = listOf(Server4Client.SOURCE, Server5Client.SOURCE, Server3Client.SOURCE)
+    private val newestFirst = listOf(Server6Client.SOURCE, Server4Client.SOURCE, Server5Client.SOURCE, Server3Client.SOURCE)
 
     /**
      * The latest additions: one from each site's own list in turn, in the order the sites added them.

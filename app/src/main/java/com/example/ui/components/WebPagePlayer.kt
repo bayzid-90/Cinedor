@@ -79,7 +79,7 @@ import com.example.ui.theme.MediaTextSecondary as TextSecondary
 import kotlinx.coroutines.delay
 
 /** How long a Server 3 video stays silent at its start (the site's voice line there). */
-const val SERVER3_SILENT_MS = 3_500L
+const val SERVER3_SILENT_MS = SilentStart.MS
 
 /** Name of the message channel between the page's frames and the app. */
 private const val PORT = "CinedorS3Port"

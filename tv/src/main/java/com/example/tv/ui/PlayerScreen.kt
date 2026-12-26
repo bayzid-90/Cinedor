@@ -98,6 +98,11 @@ fun PlayerScreen(
             .build()
             .apply {
                 val builder = MediaItem.Builder().setUri(Uri.parse(stream.url))
+                // A file with many episodes: only this episode's part of it plays.
+                com.example.data.remote.FilePart.of(stream.url)?.let { p ->
+                    builder.setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(p.startMs)
+                        .setEndPositionMs(if (p.endMs > 0) p.endMs else androidx.media3.common.C.TIME_END_OF_SOURCE).build())
+                }
                 when {
                     stream.url.contains(".m3u8", true) || stream.format.equals("HLS", true) ->
                         builder.setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -145,6 +150,16 @@ fun PlayerScreen(
             if (!req.isLive && player.duration > 0) onProgress(player.currentPosition, player.duration)
             player.removeListener(listener)
             player.release()
+        }
+    }
+
+    // Every video's first 3.5 seconds play silent (sites put a voice line there). Live channels keep their sound.
+    LaunchedEffect(player) {
+        if (req.isLive) return@LaunchedEffect
+        while (true) {
+            val v = if (player.currentPosition < 3_500L && !player.isCurrentMediaItemLive) 0f else 1f
+            if (player.volume != v) player.volume = v
+            delay(50)
         }
     }
 

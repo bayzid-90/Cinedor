@@ -665,12 +665,18 @@ class MovieBoxDirectClient {
         val known = given.isNotBlank() && !given.equals("movie", ignoreCase = true)
         val path = if (known) given else (lookUpDetailPath(subjectId, lang) ?: given)
         val first = getStreamsFor(subjectId, path, se, ep, lang)
-        if (first.first.isNotEmpty() || !known) return first
+        // Its notice instead of a video is a clear "no": asking again gives the same, only later.
+        if (first.first.isNotEmpty() || !known || onlyNotice(subjectId)) return first
         // The name we had gave nothing: ask MovieBox for the current one and try once more.
         val fresh = lookUpDetailPath(subjectId, lang)
         if (fresh.isNullOrBlank() || fresh == path) return first
         return getStreamsFor(subjectId, fresh, se, ep, lang)
     }
+
+    /** Titles MovieBox last answered with only its own notice (see [ServiceClip]). */
+    private val noticeOnly = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun onlyNotice(subjectId: String): Boolean = subjectId in noticeOnly
 
     private val detailPathCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -705,6 +711,7 @@ class MovieBoxDirectClient {
             "streamSignType" to "1"
         )
 
+        var notice = false
         // Query /subject/play and /subject/download in parallel using verified upstream Referer: https://movie-box.co/
         val playDeferred = async {
             runCatching {
@@ -715,6 +722,7 @@ class MovieBoxDirectClient {
                     referer = detailReferer,
                     useRealIp = false
                 )
+                if (ServiceClip.isIn(body)) notice = true
                 val (raw, caps) = CinePulseJsonParser.parseStreams(body)
                 attachPlaybackHeaders(raw, subjectId, cleanPath, "https://movie-box.co/") to caps
             }.getOrNull()
@@ -729,6 +737,7 @@ class MovieBoxDirectClient {
                     referer = detailReferer,
                     useRealIp = false
                 )
+                if (ServiceClip.isIn(body)) notice = true
                 val (raw, caps) = CinePulseJsonParser.parseStreams(body)
                 attachPlaybackHeaders(
                     raw.map { it.copy(label = "${it.quality} • Fast CDN") },
@@ -759,6 +768,7 @@ class MovieBoxDirectClient {
         }
 
         val streams = allStreams.distinctBy { it.url }
+        if (streams.isEmpty() && notice) noticeOnly.add(subjectId) else noticeOnly.remove(subjectId)
         val captions = allCaptions.distinctBy { it.url }
         streams to captions
     }

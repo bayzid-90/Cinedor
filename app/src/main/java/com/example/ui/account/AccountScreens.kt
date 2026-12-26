@@ -122,7 +122,7 @@ fun UserIdCard(u: AccountUser, onClick: (() -> Unit)?, onPhoto: (() -> Unit)? = 
                 Text(u.email, color = Color.White.copy(alpha = 0.72f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (premium) Text(
-                "Premium", color = Color(0xFF2E1F06), fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
+                com.example.ui.components.PremiumState.plan.label, color = Color(0xFF2E1F06), fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
                 modifier = Modifier.clip(CircleShape).background(Color(0xFFF5C451)).padding(horizontal = 11.dp, vertical = 5.dp)
             )
         }
@@ -430,7 +430,7 @@ fun AccountPage(onSignedOut: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(bottom = 30.dp)) {
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Text("Choose a phone to sign out", color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 23.sp))
-                Text("This account can be on ${Account.config.phones} ${if (Account.config.phones == 1) "phone" else "phones"} at a time.", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+                Text("This account can be on ${Account.maxPhones()} ${if (Account.maxPhones() == 1) "phone" else "phones"} at a time.", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
             }
             Card {
                 full.forEachIndexed { i, ph ->
@@ -461,7 +461,7 @@ fun AccountPage(onSignedOut: () -> Unit) {
             }
             if (Account.save != Account.Save.SAVING) SmallButton("Save now", "save_now") { run { Account.sync(context); null } }
         }
-        Label("Your phones", "${u.phones.size} of ${maxOf(Account.config.phones, u.phones.size)}")
+        Label("Your phones", "${u.phones.size} of ${maxOf(Account.maxPhones(), u.phones.size)}")
         val here = remember { Account.phoneKey(context) }
         Card {
             if (u.phones.isEmpty()) Line(Icons.Rounded.PhoneAndroid, "This phone", "Shows here after the first save")
@@ -512,7 +512,8 @@ fun AccountPage(onSignedOut: () -> Unit) {
             var password by remember { mutableStateOf("") }
             Ask(
                 "Delete your account?",
-                "Your user ID, saved list and progress will be gone for good. What is on this phone stays." + if (u.provider == "google") " Google will ask you to confirm." else "",
+                "Your user ID, saved list and progress will be gone for good. What is on this phone stays." +
+                    (Plans.owned?.takeIf { it.active }?.let { " Your ${it.plan.label} plan ends too, and its code can't be used again." } ?: "") + if (u.provider == "google") " Google will ask you to confirm." else "",
                 "Delete", { ask = "" }, {
                     if (u.provider == "email" && password.isBlank()) toast(context, "Enter your password") else {
                         ask = ""

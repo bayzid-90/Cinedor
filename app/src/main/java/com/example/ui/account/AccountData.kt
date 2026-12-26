@@ -13,12 +13,15 @@ import java.util.zip.GZIPOutputStream
 data class AccountData(
     val list: Map<String, WatchlistItem> = emptyMap(),
     val history: Map<String, WatchHistoryItem> = emptyMap(),
-    val settings: String = ""
+    val settings: String = "",
+    /** One short mark per title ever watched: the number on the Fan Card, which clearing the history doesn't lower. */
+    val seen: Set<String> = emptySet()
 ) {
     /** The newest titles only, so one account always fits in one Firebase document. */
     fun capped() = copy(
         list = list.values.sortedByDescending { it.updatedAtMillis }.take(MAX_LIST).associateBy { it.id },
-        history = history.values.sortedByDescending { it.updatedAtMillis }.take(MAX_HISTORY).associateBy { it.id }
+        history = history.values.sortedByDescending { it.updatedAtMillis }.take(MAX_HISTORY).associateBy { it.id },
+        seen = if (seen.size <= MAX_SEEN) seen else seen.sorted().take(MAX_SEEN).toSet()
     )
 
     /** Compact text for Firebase: short JSON, zipped. */
@@ -34,6 +37,7 @@ data class AccountData(
                 put(JSONArray(listOf(it.id, it.contentId, it.title, it.posterUrl, it.mediaType, it.source, it.season, it.episode, it.positionMs, it.durationMs, it.updatedAtMillis)))
             }
         })
+        o.put("w", seen.sorted().joinToString(" "))
         val out = ByteArrayOutputStream()
         GZIPOutputStream(out).use { it.write(o.toString().toByteArray()) }
         return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
@@ -42,6 +46,10 @@ data class AccountData(
     companion object {
         const val MAX_LIST = 1000
         const val MAX_HISTORY = 200
+        const val MAX_SEEN = 5000
+
+        fun mark(id: String): String = Integer.toString(id.hashCode(), 36)
+
         /** Unzipped size nobody reaches honestly; stops a damaged document from filling the memory. */
         private const val MAX_BYTES = 4_000_000
 
@@ -68,7 +76,8 @@ data class AccountData(
                     WatchHistoryItem(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5),
                         it.getInt(6), it.getInt(7), it.getLong(8), it.getLong(9), it.getLong(10))
                 }.associateBy { it.id },
-                settings = o.optString("s")
+                settings = o.optString("s"),
+                seen = o.optString("w").split(' ').filter { it.isNotBlank() }.toSet()
             )
         }.getOrNull()
 

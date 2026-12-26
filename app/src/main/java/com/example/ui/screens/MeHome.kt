@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Feedback
@@ -175,7 +176,14 @@ internal fun MeHome(
             FilmOnTop(film, Modifier.fillMaxWidth().height(sheetTop + 90.dp)) { if (at < films.lastIndex) at++ }
             Head(history.size, listCount, doors, Modifier.fillMaxWidth().height(sheetTop).padding(top = statusBar))
             Sheet(Modifier.padding(top = sheetTop)) {
-                if (RemoteConsole.on(AppSections.PREMIUM)) PremiumCard(PremiumState.isActive, doors.premium)
+                // The admin's one switch for plans: off = nothing about Premium here, except for who already has it.
+                val premium = RemoteConsole.on(AppSections.PREMIUM) && (RemoteConsole.config?.plans?.enabled == true || PremiumState.isActive)
+                val member = Account.user.takeIf { Account.config.enabled }
+                if (member != null) {
+                    com.example.ui.card.FanCardOnMe(member, history, doors.premium.takeIf { premium }, Modifier.padding(bottom = 12.dp))
+                    if (premium && com.example.ui.card.cardPlan() == com.example.ui.components.Plan.FREE) GoPremium(doors.premium)
+                } else if (premium) PremiumCard(PremiumState.isActive, doors.premium)
+                if (member == null && com.example.ui.card.signInReady()) FreeCard(doors.signIn)
                 ContinueRow(continueFilm(history), doors)
                 Circles(doors)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -383,6 +391,23 @@ private fun Sheet(modifier: Modifier, content: @Composable () -> Unit) {
 
 private val Ink = Color(0xFF3A2506)
 
+/** The same gold, one line high: the Fan Card stands right above it. */
+@Composable
+private fun GoPremium(onClick: () -> Unit) = Row(
+    Modifier.padding(bottom = 12.dp).fillMaxWidth().height(54.dp).clip(CircleShape)
+        .background(Brush.linearGradient(0f to Color(0xFFFFF6DC), 0.38f to Color(0xFFFBDDA0), 0.72f to Color(0xFFF2BE6A), 1f to Color(0xFFFFE9BD)))
+        .border(1.3.dp, Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.55f))), CircleShape)
+        .clickable(onClick = onClick).padding(start = 20.dp, end = 14.dp).testTag("me_premium_banner"),
+    verticalAlignment = Alignment.CenterVertically
+) {
+    Text("Go Premium", color = Ink, modifier = Modifier.weight(1f), style = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 19.sp))
+    Image(rememberVectorPainter(Crown), contentDescription = null, modifier = Modifier.size(width = 46.dp, height = 42.dp).rotate(9f))
+}
+
+/** For guests: where their own card would stand. */
+@Composable
+private fun FreeCard(onClick: () -> Unit) = Frame(Icons.Rounded.ConfirmationNumber, "Your free Fan Card", "Sign in to get it", onClick = onClick, modifier = Modifier.padding(bottom = 12.dp).testTag("me_free_card"))
+
 /** Go Premium in champagne gold with a full gold crown; the same in every theme. */
 @Composable
 private fun PremiumCard(active: Boolean, onClick: () -> Unit) {
@@ -482,9 +507,9 @@ private fun Circles(doors: MeDoors) {
 
 /** One glass frame: a Solid glass icon, two lines of words and an arrow or a switch. */
 @Composable
-private fun Frame(icon: ImageVector, title: String, sub: String, onClick: () -> Unit, end: (@Composable () -> Unit)? = null) {
+private fun Frame(icon: ImageVector, title: String, sub: String, onClick: () -> Unit, modifier: Modifier = Modifier, end: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 70.dp).glassBubble(RoundedCornerShape(26.dp)).clickable(onClick = onClick)
+        modifier.fillMaxWidth().heightIn(min = 70.dp).glassBubble(RoundedCornerShape(26.dp)).clickable(onClick = onClick)
             .padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

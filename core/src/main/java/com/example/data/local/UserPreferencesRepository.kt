@@ -50,6 +50,7 @@ class UserPreferencesRepository(context: Context) {
                 when {
                     it == ContentSource.BDHD && !com.example.data.remote.Server4Client.enabled -> ContentSource.ALL
                     it == ContentSource.RTALLY && !com.example.data.remote.Server5Client.enabled -> ContentSource.ALL
+                    it == ContentSource.FILMSOO && !com.example.data.remote.Server6Client.enabled -> ContentSource.ALL
                     else -> it
                 }
             },

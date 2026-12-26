@@ -47,6 +47,22 @@ data class PremiumSystem(
 )
 
 /**
+ * Fan Card plans ("plans" in the config, switched on/off in the Admin panel). Missing = off: nothing is
+ * locked and nothing is for sale. It has its own switch on purpose: [PremiumSystem] also locks the older
+ * app versions people still use, down to 720p.
+ */
+data class PlansConfig(
+    val enabled: Boolean = false,
+    /** Best quality without a plan. */
+    val freeQuality: Int = 1080,
+    /** Taka for one month; Lifetime is paid once. */
+    val basic: Int = 25,
+    val pro: Int = 50,
+    val proMax: Int = 80,
+    val lifetime: Int = 499
+)
+
+/**
  * Sign-in ("login" in the config, switched on/off in the Admin panel). Missing = off, so nothing
  * shows until the admin turns it on. Everything in the app works without an account.
  */
@@ -105,7 +121,8 @@ data class ConsoleConfig(
     val musicPlaylists: List<YtPlaylist> = emptyList(),
     /** OpenSubtitles.com API key (Admin panel): finds subtitles for videos that have none. */
     val openSubtitlesKey: String = "",
-    val premiumSystem: PremiumSystem = PremiumSystem()
+    val premiumSystem: PremiumSystem = PremiumSystem(),
+    val plans: PlansConfig = PlansConfig()
 ) {
     fun sectionOn(key: String): Boolean = sections[key] ?: true
 }
@@ -340,12 +357,14 @@ object ConsoleSource {
         // (Empty = the built-in addresses.)
         Server4Client.baseUrl = CinedorApi.route("s3", root.optString("server4Url", ""))
         Server5Client.baseUrl = CinedorApi.route("rt", root.optString("server5Url", ""))
+        Server6Client.baseUrl = root.optString("server6Url", "")
         // Servers switched on / off from the Admin panel ("serversOn"). Cinedor 4 is on unless turned off;
-        // Cinedor 3 (Server 4) and Cinedor 5 stay off until the Admin panel turns them on.
+        // Cinedor 3 (Server 4) Cinedor 5 and Cinedor 6 stay off until the Admin panel turns them on.
         val on = root.optJSONObject("serversOn")
         Server3Client.allowed = on?.optBoolean("server3", true) ?: true
         Server4Client.allowed = on?.optBoolean("server4", false) ?: false
         Server5Client.allowed = on?.optBoolean("server5", false) ?: false
+        Server6Client.allowed = on?.optBoolean("server6", false) ?: false
         CinePulseApiClient.adminBases = root.optString("server1Url", "").split(',')
             .map { it.trim().trimEnd('/') }.filter { it.startsWith("https://") }
         CinePulseApiClient.adminKey = root.optString("server1Key", "").trim()
@@ -383,6 +402,15 @@ object ConsoleSource {
                     nagad = o.optString("nagad", "01334285227").trim().ifBlank { "01334285227" },
                     contactUrl = o.optString("contactUrl", "").trim(),
                     shareUrl = o.optString("shareUrl", "").trim().ifBlank { "https://cinedor.vercel.app" }
+                )
+            },
+            plans = root.optJSONObject("plans").let { o ->
+                val d = PlansConfig()
+                fun price(key: String, other: Int) = o?.optString(key).orEmpty().filter { it.isDigit() }.take(6).toIntOrNull()?.takeIf { it > 0 } ?: other
+                PlansConfig(
+                    enabled = o?.optBoolean("enabled", false) ?: false,
+                    freeQuality = price("freeQuality", d.freeQuality).let { if (it < 360) d.freeQuality else it },
+                    basic = price("basic", d.basic), pro = price("pro", d.pro), proMax = price("proMax", d.proMax), lifetime = price("lifetime", d.lifetime)
                 )
             },
             announcement = popup(root.optJSONObject("announcement")),

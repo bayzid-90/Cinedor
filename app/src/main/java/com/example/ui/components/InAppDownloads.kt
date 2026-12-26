@@ -110,8 +110,6 @@ data class DownloadRecord(
     val posterUrl: String,
     val filePath: String,
     val createdAt: Long,
-    /** How long the start stays silent when played (Server 2 / 3 files: the site's voice line); -1 = not known (older downloads). */
-    val silentMs: Long = -1L
 )
 
 enum class DownloadState { QUEUED, RUNNING, PAUSED, DONE, FAILED }
@@ -150,8 +148,7 @@ object DownloadStore {
                     quality = o.optString("quality"),
                     posterUrl = o.optString("posterUrl"),
                     filePath = o.optString("filePath"),
-                    createdAt = o.optLong("createdAt"),
-                    silentMs = o.optLong("silentMs", -1L)
+                    createdAt = o.optLong("createdAt")
                 )
             }
         }.getOrDefault(mutableListOf())
@@ -168,7 +165,6 @@ object DownloadStore {
                     .put("posterUrl", r.posterUrl)
                     .put("filePath", r.filePath)
                     .put("createdAt", r.createdAt)
-                    .put("silentMs", r.silentMs)
             )
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
@@ -619,9 +615,8 @@ fun OfflinePlayerScreen(record: DownloadRecord, onOpenShow: (String) -> Unit = {
             playWhenReady = true
         }
     }
-    // Server 2 / 3 files start with the site's own voice line: silent there, as when watching online.
-    val silentMs = remember(record) { offlineSilentMs(context, record) }
-    SilentStartSync(player, silentMs)
+    // The first 3.5 seconds play silent, as when watching online.
+    SilentStartSync(player, SilentStart.MS)
     // Downloaded videos too: the voice line follows the first seconds of the video (works offline).
     CinedorVoiceSync(player, enabled = true)
     DisposableEffect(Unit) { onDispose { CinedorVoice.stop() } }
@@ -1177,23 +1172,4 @@ internal fun formatEta(seconds: Long): String = when {
     seconds < 60 -> "${seconds}s"
     seconds < 3600 -> "${seconds / 60} min"
     else -> "${seconds / 3600}h ${(seconds % 3600) / 60}m"
-}
-
-
-/** Start-silence of a saved file; older downloads (saved before this was kept) are told apart by their link. */
-internal fun offlineSilentMs(context: Context, record: DownloadRecord): Long {
-    if (record.silentMs >= 0L) return record.silentMs
-    val (url, referer) = CinedorDownloader.sourceOf(context, record.id) ?: return 0L
-    return downloadSilentMs(url, referer)
-}
-
-/** Server 2 and Server 3 files begin with the site's voice line; others don't. */
-internal fun downloadSilentMs(url: String, referer: String, id: String = ""): Long {
-    val probe = com.example.data.model.StreamOption(id = id, label = "", quality = "", url = url)
-    val r = referer.lowercase()
-    return when {
-        SilentStart.isServer2(probe) || r.contains("movielinkbd") -> SilentStart.SERVER2_MS
-        id == "s3_dl" || r.contains("movienest") || r.contains("xcloud") || r.contains("multicloud") -> SERVER3_SILENT_MS
-        else -> 0L
-    }
 }

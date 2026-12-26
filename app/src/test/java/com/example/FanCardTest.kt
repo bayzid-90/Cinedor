@@ -1,0 +1,122 @@
+package com.example
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.UserPreferences
+import com.example.data.local.WatchHistoryItem
+import com.example.data.remote.ConsoleSource
+import com.example.ui.account.*
+import com.example.ui.card.*
+import com.example.ui.components.*
+import com.example.ui.screens.MeHubScreen
+import com.example.ui.theme.*
+import com.google.zxing.*
+import com.google.zxing.common.HybridBinarizer
+import java.io.File
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.*
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class FanCardTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+    private val out = System.getenv("SCREENSHOT_DIR"); private val art = System.getenv("POSTER_DIR")
+    private val me = AccountUser("u1", "me@example.com", "Baizid", "email", number = "635253")
+    private fun set(owner: Any, name: String, value: Any?) {
+        val f = owner::class.java.getDeclaredField(name + "\$delegate"); f.isAccessible = true
+        @Suppress("UNCHECKED_CAST") (f.get(owner) as MutableState<Any?>).value = value
+    }
+    private fun config(json: String) = set(RemoteConsole, "config", ConsoleSource.parse(json))
+    private val on = """{"login":{"enabled":true,"email":true},"plans":{"enabled":true}}"""
+    private fun seen(id: String, at: Long, pic: Int = 0, title: String = "Film $id") = WatchHistoryItem(id, id, title, art?.let { "file://$it/p$pic.png" } ?: "", positionMs = 5, durationMs = 1000, updatedAtMillis = at)
+    private fun plan(p: Plan) { PremiumState.bought = p; PremiumState.until = if (p == Plan.FREE) 0 else java.time.Instant.parse("2027-01-25T10:00:00Z").toEpochMilli()
+        ctx.getSharedPreferences("cinedor_cloud", 0).edit().putLong("premium_until", PremiumState.until).putString("premium_plan", p.wire).commit() }
+
+    @Before @After fun clean() { AppSettings.load(ctx); AppSettings.reset(ctx); set(RemoteConsole, "config", null); set(Account, "user", null); plan(Plan.FREE) }
+
+    private fun qr(b: Bitmap): String {
+        val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(b.width, b.height, px))), mapOf(DecodeHintType.TRY_HARDER to true)).text
+    }
+
+    @Test fun everyCardCanBeScanned() {
+        val poster = art?.let { BitmapFactory.decodeFile("$it/p1.png") }
+        for (p in Plan.entries) for (wide in listOf(false, true)) {
+            val b = FanCardArt(ctx, 0xFF6366F1.toInt()).draw(FanCard("Baizid", "CD 635 253", p, 128, if (p == Plan.FREE) "Always free" else if (p == Plan.LIFETIME) "Never ends" else "25 Jan 2027", null, poster), wide, if (wide) 1440 else 954)
+            assertEquals("$p $wide", "https://cinedor.vercel.app/?card=635253", qr(b)); assertEquals(0, b.getPixel(0, 0))
+            out?.let { d -> File(d, "card_${p.wire}_${if (wide) "wide" else "tall"}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        }
+    }
+
+    @Test fun longNameFits() { FanCardArt(ctx, -0x10000).draw(FanCard("Mohammad Abdur Rahman Ch", "CD 000 001", Plan.PRO_MAX, 4999, "25 Sep 2027"), true, 1080) }
+
+    @Test fun adultIsNeverCountedOrShown() {
+        val x = seen("x", 99, title = "Hot xxx porn video").copy(posterUrl = "https://x/adult.jpg"); val a = seen("a", 5).copy(posterUrl = "https://x/a.jpg")
+        assertEquals("a", cardFilm(listOf(a, x))!!.id); assertEquals(1, Plans.watched(ctx, listOf(a, x)))
+    }
+
+    @Test fun savedAndShared() {
+        val card = FanCard("Baizid", "CD 635 253", Plan.PRO, 128, "25 Jan 2027")
+        val i = kotlinx.coroutines.runBlocking { FanCardFiles.share(ctx, card, false, -0x10000) }
+        assertEquals(android.content.Intent.ACTION_CHOOSER, i.action)
+        @Suppress("DEPRECATION") val send = i.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+        assertEquals("image/png", send.type); @Suppress("DEPRECATION") assertEquals("content", send.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)!!.scheme)
+        assertTrue(qr(BitmapFactory.decodeFile(File(ctx.cacheDir, "cards/Cinedor Fan Card.png").path)).endsWith("635253"))
+    }
+
+    private fun settle() = repeat(20) { Thread.sleep(50); org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.waitForIdle() }
+    private fun shot(name: String) { if (out == null) return
+        rule.activityRule.scenario.onActivity { a ->
+            val roots = Class.forName("android.view.WindowManagerGlobal").let { g -> val o = g.getMethod("getInstance").invoke(null); val f = g.getDeclaredField("mViews"); f.isAccessible = true; @Suppress("UNCHECKED_CAST") (f.get(o) as List<android.view.View>) }
+            val v0 = a.window.decorView; val b = Bitmap.createBitmap(v0.width, v0.height, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
+            roots.filter { it.width > 0 }.forEach { v -> val p = v.layoutParams as? android.view.WindowManager.LayoutParams; c.save(); if (v !== v0 && p != null && v.height < v0.height && p.gravity and android.view.Gravity.BOTTOM != 0) c.translate(0f, (v0.height - v.height).toFloat()); v.draw(c); c.restore() }
+            File(out, name).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) }
+        } }
+    private fun me(theme: Int) { AppSettings.setTheme(ctx, theme)
+        rule.setContent { CinePulseTheme { Box(Modifier.fillMaxSize()) {
+            MeHubScreen(UserPreferences(), emptyList(), (0..127).map { seen("f$it", it.toLong(), if (it == 127) 1 else 0) }, {}, {}, {}, {}, {}, {}, onOpenTab = {}, wideArt = (0..5).mapNotNull { n -> art?.let { "file://$it/p$n.png" } })
+            CinedorPremium3DNavBar(CinedorNavDestination.ME, null, {}, Modifier.align(Alignment.BottomCenter))
+        } } }; settle() }
+
+    @Test fun memberSeesTheCardAndOpensIt() {
+        config(on); set(Account, "user", me); plan(Plan.PRO); me(11)
+        rule.onNodeWithTag("me_fan_card").assertExists(); rule.onNodeWithTag("me_premium_banner").assertDoesNotExist(); shot("fc_me_pro.png")
+        rule.onNodeWithTag("me_fan_card").performScrollTo().performClick(); settle(); rule.onNodeWithTag("fan_card_viewer").assertExists(); shot("fc_open_tall.png")
+        rule.onNodeWithText("Wide").performClick(); settle(); shot("fc_open_wide.png")
+        rule.onNodeWithTag("card_save").performScrollTo().performClick(); settle()
+        rule.onNodeWithTag("card_plans").performScrollTo().performClick(); settle(); rule.onNodeWithTag("premium_page").assertExists(); rule.onNodeWithText("Yours until 25 Jan 2027").assertExists()
+    }
+    @Test fun freeMember() { config(on); set(Account, "user", me); me(5); rule.onNodeWithTag("me_fan_card").assertExists(); rule.onNodeWithTag("me_premium_banner").assertExists(); shot("fc_me_free.png") }
+    @Test fun guest() {
+        config(on); me(11); rule.onNodeWithTag("me_fan_card").assertDoesNotExist(); rule.onNodeWithTag("me_free_card").assertExists(); shot("fc_me_guest.png")
+        rule.onNodeWithTag("me_premium_banner").performScrollTo().performClick(); settle()
+        rule.onNodeWithTag("get_plan").performScrollTo().performClick(); settle(); rule.onNodeWithTag("premium_page").assertDoesNotExist(); rule.onNodeWithTag("email_button", useUnmergedTree = true).assertExists()
+    }
+
+    private fun page(theme: Int) { AppSettings.setTheme(ctx, theme); rule.setContent { CinePulseTheme { Box(Modifier.fillMaxSize()) {
+        PremiumScreen(listOf(2, 0, 1, 3).map { n -> art?.let { "file://$it/p$n.png" } ?: "https://x/$n.jpg" }, {}, 104.dp); CinedorPremium3DNavBar(CinedorNavDestination.ME, null, {}, Modifier.align(Alignment.BottomCenter)) } } }; settle() }
+    @Test fun premiumPage() {
+        config(on); set(Account, "user", me); page(11)
+        rule.onNodeWithTag("plan_name").assertTextEquals("Pro"); rule.onNodeWithTag("plan_price").assertTextEquals("৳50 a month")
+        listOf("basic" to "৳25 a month", "pro" to "৳50 a month", "promax" to "৳80 a month", "lifetime" to "৳499, paid once").forEach { (w, price) ->
+            rule.onNodeWithTag("plan_$w").performScrollTo().performClick(); settle(); rule.onNodeWithTag("plan_price").assertTextEquals(price); shot("fc_page_$w.png") }
+        rule.onNodeWithTag("plan_pro").performClick(); rule.onNodeWithTag("get_plan").performScrollTo().performClick(); settle()
+        rule.onNodeWithText("CD 635 253").assertExists(); rule.onNodeWithTag("months_3").performClick(); settle(); rule.onNodeWithText("Pro, ৳150").assertExists(); shot("fc_pay.png")
+        rule.onNodeWithTag("pay_to_code").performScrollTo().performClick(); settle(); rule.onNodeWithTag("code_field").assertExists(); shot("fc_code.png")
+    }
+    @Test fun nothingForSaleWhileOff() { config("""{"login":{"enabled":true,"email":true}}"""); page(3); rule.onNodeWithTag("get_plan").assertDoesNotExist(); rule.onNodeWithTag("have_code").assertExists(); shot("fc_page_off.png") }
+    private val Int.dp get() = androidx.compose.ui.unit.Dp(toFloat())
+}

@@ -120,7 +120,7 @@ class QualityPlanTest {
 
     @Test fun premiumLimitStays() {
         val dir = java.io.File.createTempFile("cfg", "").apply { delete(); mkdirs() }
-        java.io.File(dir, "console_config.json").writeText("""{"premiumSystem":{"enabled":true,"freeMaxQuality":720},
+        java.io.File(dir, "console_config.json").writeText("""{"plans":{"enabled":true,"freeQuality":720},
             "quality":{"kalki 2898 ad":{"all":{"play":["1|1080p|original","1|480p|original"]}}}}""")
         ConsoleSource.cacheDir = dir
         com.example.ui.components.RemoteConsole.applySaved()

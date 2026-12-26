@@ -36,7 +36,11 @@ import java.util.Locale
 import java.util.TimeZone
 
 /** One phone signed in to the account. [key] is the app's own hash of the phone, never its real id. */
-data class AccountPhone(val key: String, val name: String, val seenAt: Long)
+data class AccountPhone(
+    val key: String, val name: String, val seenAt: Long,
+    /** When the account's plan was put on this phone (0 = never), see [Plans]. */
+    val planAt: Long = 0L
+)
 
 data class AccountUser(
     val uid: String,
@@ -58,14 +62,14 @@ data class AccountUser(
 /**
  * Optional Cinedor account: email or Google sign-in on Firebase (REST, like [CinedorCloud]).
  *
- * It has its own session. The phone's anonymous sign-in, which Premium codes, invites and feedback
- * use, is never touched, so signing in or out can't change any of those.
+ * It has its own session. The phone's anonymous sign-in, which invites and feedback use, is never
+ * touched, so signing in or out can't change those. The plan (Fan Card) belongs to the account: [Plans].
  */
 object Account {
     private const val TAG = "CinedorAccount"
-    private const val PREFS = "cinedor_account"
+    internal const val PREFS = "cinedor_account"
     private const val PROJECT = "cinedor-60aac"
-    private const val ROOT = "projects/$PROJECT/databases/(default)/documents"
+    internal const val ROOT = "projects/$PROJECT/databases/(default)/documents"
     private const val STORE = "https://firestore.googleapis.com/v1/"
     private const val AUTH = "https://identitytoolkit.googleapis.com/v1/accounts:"
     private const val PROFILE = "users"
@@ -129,18 +133,18 @@ object Account {
     }
 
     private fun auth(what: String, body: JSONObject) = transport("$AUTH$what?key=${CinedorCloud.API_KEY}", "POST", body.toString(), null)
-    private fun get(path: String, token: String) = transport("$STORE$ROOT/$path", "GET", null, token)
-    private fun commit(token: String, vararg writes: JSONObject) =
+    internal fun get(path: String, token: String) = transport("$STORE$ROOT/$path", "GET", null, token)
+    internal fun commit(token: String, vararg writes: JSONObject) =
         transport("$STORE$ROOT:commit", "POST", JSONObject().put("writes", JSONArray(writes.toList())).toString(), token)
 
-    private fun s(v: String) = JSONObject().put("stringValue", v)
-    private fun n(v: Long) = JSONObject().put("integerValue", v.toString())
-    private fun map(fields: JSONObject) = JSONObject().put("mapValue", JSONObject().put("fields", fields))
-    private fun JSONObject?.text(k: String) = this?.optJSONObject(k)?.optString("stringValue").orEmpty()
-    private fun JSONObject?.num(k: String) = this?.optJSONObject(k)?.optString("integerValue")?.toLongOrNull() ?: 0L
+    internal fun s(v: String) = JSONObject().put("stringValue", v)
+    internal fun n(v: Long) = JSONObject().put("integerValue", v.toString())
+    internal fun map(fields: JSONObject) = JSONObject().put("mapValue", JSONObject().put("fields", fields))
+    internal fun JSONObject?.text(k: String) = this?.optJSONObject(k)?.optString("stringValue").orEmpty()
+    internal fun JSONObject?.num(k: String) = this?.optJSONObject(k)?.optString("integerValue")?.toLongOrNull() ?: 0L
 
     /** One write. [mask] = only these fields change; [guard] = the write only happens if this still holds. */
-    private fun put(path: String, fields: JSONObject, mask: List<String>? = null, guard: JSONObject? = null) =
+    internal fun put(path: String, fields: JSONObject, mask: List<String>? = null, guard: JSONObject? = null) =
         JSONObject().put("update", JSONObject().put("name", "$ROOT/$path").put("fields", fields)).apply {
             if (mask != null) put("updateMask", JSONObject().put("fieldPaths", JSONArray(mask)))
             if (guard != null) put("currentDocument", guard)
@@ -163,16 +167,16 @@ object Account {
                 provider = o.optString("provider", "email"), number = o.optString("number"),
                 googlePhoto = o.optString("googlePhoto"), photo = o.optString("photo", "none"), photoAt = o.optLong("photoAt"),
                 phones = o.optJSONArray("phones").let { a ->
-                    (0 until (a?.length() ?: 0)).map { i -> a!!.getJSONObject(i).let { AccountPhone(it.getString("k"), it.optString("n"), it.optLong("t")) } }
+                    (0 until (a?.length() ?: 0)).map { i -> a!!.getJSONObject(i).let { AccountPhone(it.getString("k"), it.optString("n"), it.optLong("t"), it.optLong("a")) } }
                 }
             )
         }.getOrNull()
         if (savedAt > 0) save = Save.SAVED
     }
 
-    private fun remember(c: Context, u: AccountUser) {
+    internal fun remember(c: Context, u: AccountUser) {
         user = u
-        val phones = JSONArray().apply { u.phones.forEach { put(JSONObject().put("k", it.key).put("n", it.name).put("t", it.seenAt)) } }
+        val phones = JSONArray().apply { u.phones.forEach { put(JSONObject().put("k", it.key).put("n", it.name).put("t", it.seenAt).put("a", it.planAt)) } }
         prefs(c).edit().putString(
             "user", JSONObject().put("uid", u.uid).put("email", u.email).put("name", u.name).put("provider", u.provider)
                 .put("number", u.number).put("googlePhoto", u.googlePhoto).put("photo", u.photo).put("photoAt", u.photoAt)
@@ -185,11 +189,12 @@ object Account {
         c.filesDir.listFiles { f -> f.name.startsWith("account_photo_") }?.forEach { it.delete() }
         idToken = null; idTokenUntil = 0L
         user = null; phonesFull = null; savedAt = 0L; save = Save.IDLE
+        Plans.show(c)
     }
 
     fun phoneKey(c: Context): String = CinedorCloud.deviceKey(c)
 
-    private fun phoneName(): String {
+    internal fun phoneName(): String {
         val brand = Build.MANUFACTURER.orEmpty().replaceFirstChar { it.uppercase() }
         val model = Build.MODEL.orEmpty()
         return (if (model.startsWith(brand, ignoreCase = true)) model else "$brand $model").trim().ifBlank { "Android phone" }.take(40)
@@ -351,15 +356,19 @@ object Account {
         if (f?.optJSONObject("blocked")?.optBoolean("booleanValue") == true) throw Ended("This account is blocked")
 
         val phones = phonesOf(f)
+        val plan = Plans.fetch(c, me, tok)
         if (phones.none { it.key == key }) {
             if (joined) throw Ended("This phone was signed out from another phone")
-            if (phones.size >= config.phones) { phonesFull = phones; return Save.IDLE }
+            if (phones.size >= maxPhones(plan)) { phonesFull = phones; return Save.IDLE }
         }
         phonesFull = null
+        // A plan with a free place counts on this phone too, without asking.
+        val hadPlanAt = phones.firstOrNull { it.key == key }?.planAt ?: 0L
+        val planAt = if (hadPlanAt == 0L && plan != null && plan.active && Plans.holders(phones, plan.plan).size < plan.plan.phones) now else hadPlanAt
         val nowUser = me.copy(
             name = f.text("name").ifBlank { me.name }, number = f.text("number"),
             googlePhoto = me.googlePhoto.ifBlank { f.text("googlePhoto") }, photo = f.text("photo").ifBlank { "none" }, photoAt = f.num("photoAt"),
-            phones = (phones.filter { it.key != key } + AccountPhone(key, phoneName(), now)).sortedByDescending { it.seenAt }
+            phones = (phones.filter { it.key != key } + AccountPhone(key, phoneName(), now, planAt)).sortedByDescending { it.seenAt }
         )
         fetchPhoto(c, nowUser, tok)
 
@@ -391,17 +400,18 @@ object Account {
             mine != settingsBase -> mine                      // changed here since the last save
             else -> account.settings
         }
+        val seen = Plans.seen(c) + account.seen + history.keys.map(AccountData::mark)
         val merged = AccountData(
             AccountData.merge(list, account.list, base.filter { it.startsWith("l:") }.map { it.drop(2) }.toSet(), lastSync) { it.updatedAtMillis },
             AccountData.merge(history, account.history, base.filter { it.startsWith("h:") }.map { it.drop(2) }.toSet(), lastSync) { it.updatedAtMillis },
-            settings
+            settings, seen
         )
         val out = merged.capped()
 
         // Account first, phone second: if the write fails nothing on the phone has changed.
         val changed = out != account
-        val device = JSONObject().put("devices", map(JSONObject().put(key, map(JSONObject().put("n", s(phoneName())).put("t", n(now))))))
-        val stale = now - (phones.firstOrNull { it.key == key }?.seenAt ?: 0L) > 24 * 3600_000L
+        val device = JSONObject().put("devices", map(JSONObject().put(key, map(phoneFields(now, planAt)))))
+        val stale = now - (phones.firstOrNull { it.key == key }?.seenAt ?: 0L) > 24 * 3600_000L || planAt != hadPlanAt
         if (changed || stale) {
             val fields = device.put("seenAt", n(now))
             val mask = mutableListOf("devices.`$key`", "seenAt")
@@ -431,10 +441,29 @@ object Account {
 
         p.edit().putBoolean("joined", true).putLong("synced_at", now).putLong("saved_at", now)
             .putStringSet("base", out.list.keys.map { "l:$it" }.toSet() + out.history.keys.map { "h:$it" })
-            .putString("settings_base", AppSettings.forAccount().toString()).apply()
+            .putString("settings_base", AppSettings.forAccount().toString()).putStringSet("seen", out.seen).apply()
         savedAt = now
         remember(c, nowUser)
+        Plans.show(c)
+        if (plan?.active != true) Plans.bringOldCode(c, nowUser, tok)
         return Save.SAVED
+    }
+
+    internal fun phoneFields(now: Long, planAt: Long) = JSONObject().put("n", s(phoneName())).put("t", n(now)).apply { if (planAt > 0) put("a", n(planAt)) }
+
+    /** The admin's limit, or the plan's when that allows more. */
+    internal fun maxPhones(plan: Plans.Owned? = Plans.owned): Int = maxOf(config.phones, if (plan?.active == true) plan.plan.phones else 0)
+
+    /** For [Plans]: one job with this account's token, never at the same time as saving. [offline] when it couldn't run. */
+    internal suspend fun <T> withAccount(c: Context, offline: T, job: (AccountUser, String) -> T): T = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val me = user ?: return@withLock offline
+            try { job(me, token(c)) } catch (e: Ended) {
+                forget(c); notice = e.why; offline
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                Log.w(TAG, "Plan: ${e.message}"); offline
+            }
+        }
     }
 
     private fun conflict(r: Res) = r.code == 409 || r.json.optJSONObject("error")?.optString("status") in listOf("FAILED_PRECONDITION", "ALREADY_EXISTS", "ABORTED")
@@ -443,7 +472,7 @@ object Account {
         val d = f?.optJSONObject("devices")?.optJSONObject("mapValue")?.optJSONObject("fields") ?: return emptyList()
         return d.keys().asSequence().map { k ->
             val v = d.getJSONObject(k).optJSONObject("mapValue")?.optJSONObject("fields")
-            AccountPhone(k, v.text("n").ifBlank { "Phone" }, v.num("t"))
+            AccountPhone(k, v.text("n").ifBlank { "Phone" }, v.num("t"), v.num("a"))
         }.sortedByDescending { it.seenAt }.toList()
     }
 
@@ -602,8 +631,8 @@ object Account {
     private const val PHOTO_PX = 256
 
     /** Tests: as if the app was closed and opened again. */
-    internal fun restartForTest(c: Context) { idToken = null; user = null; phonesFull = null; savedAt = 0L; save = Save.IDLE; load(c) }
+    internal fun restartForTest(c: Context) { idToken = null; user = null; phonesFull = null; savedAt = 0L; save = Save.IDLE; load(c); Plans.show(c) }
 
     /** Tests start from a clean slate. */
-    internal fun resetForTest(c: Context) { forget(c); notice = null; transport = ::send }
+    internal fun resetForTest(c: Context) { forget(c); Plans.show(c); notice = null; transport = ::send }
 }

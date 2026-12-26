@@ -342,7 +342,7 @@ internal fun CinedorPlayerControlsOverlay(
     LaunchedEffect(resizeOption) {
         if (resizeOption != lastResize) {
             lastResize = resizeOption
-            resizeToastText = if (resizeOption == VideoResizeOption.ZOOM) "Full screen" else "Display: ${resizeOption.label}"
+            resizeToastText = "Display: ${resizeOption.label}"
             resizeToastTick++
         }
     }
