@@ -35,7 +35,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -657,7 +657,7 @@ private fun TopBar(
         IconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", tint = Color.White, modifier = Modifier.size(20.dp))
         }
-        Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (playable.size > 1 || (playable.isNotEmpty() && playable.none { it.url == stream.url })) {
             var open by remember { mutableStateOf(false) }
             Box {
@@ -758,7 +758,7 @@ private fun WatchAfterDownload(title: String, stream: StreamOption) {
         GradientButton(Icons.Rounded.Download, "Download করে দেখুন (${stream.quality.ifBlank { "HD" }}$size)") {
             val r = enqueueVideoDownloadRecord(context, title, stream)
             if (r == null) {
-                android.widget.Toast.makeText(context, "Download couldn't start. Try again.", android.widget.Toast.LENGTH_SHORT).show()
+                com.example.i18n.Toast.makeText(context, "Download couldn't start. Try again.", com.example.i18n.Toast.LENGTH_SHORT).show()
             } else {
                 WatchDownloads.byUrl[stream.url] = r
                 record = r

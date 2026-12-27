@@ -4,7 +4,7 @@ import android.content.Context
 import com.example.data.remote.AdItem
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
+import com.example.i18n.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,7 +72,7 @@ object PremiumAccess {
     val systemOn: Boolean get() = cfg?.enabled == true
     val trialActive: Boolean get() = trialUntil > System.currentTimeMillis()
     val freeMax: Int get() = cfg?.freeQuality ?: 1080
-    val maxQuality: Int get() = if (!systemOn || trialActive) Int.MAX_VALUE else maxOf(PremiumState.plan.quality, freeMax)
+    val maxQuality: Int get() = com.example.ui.account.MyControls.maxQuality ?: if (!systemOn || trialActive) Int.MAX_VALUE else maxOf(PremiumState.plan.quality, freeMax)
     val unlocked: Boolean get() = maxQuality == Int.MAX_VALUE
 
     /** True when this resolution (p) is above what the user may watch. Unknown (0) is never locked. */

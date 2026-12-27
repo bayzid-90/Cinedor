@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +31,7 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -155,8 +156,14 @@ fun NotificationInboxDialog(onClose: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                val again = rememberRefresher {
+                    val remote = CinedorCloud.announcements(context, maxAgeMs = 20_000L)
+                    items = NotificationInbox.merge(NotificationInbox.items(context), remote, NotificationInbox.clearedAt(context))
+                    NotificationInbox.markAllRead(context)
+                }
+                PullRefresh(again, Modifier.fillMaxSize()) {
                 if (items.isEmpty()) {
-                    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Spacer(Modifier.height(90.dp))
                         Box(
                             Modifier.size(96.dp).clip(CircleShape)
@@ -172,7 +179,7 @@ fun NotificationInboxDialog(onClose: () -> Unit) {
                         if (!loading) Text("New movies, episodes and news will show up here.", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
                     }
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 30.dp)) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 30.dp)) {
                         items(items.distinctBy { it.at.toString() + it.title }, key = { it.at.toString() + it.title }) { n ->
                             val shape = RoundedCornerShape(24.dp)
                             Column(
@@ -219,7 +226,7 @@ fun NotificationInboxDialog(onClose: () -> Unit) {
                                                 .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
                                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                                         )
-                                        Text(
+                                        androidx.compose.material3.Text(
                                             n.title,
                                             color = Color.White, fontWeight = FontWeight.Black, fontSize = 17.sp,
                                             maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -237,7 +244,7 @@ fun NotificationInboxDialog(onClose: () -> Unit) {
                                             ) { Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp)) }
                                             Spacer(Modifier.width(10.dp))
                                             Column(Modifier.weight(1f)) {
-                                                Text(n.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                androidx.compose.material3.Text(n.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                 Text(
                                                     android.text.format.DateUtils.getRelativeTimeSpanString(n.at).toString(),
                                                     color = Color.White.copy(alpha = 0.5f), fontSize = 11.5.sp
@@ -269,6 +276,7 @@ fun NotificationInboxDialog(onClose: () -> Unit) {
                     }
                 }
             }
+                }
         }
     }
 }

@@ -54,7 +54,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -158,11 +158,11 @@ fun LibraryProfileScreen(
         onCheckApiStatus()
     }
 
+    val mineCtx = androidx.compose.ui.platform.LocalContext.current
+    val again = com.example.ui.components.rememberRefresher { com.example.ui.components.refreshMine(mineCtx) }
+    com.example.ui.components.PullRefresh(again, modifier.fillMaxSize().glassBackground().statusBarsPadding()) {
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .glassBackground()
-            .statusBarsPadding(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
         // Branded On-Device Library Summary Card (No Login Required)
@@ -409,7 +409,7 @@ fun LibraryProfileScreen(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
+                                    androidx.compose.material3.Text(
                                         text = h.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = TextPrimary,
@@ -484,7 +484,7 @@ fun LibraryProfileScreen(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(rem.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                    androidx.compose.material3.Text(rem.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = rem.releaseDate.ifBlank { "Upcoming Release" },
@@ -519,6 +519,7 @@ fun LibraryProfileScreen(
             }
         }
     }
+        }
 }
 
 @Composable

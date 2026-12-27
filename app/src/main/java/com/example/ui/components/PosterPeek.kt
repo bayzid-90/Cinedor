@@ -40,7 +40,7 @@ import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -286,7 +286,7 @@ private fun PeekCard(
             }
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 val (cleanTitle, _) = remember(item.title) { splitTitleTag(item.title) }
-                Text(
+                androidx.compose.material3.Text(
                     cleanTitle,
                     color = Color.White,
                     fontSize = 19.sp,
@@ -295,7 +295,7 @@ private fun PeekCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 val meta = listOfNotNull(
-                    item.rating.takeIf { it.isNotBlank() && it != "0" && it != "0.0" }?.let { "★ $it" },
+                    com.example.data.remote.TitleEdits.rating(item.title).ifBlank { item.rating }.takeIf { it.isNotBlank() && it != "0" && it != "0.0" }?.let { "★ $it" },
                     item.year.take(4).takeIf { it.isNotBlank() },
                     if (item.isSeriesLike) "Series" else null,
                     item.genres.take(2).joinToString(" • ").takeIf { it.isNotBlank() }
@@ -304,7 +304,7 @@ private fun PeekCard(
                     Text(meta, color = Color(0xFFB8B8C0), fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 1)
                 }
                 if (item.description.isNotBlank()) {
-                    Text(
+                    androidx.compose.material3.Text(
                         item.description,
                         color = Color(0xFF9A9AA4),
                         fontSize = 12.5.sp,

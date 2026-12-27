@@ -48,7 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -418,6 +418,10 @@ fun CinePulseVideoPlayer(
     dubLanguages: List<String> = emptyList(),
     currentDub: String = "Original",
     onPickDub: (String) -> Unit = {},
+    /** Only the picture: no buttons, cards or countdown (Kids draws its own round it). */
+    bare: Boolean = false,
+    /** Languages ("bn", "hi") to start a file with several sounds in, best first; empty = the film's own sound. */
+    soundFirst: List<String> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     // Server 4's 18+ posts give only the site's download page: nothing to play, only to save.
@@ -473,7 +477,11 @@ fun CinePulseVideoPlayer(
     val latestOnRefreshStream by rememberUpdatedState(onRefreshStream)
     val latestOnProgressUpdate by rememberUpdatedState(onProgressUpdate)
 
-    val profiles = remember(stream.url, stream.headers) { buildPlaybackProfiles(stream) }
+    val profiles = remember(stream.url, stream.headers) {
+        val all = buildPlaybackProfiles(stream)
+        // The web player brings the browser's own buttons along.
+        if (bare) all.filter { it.engine != TransportEngine.CHROMIUM_WEBVIEW }.ifEmpty { all } else all
+    }
 
     var profileIndex by remember(stream.url) { mutableIntStateOf(0) }
     var captionBypassed by remember(stream.url, caption?.url) { mutableStateOf(false) }
@@ -510,7 +518,10 @@ fun CinePulseVideoPlayer(
     var originalAudioPicked by remember { mutableStateOf(false) }
     var textTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
     var videoTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
-    var videoAuto by remember { mutableStateOf(true) }
+    // Another link starts on Auto again.
+    var videoAuto by remember(stream.url) { mutableStateOf(true) }
+    /** Changes by itself while Auto follows the internet. */
+    var playingHeight by remember(stream.url) { mutableIntStateOf(0) }
     // title carries the episode ("… • S1 E3"): a new episode never inherits the last one's position.
     var preservedPositionMs by remember(initialPositionMs, title) { mutableLongStateOf(initialPositionMs) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -576,7 +587,10 @@ fun CinePulseVideoPlayer(
             }
 
             // DefaultDataSource lets subtitles load from phone storage (content://) as well as http.
-            val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, dataSourceFactory))
+            // The first try of an "Auto" video reads its lists from what was fetched ahead (see PlaylistWarmer).
+            val warmed = profileIndex == 0 && retryNonce == 0 && com.example.data.remote.PlaylistWarmer.fits(stream)
+            if (warmed) com.example.data.remote.PlaylistWarmer.warm(stream)
+            val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, if (warmed) WarmPlaylistSource.Factory(dataSourceFactory) else dataSourceFactory))
                 .setLoadErrorHandlingPolicy(CinedorLoadErrorHandlingPolicy())
             // Smooth playback: start after ~1.5 s of video, keep up to 2 minutes ahead, and after a stall
             // wait for 3 s of video so it doesn't stop again right away.
@@ -601,6 +615,7 @@ fun CinePulseVideoPlayer(
                 .build()
 
             ExoPlayer.Builder(context)
+                .apply { if (warmed) QuickStartPlayer.setUp(this, context) }
                 .setMediaSourceFactory(mediaSourceFactory)
                 .setLoadControl(fastLoadControl)
                 .build()
@@ -710,10 +725,10 @@ fun CinePulseVideoPlayer(
                         if (lower != null) {
                             stallTimes.clear()
                             preservedPositionMs = exoPlayer.currentPosition
-                            android.widget.Toast.makeText(
+                            com.example.i18n.Toast.makeText(
                                 context,
                                 "Slow internet — switched to ${lower.quality.ifBlank { lower.label }} for smooth playback",
-                                android.widget.Toast.LENGTH_SHORT
+                                com.example.i18n.Toast.LENGTH_SHORT
                             ).show()
                             onSelectStream(lower)
                         }
@@ -752,6 +767,8 @@ fun CinePulseVideoPlayer(
                 if (playing) videoReallyPlaying = true
             }
 
+            override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) { playingHeight = pictureHeight(size.width, size.height) }
+
             override fun onTracksChanged(tracks: Tracks) {
                 // Some files (often 1080p/4K) carry sound this phone can't play (AC3, E-AC3, DTS…),
                 // so the video would run silent. Then move to another link of the same language with sound.
@@ -770,10 +787,10 @@ fun CinePulseVideoPlayer(
                     }
                     if (next != null) {
                         preservedPositionMs = exoPlayer.currentPosition
-                        android.widget.Toast.makeText(
+                        com.example.i18n.Toast.makeText(
                             context,
                             "${stream.quality.ifBlank { "This quality" }} has no sound on this phone — switched to ${next.quality.ifBlank { next.label }}",
-                            android.widget.Toast.LENGTH_LONG
+                            com.example.i18n.Toast.LENGTH_LONG
                         ).show()
                         onSelectStream(next)
                         return
@@ -787,7 +804,7 @@ fun CinePulseVideoPlayer(
                         for (ti in 0 until group.length) {
                             if (!group.isTrackSupported(ti)) continue
                             val f = group.getTrackFormat(ti)
-                            val h = minOf(f.height, f.width).takeIf { it > 0 } ?: f.height
+                            val h = pictureHeight(f.width, f.height)
                             if (h <= 0) continue
                             video.add(
                                 PlayerTrackOption(
@@ -831,7 +848,10 @@ fun CinePulseVideoPlayer(
                             runCatching { java.util.Locale.forLanguageTag(l).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
                         }).joinToString(" ")
                     }
-                    val i = AudioLangs.originalIndex(names)
+                    val i = soundFirst.firstNotNullOfOrNull { want ->
+                        val name = java.util.Locale.forLanguageTag(want).getDisplayLanguage(java.util.Locale.ENGLISH)
+                        names.indexOfFirst { it.contains(name, true) || (want == "bn" && it.contains("Bengali", true)) }.takeIf { it >= 0 }
+                    } ?: AudioLangs.originalIndex(names)
                     val o = audio.getOrNull(i)
                     if (o != null && !o.selected) {
                         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
@@ -1150,7 +1170,7 @@ fun CinePulseVideoPlayer(
         val atVeryEnd by remember(stream.url) {
             androidx.compose.runtime.derivedStateOf { durationMs > 180_000L && durationMs - currentPositionMs in 0L..2_500L }
         }
-        if (onNextEpisode != null && !videoEnded && playbackError == null &&
+        if (onNextEpisode != null && !bare && !videoEnded && playbackError == null &&
             inCredits && !PipState.inPip && !PipState.inAppMini
         ) {
             Row(
@@ -1183,7 +1203,7 @@ fun CinePulseVideoPlayer(
 
         // Auto next episode: a 5-second countdown when an episode ends (Cancel stays on this one).
         if (videoEnded && onNextEpisode != null && playbackError == null) {
-            var secondsLeft by remember { mutableIntStateOf(5) }
+            var secondsLeft by remember { mutableIntStateOf(if (bare) 0 else 5) }
             var cancelled by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
                 while (secondsLeft > 0) {
@@ -1193,7 +1213,7 @@ fun CinePulseVideoPlayer(
                 }
                 if (!cancelled) latestOnNextEpisode?.invoke()
             }
-            if (!cancelled && !PipState.inAppMini) {
+            if (!cancelled && !bare && !PipState.inAppMini) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -1244,7 +1264,7 @@ fun CinePulseVideoPlayer(
                     modifier = Modifier.size(if (PipState.inAppMini) 24.dp else 38.dp)
                 )
                 // Viewers only see "Cinedor Loading", never which connection is being tried.
-                if (!PipState.inAppMini) {
+                if (!PipState.inAppMini && !bare) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Cinedor Loading…",
@@ -1257,7 +1277,7 @@ fun CinePulseVideoPlayer(
 
         val err = playbackError
         androidx.compose.runtime.SideEffect { PipState.failed = err != null }
-        if (err != null && !PipState.inAppMini) {
+        if (err != null && !bare && !PipState.inAppMini) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1327,7 +1347,7 @@ fun CinePulseVideoPlayer(
         }
 
         // Custom MovieBox-faithful auto-hiding controls overlay (zero permanent clutter!)
-        if (!isWebViewMode && playbackError == null && exoPlayer != null && !PipState.inPip && !PipState.inAppMini) {
+        if (bare) Unit else if (!isWebViewMode && playbackError == null && exoPlayer != null && !PipState.inPip && !PipState.inAppMini) {
             CinedorPlayerControlsOverlay(
                 nextEpisodeLabel = nextEpisodeLabel,
                 onNextEpisode = onNextEpisode?.let { { latestOnNextEpisode?.invoke() } },
@@ -1422,6 +1442,7 @@ fun CinePulseVideoPlayer(
                 },
                 videoTracks = videoTrackOptions,
                 videoAuto = videoAuto,
+                playingHeight = playingHeight,
                 onSelectVideoTrack = { opt ->
                     if (opt == null) {
                         videoAuto = true

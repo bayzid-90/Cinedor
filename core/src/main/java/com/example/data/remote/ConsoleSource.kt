@@ -367,6 +367,8 @@ object ConsoleSource {
         Server5Client.allowed = on?.optBoolean("server5", false) ?: false
         Server6Client.allowed = on?.optBoolean("server6", true) ?: true
         Server7Client.allowed = on?.optBoolean("server7", true) ?: true
+        // Servers added in the Admin app with a link and a key.
+        ApiServers.configure(root.optJSONArray("apiServers"))
         CinePulseApiClient.adminBases = root.optString("server1Url", "").split(',')
             .map { it.trim().trimEnd('/') }.filter { it.startsWith("https://") }
         CinePulseApiClient.adminKey = root.optString("server1Key", "").trim()
@@ -378,6 +380,7 @@ object ConsoleSource {
             if (key.isBlank()) null else TvChannels.Featured(key, f.optString("title").trim().take(60), f.optString("note").trim().take(80), f.optString("name").trim())
         }
         TitleEdits.update(root.optJSONObject("titleEdits"))
+        Waiting.update(root.optJSONObject("waiting"))
         QualityPlan.update(root.optJSONObject("quality"))
         return ConsoleConfig(
             login = root.optJSONObject("login").let { o ->
@@ -483,6 +486,9 @@ object ConsoleSource {
                     val o = arr.optJSONObject(i) ?: return@mapNotNull null
                     val title = o.optString("title").trim()
                     if (title.isBlank()) return@mapNotNull null
+                    // "from" / "until": put there for later, or for a few days only.
+                    val now = System.currentTimeMillis()
+                    if (now < o.optLong("from") || o.optLong("until").let { it in 1..now }) return@mapNotNull null
                     PinnedTitle(
                         title = title,
                         caption = o.optString("caption").trim(),
@@ -554,7 +560,7 @@ object ConsoleSource {
         if (o == null) return null
         val perks = o.optJSONArray("perks")
         return PopupConfig(
-            enabled = o.optBoolean("enabled", false),
+            enabled = o.optBoolean("enabled", false) && System.currentTimeMillis() >= o.optLong("from"),
             id = o.optString("id", "default"),
             title = o.optString("title"),
             message = o.optString("message"),

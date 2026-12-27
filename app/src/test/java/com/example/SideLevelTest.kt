@@ -31,11 +31,11 @@ class SideLevelTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val stream = StreamOption(id = "s", label = "HD", quality = "HD", url = "https://localhost/v.mp4")
 
-    private fun show(full: Boolean, camera: androidx.core.graphics.Insets? = null) {
+    private fun show(full: Boolean, camera: androidx.core.graphics.Insets? = null, small: Int = 290) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             CinePulseTheme {
-                Box(Modifier.then(if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(290.dp)).background(Brush.linearGradient(listOf(Color(0xFF16324F), Color(0xFF4A2B18)))).testTag("player")) {
+                Box(Modifier.then(if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(small.dp)).background(Brush.linearGradient(listOf(Color(0xFF16324F), Color(0xFF4A2B18)))).testTag("player")) {
                     CinedorPlayerControlsOverlay(
                         title = "Harry Potter", isPlaying = false, isBuffering = false, currentPositionMs = { 32_000L }, bufferedPositionMs = { 90_000L }, durationMs = 3_690_000L,
                         isFullscreen = full, playbackSpeed = 1f, resizeOption = VideoResizeOption.FIT, streams = listOf(stream), selectedStream = stream, captions = emptyList(), selectedCaption = null,
@@ -87,6 +87,18 @@ rule.activityRule.scenario.onActivity { a ->
     @Test @Config(sdk = [35], qualifiers = "w640dp-h360dp-land-xhdpi") fun smallPhoneBrightness() { show(true); check(false, "small_brightness") }
     @Test @Config(sdk = [35], qualifiers = "w412dp-h915dp-port-xhdpi") fun portraitVolume() { show(false); check(true, "portrait_volume") }
     @Test @Config(sdk = [35], qualifiers = "w412dp-h915dp-port-xhdpi") fun portraitBrightness() { show(false); check(false, "portrait_brightness") }
+
+    /** The real small player: the bar ends well above the seek bar (its line is 55 dp from the bottom). */
+    private fun smallPlayer(right: Boolean, high: Int, gap: Int) {
+        show(false, small = high); check(right, "small_${high}_$right")
+        swipe(right)
+        val bar = rule.onNodeWithTag("side_level", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("bar ends at ${bar.bottom / 2} dp", bar.bottom / 2 <= high - 55 - gap)
+    }
+    @Test @Config(sdk = [35], qualifiers = "w369dp-h915dp-port-xhdpi") fun smallPlayerVolume() = smallPlayer(true, 210, 25)
+    @Test @Config(sdk = [35], qualifiers = "w369dp-h915dp-port-xhdpi") fun smallPlayerBrightness() = smallPlayer(false, 210, 25)
+    @Test @Config(sdk = [35], qualifiers = "w320dp-h640dp-port-xhdpi") fun narrowPhoneVolume() = smallPlayer(true, 166, 10)
+    @Test @Config(sdk = [35], qualifiers = "w320dp-h640dp-port-xhdpi") fun narrowPhoneBrightness() = smallPlayer(false, 166, 10)
 
     @Test fun wholeScreen() {
         val w = rule.activity.window

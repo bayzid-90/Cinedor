@@ -189,6 +189,7 @@ object Account {
         c.filesDir.listFiles { f -> f.name.startsWith("account_photo_") }?.forEach { it.delete() }
         idToken = null; idTokenUntil = 0L
         user = null; phonesFull = null; savedAt = 0L; save = Save.IDLE
+        MyControls.clear(c)
         Plans.show(c)
     }
 
@@ -369,10 +370,18 @@ object Account {
         }
         if (!g.ok) { Log.w(TAG, "Profile ${g.code}: ${g.error}"); return Save.BUSY }
         val f = g.json.optJSONObject("fields")
-        if (f?.optJSONObject("blocked")?.optBoolean("booleanValue") == true) throw Ended("This account is blocked")
+        if (f?.optJSONObject("blocked")?.optBoolean("booleanValue") == true) {
+            // For good, or for some days ("blockedUntil").
+            val until = f.num("blockedUntil")
+            if (until == 0L || until > now) {
+                val why = f.text("blockedWhy").let { if (it.isBlank()) "" else ": $it" }
+                throw Ended(if (until == 0L) "This account is blocked$why" else "This account is blocked until ${SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(until))}$why")
+            }
+        }
 
         val phones = phonesOf(f)
         val plan = Plans.fetch(c, me, tok)
+        get("userControls/${me.uid}", tok).let { MyControls.take(c, me.uid, it.code, it.body) }
         if (phones.none { it.key == key }) {
             if (joined) throw Ended("This phone was signed out from another phone")
             if (phones.size >= maxPhones(plan)) { phonesFull = phones; return Save.IDLE }

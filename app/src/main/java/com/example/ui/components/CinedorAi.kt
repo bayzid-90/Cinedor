@@ -37,7 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -241,7 +241,7 @@ fun CinedorAiScreen(
     ) { uri ->
         if (uri != null) scope.launch {
             val loaded = CinedorAi.loadPoster(context, uri)
-            if (loaded == null) android.widget.Toast.makeText(context, "ছবিটা খোলা যায়নি", android.widget.Toast.LENGTH_SHORT).show()
+            if (loaded == null) com.example.i18n.Toast.makeText(context, "ছবিটা খোলা যায়নি", com.example.i18n.Toast.LENGTH_SHORT).show()
             else sendRef.value(input, loaded.first, loaded.second)
         }
     }
@@ -259,7 +259,7 @@ fun CinedorAiScreen(
             putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "মুভির নাম বা গল্প বলুন…")
         }
         runCatching { speak.launch(intent) }.onFailure {
-            android.widget.Toast.makeText(context, "এই ফোনে ভয়েস টাইপ নেই (Google অ্যাপ লাগবে)", android.widget.Toast.LENGTH_LONG).show()
+            com.example.i18n.Toast.makeText(context, "এই ফোনে ভয়েস টাইপ নেই (Google অ্যাপ লাগবে)", com.example.i18n.Toast.LENGTH_LONG).show()
         }
     }
 
@@ -464,7 +464,7 @@ private fun AiBubble(m: AiMessage, onOpenMedia: (MediaItem) -> Unit) {
                     )
                     Spacer(Modifier.height(8.dp))
                 }
-                Text(m.text, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp)
+                androidx.compose.material3.Text(m.text, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp)
             }
         }
         return
@@ -489,7 +489,7 @@ private fun AiBubble(m: AiMessage, onOpenMedia: (MediaItem) -> Unit) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
                 Row(Modifier.align(Alignment.BottomStart).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(best.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        androidx.compose.material3.Text(best.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(best.aiLine(), color = Color.White.copy(alpha = 0.72f), fontSize = 12.5.sp)
                     }
                     Box(Modifier.size(44.dp).clip(CircleShape).background(ThemeState.current.accent), contentAlignment = Alignment.Center) {
@@ -505,7 +505,7 @@ private fun AiBubble(m: AiMessage, onOpenMedia: (MediaItem) -> Unit) {
             ) {
                 FastPosterImage(url = item.posterUrl, contentDescription = null, thumbWidth = 160, modifier = Modifier.size(50.dp, 70.dp).clip(RoundedCornerShape(12.dp)))
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                    Text(item.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    androidx.compose.material3.Text(item.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(item.aiLine(), color = TextPrimary.copy(alpha = 0.6f), fontSize = 12.5.sp)
                 }
                 Icon(AiNext, contentDescription = null, tint = TextPrimary.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))

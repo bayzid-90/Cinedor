@@ -35,7 +35,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -83,6 +83,8 @@ import kotlinx.coroutines.launch
 
 /** Where the 18+ section gets its titles from (set in MainActivity). */
 object AdultSection {
+    /** What the 18+ Zone holds now (for "For you" under an 18+ video). */
+    fun shown(): List<MediaItem> = adultPool.toList()
     @Volatile var loader: (suspend (page: Int) -> List<MediaItem>)? = null
     @Volatile var searcher: (suspend (query: String) -> List<MediaItem>)? = null
 }
@@ -449,7 +451,7 @@ private fun AdultTile(item: MediaItem, onClick: () -> Unit) {
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))))
         )
         Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
-            Text(
+            androidx.compose.material3.Text(
                 adultCardTitle(item.title), color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp
             )

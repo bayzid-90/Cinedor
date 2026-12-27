@@ -187,7 +187,7 @@ object CinedorDownloader {
     }
 
     /** How many files may download at the same time: one, more with a plan. */
-    internal val atOnce: Int get() = PremiumState.plan.downloads
+    internal val atOnce: Int get() = com.example.ui.account.MyControls.downloads ?: PremiumState.plan.downloads
 
     /** Starts the oldest waiting downloads until as many run as the user's plan allows. */
     private fun startNext(context: Context) {

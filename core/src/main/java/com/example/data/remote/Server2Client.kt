@@ -182,9 +182,9 @@ object Server2Client {
 
     private val detailCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Detail>>()
 
-    /** Title page, kept for 10 minutes so switching episodes doesn't download it again. */
+    /** Title page, kept for 25 minutes so switching episodes doesn't download it again. */
     suspend fun detail(path: String): Detail? {
-        detailCache[path]?.let { (t, d) -> if (System.currentTimeMillis() - t < 600_000) return d }
+        detailCache[path]?.let { (t, d) -> if (System.currentTimeMillis() - t < 1_500_000) return d }
         return detailFresh(path)
     }
 
@@ -372,8 +372,57 @@ object Server2Client {
     suspend fun has(item: MediaItem, isSeries: Boolean): Boolean? {
         val asked = System.currentTimeMillis()
         val hits = search(item.title.substringBefore(" (").substringBefore(" [").trim())
-        if (samePosts(hits, item.title, item.year, isSeries, if (isSeries) 1 else 0).isNotEmpty()) return true
+        val same = samePosts(hits, item.title, item.year, isSeries, if (isSeries) 1 else 0)
+        // Films on the lists: their page is known before they are opened.
+        if (!isSeries) same.firstOrNull()?.let { remember(memoOf(item.title, item.year, false, 0), it) }
+        if (same.isNotEmpty()) return true
         return if (hits.isNotEmpty() || answeredAt >= asked) false else null
+    }
+
+    // ---- Which post a title turned out to be, kept on the phone for three days ----
+
+    private fun memoOf(title: String, year: String, isSeries: Boolean, season: Int) = "${matchName(title)}|$year|${if (isSeries) "s$season" else "m"}"
+    private const val FOUND_MS = 3 * 24 * 60 * 60_000L
+    private val foundPosts = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, MediaItem>>()
+    @Volatile private var foundRead: java.io.File? = null
+    private fun foundFile() = cacheDir?.let { java.io.File(it, "server2_found.json") }
+
+    @Synchronized private fun readFound() {
+        val f = foundFile() ?: return
+        if (foundRead == f) return
+        foundRead = f
+        runCatching {
+            if (!f.exists()) return
+            val j = JSONObject(f.readText())
+            j.keys().forEach { k ->
+                val o = j.optJSONObject(k) ?: return@forEach
+                val path = o.optString("path")
+                if (path.isNotBlank()) foundPosts.putIfAbsent(k, o.optLong("at") to MediaItem(
+                    id = path, title = o.optString("title"), source = SOURCE, detailPath = path, year = o.optString("year"),
+                    mediaType = if (o.optBoolean("series")) MediaCategoryType.SERIES else MediaCategoryType.MOVIE
+                ))
+            }
+        }
+    }
+
+    private fun remembered(key: String): MediaItem? {
+        readFound()
+        return foundPosts[key]?.takeIf { System.currentTimeMillis() - it.first in 0 until FOUND_MS }?.second
+    }
+
+    @Synchronized private fun remember(key: String, post: MediaItem) {
+        readFound()
+        foundPosts[key] = System.currentTimeMillis() to post
+        if (foundPosts.size > 600) foundPosts.entries.sortedBy { it.value.first }.take(200).forEach { foundPosts.remove(it.key) }
+        val f = foundFile() ?: return
+        runCatching {
+            val j = JSONObject()
+            foundPosts.forEach { (k, v) ->
+                j.put(k, JSONObject().put("at", v.first).put("path", v.second.detailPath.ifBlank { v.second.id }).put("title", v.second.title)
+                    .put("year", v.second.year).put("series", v.second.mediaType == MediaCategoryType.SERIES))
+            }
+            f.writeText(j.toString())
+        }
     }
 
     /** [quick] = the player's links are enough to start with; the download files (2 seconds more) come later. */
@@ -383,10 +432,14 @@ object Server2Client {
         val name = matchName(title)
         if (name.length < 2) return none
         val q1 = title.substringBefore(" (").substringBefore(" [").trim()
-        var hits = runCatching { search(q1) }.getOrDefault(emptyList())
+        // Found before: straight to its page, without the search (1 to 3 seconds less).
+        val memo = memoOf(title, year, isSeries, season)
+        val known = remembered(memo)?.takeIf { k -> detail(k.detailPath)?.let { it.streams.isNotEmpty() || it.episodes.isNotEmpty() } == true && (!isSeries || holdsEpisode(k, season, episode)) }
+        var hits = if (known != null) emptyList() else runCatching { search(q1) }.getOrDefault(emptyList())
         // Nothing found with the raw title: try the cleaned name (no year / language words).
-        if (hits.isEmpty() && name != q1.lowercase()) hits = runCatching { search(name) }.getOrDefault(emptyList())
-        val best = samePosts(hits, title, year, isSeries, season).take(4).firstOrNull { !isSeries || holdsEpisode(it, season, episode) } ?: return none
+        if (known == null && hits.isEmpty() && name != q1.lowercase()) hits = runCatching { search(name) }.getOrDefault(emptyList())
+        val best = known ?: samePosts(hits, title, year, isSeries, season).take(4).firstOrNull { !isSeries || holdsEpisode(it, season, episode) } ?: return none
+        if (known == null) remember(memo, best)
         // The movie's own 480p / 720p / 1080p / 4K files come together with the player's links.
         return kotlinx.coroutines.coroutineScope {
             val own = async { runCatching { streams(best, season, episode) }.getOrDefault(emptyList()) }

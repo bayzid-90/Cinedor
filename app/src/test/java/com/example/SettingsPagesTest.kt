@@ -34,7 +34,7 @@ class SettingsPagesTest {
     @Test fun everyRowOpensAndBackReturns() {
         show()
         mapOf("Theme" to "Theme 6 of 12", "Video player" to "Double tap jumps 10 seconds", "Subtitles" to "Dark background", "Internet and DNS" to "Run speed test",
-            "Downloads" to "Download on Wi-Fi only", "Language" to "Hindi", "Privacy and 18+ PIN" to "Clear image cache").forEach { (row, inside) ->
+            "Downloads" to "Download on Wi-Fi only", "Language" to "Hindi · हिन्दी", "Privacy and 18+ PIN" to "Clear image cache").forEach { (row, inside) ->
             open(row); rule.onNodeWithText(inside).assertExists()
             back(); rule.onNodeWithText("Reset settings").assertExists()
         }
@@ -86,7 +86,7 @@ class SettingsPagesTest {
         open("Internet and DNS"); open("Google 8.8.8.8"); assertEquals(SmartDns.Mode.GOOGLE, AppSettings.dnsMode); back()
         rule.runOnIdle { NetSpeed.lastDown = 5_325_000 }; rule.onNodeWithText("42.6 Mbps").assertExists()
         open("Downloads"); open("Download on Wi-Fi only"); assertTrue(AppSettings.wifiOnlyDownloads); back()
-        open("Language"); open("Bengali"); assertEquals(listOf(ContentLanguage.BN), langs); back()
+        open("Language"); open("Bengali · বাংলা"); assertEquals(listOf(ContentLanguage.BN), langs); back()
         open("Privacy and 18+ PIN"); rule.onNodeWithText("Change 18+ PIN").assertDoesNotExist()
         open("Clear watch history"); assertEquals(0, cleared); rule.onNodeWithText("Clear").performClick(); assertEquals(1, cleared)
         open("Clear image cache"); rule.onNodeWithText("Cancel").performClick()

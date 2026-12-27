@@ -1,7 +1,7 @@
 package com.example.ui.screens
 
 import android.text.format.Formatter
-import android.widget.Toast
+import com.example.i18n.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -48,7 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -189,9 +189,9 @@ fun SettingsScreen(
                     ))
                 }
                 SetPage.LANGUAGE -> {
-                    PageTitle(page.title, "The language you like to watch in")
+                    PageTitle(page.title, "The language of the app")
                     Rows(ContentLanguage.entries.map { l ->
-                        { PickRow(l.label, preferences.language == l) { onUpdateLanguage(l) } }
+                        { PickRow(listOfNotNull(l.label, com.example.i18n.Lang.ownName(l.code)).joinToString(" · "), (com.example.i18n.Lang.code ?: preferences.language.code) == l.code) { onUpdateLanguage(l) } }
                     })
                 }
                 SetPage.PRIVACY -> PrivacyPage(onLockNow, onClearHistory)
@@ -228,6 +228,10 @@ private fun MainPage(preferences: UserPreferences, pics: List<String>, open: (Se
         { LinkRow("Downloads", downloads) { open(SetPage.DOWNLOADS) } },
         { LinkRow("Language", preferences.language.label) { open(SetPage.LANGUAGE) } },
         { LinkRow("Privacy and 18+ PIN", if (AdultLock.hasPin) "PIN on" else "") { open(SetPage.PRIVACY) } },
+        { LinkRow("App guide", "") {
+            com.example.ui.components.AppGuide.again(context)
+            Toast.makeText(context, "The guide shows again on every page", Toast.LENGTH_SHORT).show()
+        } },
         { LinkRow("Reset settings", "", accent = true) { confirmReset = true } }
     ))
     if (confirmReset) {

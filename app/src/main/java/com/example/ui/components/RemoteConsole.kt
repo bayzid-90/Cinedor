@@ -32,7 +32,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,7 +107,7 @@ object RemoteConsole {
     fun applySaved() {
         if (config != null) return
         val json = ConsoleSource.cachedJson() ?: return
-        runCatching { rawJson = json; config = ConsoleSource.parse(json) }
+        runCatching { rawJson = json; config = forMe(json) }
     }
 
     private var lastRefresh = 0L
@@ -123,8 +123,17 @@ object RemoteConsole {
         val result = ConsoleSource.fetch() ?: return
         result.ref?.let { loadedRef = it }
         rawJson = result.json
-        config = ConsoleSource.parse(result.json)
+        config = forMe(result.json)
     }
+
+    /** The Admin settings with what is set only for this user. */
+    private fun forMe(json: String): ConsoleConfig? = runCatching {
+        val my = com.example.ui.account.MyControls
+        ConsoleSource.parse(com.example.data.remote.UserControls.patch(JSONObject(json), my.mine, messageSeen = my.seen))
+    }.getOrNull()
+
+    /** What is set for this user has changed: the same settings, worked out again. */
+    fun again() { rawJson?.let { j -> forMe(j)?.let { config = it } } }
 
     /**
      * Publishes new config JSON to GitHub (needs a GitHub token with "Contents: write"
@@ -164,7 +173,7 @@ object RemoteConsole {
                 val code = put.responseCode
                 if (code in 200..299) {
                     rawJson = json
-                    config = ConsoleSource.parse(json)
+                    config = forMe(json)
                     null
                 } else {
                     val err = runCatching { put.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull().orEmpty()
@@ -190,6 +199,7 @@ object RemoteConsole {
     }
 
     fun markShown(context: Context, kind: String, p: PopupConfig) {
+        if (p.id.startsWith("me-")) com.example.ui.account.MyControls.markSeen(context, p.id)
         shownThisOpen += "${kind}_${p.id}"
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong("${kind}_${p.id}", System.currentTimeMillis()).apply()

@@ -320,7 +320,7 @@ object TitleVersions {
         item.source.equals("rtally", true) -> 5
         item.source.equals(Server6Client.SOURCE, true) -> 6
         item.source.equals(Server7Client.SOURCE, true) -> 7
-        else -> 1
+        else -> ApiServers.numberOf(item) ?: 1
     }
 
     private fun idOf(m: MediaItem) = "${m.source.lowercase()}:${m.id.ifBlank { m.title.lowercase() }}"
@@ -454,6 +454,9 @@ object TitleVersions {
         return groups.filter { it.mergedInto == null }.map { it.members }
     }
 
+    /** The same grouping, for lists that keep their own order (the watch history). */
+    fun groups(items: List<MediaItem>): List<List<MediaItem>> = group(items)
+
     private val storyNoise = Regex("[^\\p{L}\\p{N}]+")
 
     /** A title's story, reduced for comparing; null when it is too short to tell titles apart. */
@@ -502,7 +505,8 @@ object TitleVersions {
 
     /** One entry per title, in the order the first copy came. Switched-off servers are left out. */
     fun collapse(all: List<MediaItem>): List<MediaItem> {
-        val items = all.filter(::serverAllowed)
+        // New titles wait for the Admin panel (see [Waiting]); its new names and posters count on every server.
+        val items = all.filter { serverAllowed(it) && Waiting.visible(it) }.mapNotNull { TitleEdits.applyLate(it) }
         if (items.size < 2) { remember(items); return items }
         remember(items)
         return group(items).map(::face)
@@ -564,7 +568,7 @@ object TitleVersions {
             }
         }
         val mine = group(pool.values.toList()).firstOrNull { g -> g.any { idOf(it) == idOf(item) } } ?: listOf(item)
-        return sort(mine.filter { it === item || serverAllowed(it) })
+        return sort(mine.filter { it === item || serverAllowed(it) && Waiting.visible(it) })
     }
 
     // ---------------------------------------------------------------- the Dub list

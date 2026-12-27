@@ -20,7 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,7 +101,7 @@ fun PinnedPicksRow(pins: List<PinnedTitle>, onOpen: (MediaItem) -> Unit) {
                         verticalAlignment = Alignment.Bottom
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            androidx.compose.material3.Text(
                                 p.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )

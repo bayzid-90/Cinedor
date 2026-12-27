@@ -1,0 +1,54 @@
+# Bangla text in the code|English|Hindi|Arabic|French|Indonesian|Urdu
+মুভির নাম বা গল্প বলুন…|Say the movie's name or story…|फ़िल्म का नाम या कहानी बताएं…|قل اسم الفيلم أو قصته…|Dites le nom ou l'histoire du film…|Sebutkan nama atau cerita film…|فلم کا نام یا کہانی بتائیں…
+নাম, গল্প লিখুন বা বলুন…|Write or say a name or story…|नाम या कहानी लिखें या बोलें…|اكتب أو قل اسمًا أو قصة…|Écrivez ou dites un nom, une histoire…|Tulis atau ucapkan nama atau cerita…|نام یا کہانی لکھیں یا بولیں…
+এগুলো দেখুন 👇|Have a look at these 👇|इन्हें देखें 👇|شاهد هذه 👇|Regardez ceux-ci 👇|Lihat ini 👇|یہ دیکھیں 👇
+দুঃখিত, বুঝতে পারিনি। আরেকটু বিস্তারিত বলবেন?|Sorry, I didn't get that. Could you say a bit more?|माफ़ करें, समझ नहीं आया। थोड़ा और बताएंगे?|عذرًا، لم أفهم. هل توضح أكثر؟|Désolé, je n'ai pas compris. Pouvez-vous préciser ?|Maaf, saya tidak paham. Bisa jelaskan lagi?|معذرت، سمجھ نہیں آیا۔ تھوڑا اور بتائیں؟
+Cinedor Ai উত্তর দিতে দেরি করছে। একটু পরে আবার চেষ্টা করুন।|Cinedor Ai is slow to answer. Try again in a moment.|Cinedor Ai को देर लग रही है। थोड़ी देर बाद कोशिश करें।|يتأخر Cinedor Ai في الرد. حاول بعد قليل.|Cinedor Ai tarde à répondre. Réessayez.|Cinedor Ai lambat menjawab. Coba lagi nanti.|Cinedor Ai کو دیر لگ رہی ہے۔ تھوڑی دیر بعد کوشش کریں۔
+Cinedor Ai এখন ব্যস্ত। একটু পরে আবার চেষ্টা করুন।|Cinedor Ai is busy now. Try again in a moment.|Cinedor Ai अभी व्यस्त है। थोड़ी देर बाद कोशिश करें।|Cinedor Ai مشغول الآن. حاول بعد قليل.|Cinedor Ai est occupé. Réessayez.|Cinedor Ai sedang sibuk. Coba lagi nanti.|Cinedor Ai ابھی مصروف ہے۔ تھوڑی دیر بعد کوشش کریں۔
+পরের পর্ব তৈরি|Next episode is ready|अगला एपिसोड तैयार है|الحلقة التالية جاهزة|Épisode suivant prêt|Episode berikutnya siap|اگلی قسط تیار ہے
+এখনই চালানো যাবে।|You can play it now.|अभी चला सकते हैं।|يمكنك تشغيلها الآن.|Vous pouvez le lire maintenant.|Bisa diputar sekarang.|ابھی چلا سکتے ہیں۔
+পরের পর্ব ডাউনলোড করা নেই|The next episode isn't downloaded|अगला एपिसोड डाउनलोड नहीं है|الحلقة التالية غير منزّلة|L'épisode suivant n'est pas téléchargé|Episode berikutnya belum diunduh|اگلی قسط ڈاؤن لوڈ نہیں ہے
+বন্ধ করুন|Close|बंद करें|إغلاق|Fermer|Tutup|بند کریں
+চালান|Play|चलाएं|تشغيل|Lire|Putar|چلائیں
+পেজ খুলুন|Open the page|पेज खोलें|افتح الصفحة|Ouvrir la page|Buka halaman|صفحہ کھولیں
+অফলাইন হতে পারে|May be offline|ऑफ़लाइन हो सकता है|قد تكون متوقفة|Peut-être hors ligne|Mungkin offline|آف لائن ہو سکتا ہے
+এখন চলছে|Playing now|अभी चल रहा है|يعمل الآن|En cours|Sedang diputar|ابھی چل رہا ہے
+চ্যানেল তালিকা|Channel list|चैनल सूची|قائمة القنوات|Liste des chaînes|Daftar kanal|چینل فہرست
+{n}টি|{n}|{n}|{n}|{n}|{n}|{n}
+★ প্রিয়|★ Favourites|★ पसंदीदा|★ المفضلة|★ Favoris|★ Favorit|★ پسندیدہ
+চ্যানেল আসছে…|Loading channels…|चैनल आ रहे हैं…|جارٍ تحميل القنوات…|Chargement des chaînes…|Memuat kanal…|چینل آ رہے ہیں…
+{n}টি চ্যানেল • 24/7|{n} channels • 24/7|{n} चैनल • 24/7|{n} قناة • 24/7|{n} chaînes • 24/7|{n} kanal • 24/7|{n} چینل • 24/7
+চ্যানেল খুঁজুন…|Search channels…|चैनल खोजें…|ابحث عن قناة…|Rechercher une chaîne…|Cari kanal…|چینل تلاش کریں…
+কোনো চ্যানেল পাওয়া যায়নি|No channel found|कोई चैनल नहीं मिला|لم يُعثر على قنوات|Aucune chaîne trouvée|Kanal tidak ditemukan|کوئی چینل نہیں ملا
+সব চ্যানেল|All channels|सभी चैनल|كل القنوات|Toutes les chaînes|Semua kanal|تمام چینل
+লোড হয়নি — আবার চেষ্টা করুন|Didn't load. Try again|लोड नहीं हुआ। फिर कोशिश करें|تعذر التحميل. حاول مجددًا|Échec du chargement. Réessayez|Gagal memuat. Coba lagi|لوڈ نہیں ہوا۔ دوبارہ کوشش کریں
+কিছু পাওয়া যায়নি|Nothing found|कुछ नहीं मिला|لم يُعثر على شيء|Rien trouvé|Tidak ada hasil|کچھ نہیں ملا
+আবার চেষ্টা করুন|Try again|फिर कोशिश करें|حاول مرة أخرى|Réessayer|Coba lagi|دوبارہ کوشش کریں
+PIN দিয়ে সুরক্ষিত|Protected with a PIN|PIN से सुरक्षित|محمي برمز PIN|Protégé par PIN|Dilindungi PIN|PIN سے محفوظ
+PIN দিয়ে সুরক্ষিত • {n} titles|Protected with a PIN • {n} titles|PIN से सुरक्षित • {n} टाइटल|محمي برمز PIN • {n}|Protégé par PIN • {n} titres|Dilindungi PIN • {n} judul|PIN سے محفوظ • {n} ٹائٹل
+18+ এ খুঁজুন…|Search in 18+…|18+ में खोजें…|ابحث في 18+…|Rechercher dans 18+…|Cari di 18+…|18+ میں تلاش کریں…
+এই লিংকটা এখন চলছে না|This link isn't playing right now|यह लिंक अभी नहीं चल रहा|هذا الرابط لا يعمل الآن|Ce lien ne fonctionne pas|Tautan ini tidak bisa diputar|یہ لنک ابھی نہیں چل رہا
+Refresh চাপুন বা নিচ থেকে অন্য সার্ভার / কোয়ালিটি বেছে নিন।|Tap Refresh, or pick another server or quality below.|Refresh दबाएं या नीचे से दूसरा सर्वर या क्वालिटी चुनें।|اضغط تحديث أو اختر خادمًا أو جودة أخرى أدناه.|Touchez Actualiser ou choisissez un autre serveur ou une autre qualité.|Ketuk Segarkan atau pilih server atau kualitas lain di bawah.|ریفریش دبائیں یا نیچے سے دوسرا سرور یا کوالٹی چنیں۔
+ইন্টারনেট সংযোগ নেই|No internet connection|इंटरनेट नहीं है|لا اتصال بالإنترنت|Pas de connexion Internet|Tidak ada koneksi internet|انٹرنیٹ نہیں ہے
+ভিডিওটা চালানো যাচ্ছে না|This video can't play|यह वीडियो नहीं चल रहा|تعذر تشغيل الفيديو|Lecture impossible|Video tidak bisa diputar|یہ ویڈیو نہیں چل رہی
+নেট চালু করে Refresh চাপুন।|Turn on the internet and tap Refresh.|इंटरनेट चालू करके Refresh दबाएं।|شغّل الإنترنت واضغط تحديث.|Activez Internet et touchez Actualiser.|Nyalakan internet lalu ketuk Segarkan.|انٹرنیٹ چلا کر ریفریش دبائیں۔
+এই নেটওয়ার্কে ভিডিওটা চলছে না|The video doesn't play on this network|इस नेटवर्क पर वीडियो नहीं चल रहा|الفيديو لا يعمل على هذه الشبكة|La vidéo ne passe pas sur ce réseau|Video tidak jalan di jaringan ini|اس نیٹ ورک پر ویڈیو نہیں چل رہی
+অন্য সার্ভার বেছে নিন, অথবা Wi-Fi / মোবাইল ডেটা বদলে আবার চেষ্টা করুন।|Pick another server, or switch between Wi-Fi and mobile data and try again.|दूसरा सर्वर चुनें, या Wi-Fi / मोबाइल डेटा बदलकर कोशिश करें।|اختر خادمًا آخر، أو بدّل بين Wi-Fi وبيانات الهاتف.|Choisissez un autre serveur ou changez de réseau.|Pilih server lain, atau ganti Wi-Fi / data seluler.|دوسرا سرور چنیں، یا Wi-Fi / موبائل ڈیٹا بدل کر کوشش کریں۔
+পরের পর্ব {s} শুরু হচ্ছে {n} সেকেন্ডে|Next episode {s} starts in {n} seconds|अगला एपिसोड {s} {n} सेकंड में|الحلقة التالية {s} بعد {n} ثوانٍ|Épisode suivant {s} dans {n} secondes|Episode berikutnya {s} dalam {n} detik|اگلی قسط {s} {n} سیکنڈ میں
+এখনই দেখুন|Watch now|अभी देखें|شاهد الآن|Regarder|Tonton sekarang|ابھی دیکھیں
+বাতিল|Cancel|रद्द करें|إلغاء|Annuler|Batal|منسوخ
+সাবটাইটেল খোঁজা হচ্ছে…|Looking for subtitles…|सबटाइटल खोज रहे हैं…|جارٍ البحث عن ترجمة…|Recherche de sous-titres…|Mencari subtitle…|سب ٹائٹل تلاش ہو رہے ہیں…
+বাংলা সাবটাইটেল পাওয়া গেছে|Bangla subtitles found|बांग्ला सबटाइटल मिल गए|عُثر على ترجمة بنغالية|Sous-titres bengalis trouvés|Subtitle Bengali ditemukan|بنگالی سب ٹائٹل مل گئے
+ইংরেজি সাবটাইটেল পাওয়া গেছে। ভাষা বেছে নিন, AI অনুবাদ করে দেবে।|English subtitles found. Pick a language and AI translates them.|अंग्रेज़ी सबटाइटल मिल गए। भाषा चुनें, AI अनुवाद करेगा।|عُثر على ترجمة إنجليزية. اختر لغة ليترجمها AI.|Sous-titres anglais trouvés. Choisissez une langue, l'IA traduit.|Subtitle Inggris ditemukan. Pilih bahasa, AI menerjemahkan.|انگریزی سب ٹائٹل مل گئے۔ زبان چنیں، AI ترجمہ کرے گا۔
+এই ভিডিওটা এখন চলছে না|This video isn't playing right now|यह वीडियो अभी नहीं चल रहा|هذا الفيديو لا يعمل الآن|Cette vidéo ne fonctionne pas|Video ini tidak bisa diputar|یہ ویڈیو ابھی نہیں چل رہی
+অন্য কোয়ালিটি বা অন্য সার্ভার বেছে নিন, অথবা আবার চেষ্টা করুন।|Pick another quality or server, or try again.|दूसरी क्वालिटी या सर्वर चुनें, या फिर कोशिश करें।|اختر جودة أو خادمًا آخر، أو حاول مجددًا.|Choisissez une autre qualité ou un autre serveur, ou réessayez.|Pilih kualitas atau server lain, atau coba lagi.|دوسری کوالٹی یا سرور چنیں، یا دوبارہ کوشش کریں۔
+ভিডিও শুরু করতে মাঝখানের Play চাপুন|Tap Play in the middle to start|शुरू करने के लिए बीच का Play दबाएं|اضغط زر التشغيل في الوسط للبدء|Touchez Lire au centre pour démarrer|Ketuk Putar di tengah untuk mulai|شروع کرنے کے لیے درمیان کا Play دبائیں
+এই ভিডিওটি শুধু ডাউনলোড করা যায়|This video can only be downloaded|यह वीडियो सिर्फ़ डाउनलोड हो सकता है|هذا الفيديو للتنزيل فقط|Cette vidéo se télécharge uniquement|Video ini hanya bisa diunduh|یہ ویڈیو صرف ڈاؤن لوڈ ہو سکتی ہے
+নামা শুরু হচ্ছে…|Starting the download…|डाउनलोड शुरू हो रहा है…|جارٍ بدء التنزيل…|Le téléchargement démarre…|Memulai unduhan…|ڈاؤن لوڈ شروع ہو رہا ہے…
+নামা শেষ, চালু হচ্ছে…|Downloaded, starting…|डाउनलोड पूरा, शुरू हो रहा है…|اكتمل التنزيل، جارٍ التشغيل…|Téléchargé, lecture…|Selesai diunduh, memutar…|ڈاؤن لوڈ مکمل، شروع ہو رہا ہے…
+ডাউনলোড শুরু করা গেল না|The download couldn't start|डाउनलोड शुरू नहीं हुआ|تعذر بدء التنزيل|Téléchargement impossible|Gagal memulai unduhan|ڈاؤن لوڈ شروع نہیں ہوا
+স্ক্রিন বন্ধ থাকলেও গান চলবে|Songs play with the screen off|स्क्रीन बंद होने पर भी गाना चलेगा|تعمل الأغاني والشاشة مطفأة|La musique continue écran éteint|Lagu tetap diputar saat layar mati|اسکرین بند ہو تب بھی گانا چلے گا
+গান লোড হচ্ছে না|Songs aren't loading|गाने लोड नहीं हो रहे|تعذر تحميل الأغاني|Les chansons ne se chargent pas|Lagu gagal dimuat|گانے لوڈ نہیں ہو رہے
+নেট চেক করে আবার চেষ্টা করুন|Check the internet and try again|इंटरनेट देखें और फिर कोशिश करें|تحقق من الإنترنت وحاول مجددًا|Vérifiez Internet et réessayez|Periksa internet dan coba lagi|انٹرنیٹ دیکھیں اور دوبارہ کوشش کریں
+এই গানটা এখন চলছে না|This song isn't playing right now|यह गाना अभी नहीं चल रहा|هذه الأغنية لا تعمل الآن|Cette chanson ne fonctionne pas|Lagu ini tidak bisa diputar|یہ گانا ابھی نہیں چل رہا
+Wi-Fi বা ISP কোনো লাইভ টিভি / ভিডিও সার্ভার ব্লক করলে DNS-over-HTTPS দিয়ে চুপচাপ পাশ কাটিয়ে যায়। |When the Wi-Fi or provider blocks a live TV or video server, DNS-over-HTTPS is used. |जब Wi-Fi या ISP कोई सर्वर ब्लॉक करे तो DNS-over-HTTPS इस्तेमाल होता है। |عند حجب خادم من الشبكة يُستخدم DNS-over-HTTPS. |Si le réseau bloque un serveur, DNS-over-HTTPS est utilisé. |Jika jaringan memblokir server, DNS-over-HTTPS dipakai. |جب نیٹ ورک کوئی سرور بلاک کرے تو DNS-over-HTTPS استعمال ہوتا ہے۔ 

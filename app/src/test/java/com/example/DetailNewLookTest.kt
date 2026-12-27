@@ -44,7 +44,7 @@ class DetailNewLookTest {
                 .mapIndexed { i, (n, r) -> CastMember("c$i", n, r) },
             seasons = if (series) (1..3).map { s -> SeasonInfo(s, "Season $s", (1..(8 + s)).map { EpisodeInfo(s, it, "Episode $it") }) }
                 else listOf(SeasonInfo(1, "Season 1", listOf(EpisodeInfo(1, 1, "Movie")))),
-            related = listOf(0, 1, 2, 3, 4, 6).map { i -> MediaItem(id = "r$i", title = names[i], posterUrl = p(i), year = "202${i % 5}", rating = "7.${i + 1}") })
+            related = listOf(0, 1, 2, 3, 4, 6).map { i -> MediaItem(id = "r$i", title = names[i], mediaType = if (series) MediaCategoryType.SERIES else MediaCategoryType.MOVIE, posterUrl = p(i), year = "202${i % 5}", rating = "7.${i + 1}") })
         rule.setContent { CinePulseTheme { DetailPlayerScreen(
             state = DetailUiState(selectedItem = item, detailState = UiState.Success(detail), isStreamLoading = false, streamError = "Preview", selectedSeason = 1, selectedEpisode = 1),
             isInWatchlist = inList, onBack = {}, onToggleWatchlist = {}, onSelectEpisode = { s, e -> played += s to e }, onSelectStream = {},

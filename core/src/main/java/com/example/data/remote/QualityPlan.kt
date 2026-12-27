@@ -90,7 +90,7 @@ object QualityPlan {
     }
 
     fun serverOf(o: StreamOption): Int =
-        Regex("Server\\s*(\\d)", RegexOption.IGNORE_CASE).find(o.label)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        Regex("Server\\s*(\\d{1,2})", RegexOption.IGNORE_CASE).find(o.label)?.groupValues?.get(1)?.toIntOrNull() ?: 1
 
     /** "1080p", "720p HEVC", "480p · whole season", "Best quality". */
     fun qualityName(o: StreamOption): String {
@@ -186,6 +186,7 @@ object QualityPlan {
         5 -> Server5Client.enabled
         6 -> Server6Client.enabled
         7 -> Server7Client.enabled
+        in ApiServers.FIRST..ApiServers.LAST -> ApiServers.isOn(server)
         else -> true
     }
 

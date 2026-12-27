@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -85,7 +86,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -99,6 +100,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -191,6 +193,8 @@ internal fun CinedorPlayerControlsOverlay(
     videoTracks: List<PlayerTrackOption> = emptyList(),
     videoAuto: Boolean = true,
     onSelectVideoTrack: (PlayerTrackOption?) -> Unit = {},
+    /** The height of the picture on the screen now (720), 0 while it isn't known. */
+    playingHeight: Int = 0,
     zoomLevel: Float = 1f,
     onSetZoom: ((Float) -> Unit)? = null,
     onSetResize: ((VideoResizeOption) -> Unit)? = null,
@@ -215,15 +219,6 @@ internal fun CinedorPlayerControlsOverlay(
     val audioManager = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
     var volumeAcc by remember { mutableFloatStateOf(-1f) } // 0..1 while swiping, -1 = read the phone's volume
     // One entry per language (no "Hindi" twice), in the order Original, Hindi, Tamil, Telugu, …
-    val streamLanguages = remember(streams) {
-        AudioLangs.sorted(streams.map { AudioLangs.canonical(it.audioLanguage) }.distinct()) { it }
-    }
-    val builtInAudio = remember(audioTracks, streamLanguages) {
-        AudioLangs.sorted(
-            audioTracks.distinctBy { AudioLangs.canonical(it.label) }
-                .filter { streamLanguages.size <= 1 || AudioLangs.canonical(it.label) !in streamLanguages }
-        ) { AudioLangs.canonical(it.label) }
-    }
     val subtitleFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
@@ -361,6 +356,8 @@ internal fun CinedorPlayerControlsOverlay(
 
     Box(
         modifier = modifier
+            // The first full screen explains what the fingers can do.
+            .then(if (isFullscreen) Modifier.guideSpot("player") else Modifier)
             .fillMaxSize()
             .onGloballyPositioned { overlayOrigin = it.positionInRoot() }
             .onSizeChanged {
@@ -605,12 +602,18 @@ internal fun CinedorPlayerControlsOverlay(
             val d = androidx.compose.ui.unit.LayoutDirection.Ltr
             androidx.compose.foundation.layout.WindowInsets.displayCutout.let { maxOf(it.getLeft(this, d), it.getRight(this, d)) }.toDp()
         }
+        // In the small player the bar has to fit between the top buttons (they end at 52 dp) and the seek bar
+        // (55 dp from the bottom, plus its knob): it sits a little above the middle and gets shorter if it must.
+        val playerHeight = with(androidx.compose.ui.platform.LocalDensity.current) { containerHeightPx.toDp() }
+        val levelHeight = if (isFullscreen) 110.dp else (playerHeight - 142.dp).coerceIn(20.dp, 52.dp)
+        val levelTop = maxOf(53.dp, playerHeight / 2 - 15.dp - (levelHeight + 22.dp) / 2)
         AnimatedVisibility(
             visible = gestureHud != null,
             enter = fadeIn(tween(100)),
             exit = fadeOut(tween(250)),
             modifier = Modifier
-                .align(if (hudOnLeft) Alignment.CenterStart else Alignment.CenterEnd)
+                .align(if (isFullscreen) (if (hudOnLeft) Alignment.CenterStart else Alignment.CenterEnd) else if (hudOnLeft) Alignment.TopStart else Alignment.TopEnd)
+                .padding(top = if (isFullscreen) 0.dp else levelTop)
                 .padding(horizontal = if (isFullscreen) maxOf(28.dp, cameraRoom + 12.dp) else 14.dp)
                 .testTag("side_level")
         ) {
@@ -619,11 +622,11 @@ internal fun CinedorPlayerControlsOverlay(
                 if (hud != null) {
                     // A short, slim bar in the middle of the side (not the full height).
                     Icon(hud.first, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(if (isFullscreen) 8.dp else 6.dp))
                     Box(
                         modifier = Modifier
                             .width(3.dp)
-                            .height(if (isFullscreen) 110.dp else 64.dp)
+                            .height(levelHeight)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.25f)),
                         contentAlignment = Alignment.BottomCenter
@@ -701,7 +704,7 @@ internal fun CinedorPlayerControlsOverlay(
 
         // Main Sleek MovieBox-style Controls Overlay
         AnimatedVisibility(
-            visible = controlsVisible && !isLocked,
+            visible = controlsVisible && !isLocked && !AppGuide.overPlayer,
             enter = fadeIn(tween(180)),
             exit = fadeOut(tween(220)),
             modifier = Modifier.fillMaxSize()
@@ -743,7 +746,7 @@ internal fun CinedorPlayerControlsOverlay(
                     }
 
                     if (title.isNotBlank()) {
-                        Text(
+                        androidx.compose.material3.Text(
                             text = title,
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
@@ -772,7 +775,7 @@ internal fun CinedorPlayerControlsOverlay(
                             showLabel = true,
                             testTag = "player_speed_button"
                         )
-                        TopOverlayActionItem(
+                        if (com.example.ui.account.MyControls.on("cast")) TopOverlayActionItem(
                             icon = Icons.Rounded.Cast,
                             label = "Cast",
                             active = false,
@@ -801,7 +804,7 @@ internal fun CinedorPlayerControlsOverlay(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TopOverlayActionItem(
+                        if (com.example.ui.account.MyControls.on("cast")) TopOverlayActionItem(
                             icon = Icons.Rounded.Cast,
                             label = "Cast",
                             active = false,
@@ -1243,104 +1246,77 @@ internal fun CinedorPlayerControlsOverlay(
             }
         }
 
+        var sourcesOpen by remember(openPanel) { mutableStateOf(false) }
         // The options of one panel (used by the bottom sheet and by the full-screen menus).
         val panelItems: androidx.compose.foundation.lazy.LazyListScope.(PlayerPanel?) -> Unit = { panel ->
                         when (panel) {
                                 PlayerPanel.QUALITY -> {
-                                    val useTracks = videoTracks.size > 1
-                                    if (useTracks) {
-                                        item(key = "vt_auto") {
-                                            PanelOptionCard(
-                                                title = "Auto",
-                                                badge = null,
-                                                subtitle = "Best for your internet",
-                                                selected = videoAuto,
-                                                compact = !isFullscreen,
-                                                onClick = {
-                                                    openPanel = null
-                                                    interactionTick++
-                                                    onSelectVideoTrack(null)
-                                                }
-                                            )
-                                        }
+                                    // Each quality once: the video's own levels first, then the other links of the same language.
+                                    val levels = if (videoTracks.size > 1) videoTracks else emptyList()
+                                    fun stepOf(label: String) = QualityLadder.stepFor(QualityLadder.valueOf(label))?.value ?: 0
+                                    val pool = LinkLists.sameSound(streams, selectedStream)
+                                    val sources = LinkLists.sources(pool, streams)
+                                    val steps = levels.map { stepOf(it.label) } + pool.map { QualityLadder.stepFor(QualityLadder.valueOf(it))?.value ?: 0 }
+                                    val autoLink = LinkLists.linkFor(pool, 0, selectedStream)
+                                    val onAuto = if (levels.isNotEmpty()) videoAuto else QualityLadder.valueOf(selectedStream) <= 0
+                                    val current = when {
+                                        onAuto -> 0
+                                        levels.isNotEmpty() -> levels.firstOrNull { it.selected }?.let { stepOf(it.label) } ?: 0
+                                        else -> stepOf(selectedStream.quality.ifBlank { selectedStream.label })
                                     }
-                                    if (useTracks) {
-                                    val availableSteps = if (useTracks) {
-                                        videoTracks.mapNotNull { QualityLadder.stepFor(QualityLadder.valueOf(it.label))?.value }.toSet()
-                                    } else QualityLadder.available(streams)
-                                    val currentStep = if (useTracks) {
-                                        if (videoAuto) null
-                                        else videoTracks.firstOrNull { it.selected }?.let { QualityLadder.stepFor(QualityLadder.valueOf(it.label))?.value }
-                                    } else QualityLadder.stepFor(QualityLadder.valueOf(selectedStream))?.value
-                                    items(QualityLadder.shownSteps(availableSteps), key = { "qs_" + it.value }) { step ->
-                                        val available = step.value in availableSteps
-                                        val fallbackLabel = if (useTracks) {
-                                            QualityLadder.pickTrack(videoTracks, step.value)?.label
-                                        } else {
-                                            QualityLadder.pick(streams, step.value, selectedStream.audioLanguage)
-                                                ?.let { QualityLadder.stepFor(QualityLadder.valueOf(it))?.label }
-                                        }
-                                        val locked = PremiumAccess.isLocked(step.value)
-                                        PanelOptionCard(
-                                            title = step.label,
-                                            badge = step.badge,
-                                            subtitle = if (locked) "Premium" else if (available) "Available" else "→ ${fallbackLabel ?: "auto"}",
-                                            selected = currentStep == step.value,
-                                            compact = !isFullscreen,
-                                            dimmed = !available,
-                                            onClick = {
-                                                if (locked) { openPanel = null; PremiumAccess.ask(ctx); return@PanelOptionCard }
-                                                openPanel = null
-                                                interactionTick++
-                                                if (useTracks) {
-                                                    QualityLadder.pickTrack(videoTracks, step.value)?.let { onSelectVideoTrack(it) }
-                                                } else {
-                                                    val match = QualityLadder.pick(streams, step.value, selectedStream.audioLanguage)
-                                                    if (match != null && match.url != selectedStream.url) onSelectStream(match)
-                                                }
-                                                if (!available) {
-                                                    android.widget.Toast.makeText(
-                                                        ctx,
-                                                        "${step.label} isn't available for this video — using ${fallbackLabel ?: "the closest quality"}",
-                                                        android.widget.Toast.LENGTH_SHORT
-                                                    ).show()
+                                    val seen = QualityLadder.stepFor(playingHeight)
+                                    if (sourcesOpen && sources.size > 1) {
+                                        item(key = "src_back") { MenuLine("Source", "", back = true, tag = "player_source_back") { sourcesOpen = false; interactionTick++ } }
+                                        items(sources, key = { "src_" + it.number }) { sv ->
+                                            val best = sv.rows.firstOrNull { it.step != null }
+                                            val here = sv.number == com.example.data.remote.QualityPlan.serverOf(selectedStream)
+                                            MenuLine(sv.name, when {
+                                                best != null -> qualityName(best.step!!)
+                                                sv.rows.all { LinkLists.isWebPage(it.stream) } -> "Web player"
+                                                else -> "Auto"
+                                            }, selected = here, tag = "player_source_" + sv.number) {
+                                                openPanel = null; interactionTick++
+                                                if (!here) LinkLists.fromServer(sv, current.takeIf { it > 0 } ?: seen?.value ?: 0, onAuto, selectedStream)?.let { o ->
+                                                    if (PremiumAccess.isLocked(o)) PremiumAccess.ask(ctx) else { if (QualityLadder.valueOf(o) <= 0) onSelectVideoTrack(null); onSelectStream(o) }
                                                 }
                                             }
-                                        )
-                                    }
-                                                                }
-                                    // Every link of every server (1080p Server 1, 720p Server 2…); when the
-                                    // video has its own quality levels above, the OTHER links are listed too.
-                                    val streamChoices = QualityLadder.choices(
-                                        // Save-only entries (a download page, no player) are not playable choices.
-                                        streams.filter { it.url.isNotBlank() }.ifEmpty { streams }, selectedStream.audioLanguage
-                                    )
-                                        .filter { !useTracks || it.stream.url != selectedStream.url }
-                                    if (!useTracks || streamChoices.isNotEmpty()) {
-                                        items(streamChoices, key = { "qc_" + it.stream.url }) { choice ->
+                                        }
+                                    } else {
+                                        if (levels.isNotEmpty() || autoLink != null || onAuto) item(key = "q_auto") {
                                             PanelOptionCard(
-                                                title = choice.title,
-                                                badge = choice.badge,
-                                                subtitle = if (PremiumAccess.isLocked(choice.stream)) "Premium" else listOf(
-                                                    choice.serverText,
-                                                    // Another language than the one playing: said, so the viewer knows the audio changes.
-                                                    choice.audio.takeIf { it.isNotBlank() && it != selectedStream.audioLanguage }.orEmpty(),
-                                                    choice.stream.format.uppercase()
-                                                )
-                                                    .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Available" },
-                                                selected = !useTracks && choice.stream.url == selectedStream.url,
-                                                compact = !isFullscreen,
+                                                title = if (onAuto && seen != null) "Auto · ${qualityName(seen)}" else "Auto",
+                                                badge = null, subtitle = "", selected = onAuto, compact = !isFullscreen,
                                                 onClick = {
-                                                    openPanel = null
-                                                    if (PremiumAccess.isLocked(choice.stream)) { PremiumAccess.ask(ctx); return@PanelOptionCard }
-                                                    interactionTick++
-                                                    if (choice.stream.url != selectedStream.url) onSelectStream(choice.stream)
+                                                    openPanel = null; interactionTick++
+                                                    onSelectVideoTrack(null)
+                                                    if (levels.isEmpty() && !onAuto && autoLink != null) onSelectStream(autoLink)
                                                 }
                                             )
+                                        }
+                                        items(QualityLadder.steps.filter { it.value in steps }, key = { "q_" + it.value }) { step ->
+                                            val level = levels.filter { stepOf(it.label) == step.value }.maxByOrNull { QualityLadder.valueOf(it.label) }
+                                            val link = if (level == null) LinkLists.linkFor(pool, step.value, selectedStream) else null
+                                            val locked = PremiumAccess.isLocked(step.value)
+                                            PanelOptionCard(
+                                                title = qualityName(step), badge = null, subtitle = if (locked) "Premium" else "",
+                                                selected = current == step.value, compact = !isFullscreen,
+                                                onClick = {
+                                                    openPanel = null
+                                                    if (locked) { PremiumAccess.ask(ctx); return@PanelOptionCard }
+                                                    interactionTick++
+                                                    if (current == step.value) return@PanelOptionCard
+                                                    if (level != null) onSelectVideoTrack(level) else if (link != null) onSelectStream(link)
+                                                }
+                                            )
+                                        }
+                                        if (sources.size > 1) item(key = "src") {
+                                            Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+                                            MenuLine("Source", sources.firstOrNull { it.number == com.example.data.remote.QualityPlan.serverOf(selectedStream) }?.name.orEmpty(), forward = true, tag = "player_source_button") {
+                                                sourcesOpen = true; interactionTick++
+                                            }
                                         }
                                     }
                                 }
-    
                                 PlayerPanel.ZOOM -> {
                                     // Like Netflix: just Fit and Fill (pinch with two fingers to switch).
                                     val fits = listOf(
@@ -1453,28 +1429,28 @@ internal fun CinedorPlayerControlsOverlay(
                                                 } else if (OnlineSubtitles.enabled) {
                                                     // No subtitle in the video: find one online, then translate it.
                                                     openPanel = null
-                                                    android.widget.Toast.makeText(ctx, "সাবটাইটেল খোঁজা হচ্ছে…", android.widget.Toast.LENGTH_SHORT).show()
+                                                    com.example.i18n.Toast.makeText(ctx, "সাবটাইটেল খোঁজা হচ্ছে…", com.example.i18n.Toast.LENGTH_SHORT).show()
                                                     translateScope.launch {
                                                         when (val r = OnlineSubtitles.find(title)) {
                                                             is OnlineSubtitles.Result.Found -> {
                                                                 onSelectCaption(r.track)
                                                                 if (r.isBangla) {
-                                                                    android.widget.Toast.makeText(ctx, "বাংলা সাবটাইটেল পাওয়া গেছে", android.widget.Toast.LENGTH_SHORT).show()
+                                                                    com.example.i18n.Toast.makeText(ctx, "বাংলা সাবটাইটেল পাওয়া গেছে", com.example.i18n.Toast.LENGTH_SHORT).show()
                                                                 } else {
-                                                                    android.widget.Toast.makeText(ctx, "ইংরেজি সাবটাইটেল পাওয়া গেছে। ভাষা বেছে নিন, AI অনুবাদ করে দেবে।", android.widget.Toast.LENGTH_LONG).show()
+                                                                    com.example.i18n.Toast.makeText(ctx, "ইংরেজি সাবটাইটেল পাওয়া গেছে। ভাষা বেছে নিন, AI অনুবাদ করে দেবে।", com.example.i18n.Toast.LENGTH_LONG).show()
                                                                     openPanel = PlayerPanel.TRANSLATE
                                                                 }
                                                             }
                                                             is OnlineSubtitles.Result.Failed ->
-                                                                android.widget.Toast.makeText(ctx, r.message, android.widget.Toast.LENGTH_LONG).show()
+                                                                com.example.i18n.Toast.makeText(ctx, r.message, com.example.i18n.Toast.LENGTH_LONG).show()
                                                         }
                                                     }
                                                 } else {
                                                     openPanel = null
-                                                    android.widget.Toast.makeText(
+                                                    com.example.i18n.Toast.makeText(
                                                         ctx,
                                                         "এই ভিডিওতে আলাদা সাবটাইটেল নেই। ভিডিওর ছবিতে লাগানো লেখা অনুবাদ করা যায় না। CC থেকে অন্য সাবটাইটেল বেছে নিন।",
-                                                        android.widget.Toast.LENGTH_LONG
+                                                        com.example.i18n.Toast.LENGTH_LONG
                                                     ).show()
                                                 }
                                             }
@@ -1520,12 +1496,12 @@ internal fun CinedorPlayerControlsOverlay(
                                                                 translateProgress = p
                                                             }
                                                             onSelectCaption(track)
-                                                            android.widget.Toast.makeText(ctx, "${lang.name} subtitles ready", android.widget.Toast.LENGTH_SHORT).show()
+                                                            com.example.i18n.Toast.makeText(ctx, "${lang.name} subtitles ready", com.example.i18n.Toast.LENGTH_SHORT).show()
                                                         } catch (e: Exception) {
-                                                            android.widget.Toast.makeText(
+                                                            com.example.i18n.Toast.makeText(
                                                                 ctx,
                                                                 "Translation failed: ${e.message ?: "check internet for the first download"}",
-                                                                android.widget.Toast.LENGTH_LONG
+                                                                com.example.i18n.Toast.LENGTH_LONG
                                                             ).show()
                                                         } finally {
                                                             translateProgress = null
@@ -1537,85 +1513,24 @@ internal fun CinedorPlayerControlsOverlay(
                                     }
                                 }
                                 PlayerPanel.AUDIO -> {
-                                    val curLang = AudioLangs.canonical(selectedStream.audioLanguage)
-                                    // Dubs MovieBox keeps as separate videos: shown first, the playing one ticked.
-                                    val otherDubs = if (dubLanguages.size > 1) dubLanguages else emptyList()
-                                    if (otherDubs.isNotEmpty()) {
-                                        items(otherDubs, key = { "dub_$it" }) { lang ->
-                                            PanelOptionCard(
-                                                title = lang,
-                                                badge = null,
-                                                subtitle = if (lang == currentDub) "Playing now" else if (lang == "Original") "Original audio" else "Dubbed",
-                                                selected = lang == currentDub,
-                                                compact = !isFullscreen,
-                                                onClick = {
-                                                    openPanel = null
-                                                    interactionTick++
-                                                    if (lang != currentDub) onPickDub(lang)
+                                    val sounds = LinkLists.sounds(audioTracks, streams, selectedStream, dubLanguages, currentDub)
+                                    items(sounds, key = { "au_" + it.name }) { a ->
+                                        PanelOptionCard(
+                                            title = a.name,
+                                            badge = null,
+                                            subtitle = if (sounds.size <= 1) "Only this audio for this video" else if (a.on) "Playing now" else if (a.name == "Original") "Original audio" else if (a.track != null) "Built-in audio" else "Dubbed",
+                                            selected = a.on,
+                                            compact = !isFullscreen,
+                                            onClick = {
+                                                openPanel = null
+                                                interactionTick++
+                                                if (!a.on) when {
+                                                    a.track != null -> onSelectTrack(a.track)
+                                                    a.dub != null -> onPickDub(a.dub)
+                                                    a.stream != null -> onSelectStream(a.stream)
                                                 }
-                                            )
-                                        }
-                                    }
-                                    val extraStreamLangs = streamLanguages.filter { it !in otherDubs }
-                                    if (otherDubs.isNotEmpty() && extraStreamLangs.size > 1) {
-                                        items(extraStreamLangs, key = { "sl2_$it" }) { lang ->
-                                            PanelOptionCard(
-                                                title = lang,
-                                                badge = null,
-                                                subtitle = "Dubbed",
-                                                selected = curLang == lang,
-                                                compact = !isFullscreen,
-                                                onClick = {
-                                                    openPanel = null
-                                                    interactionTick++
-                                                    val target = streams.filter { AudioLangs.canonical(it.audioLanguage) == lang }
-                                                    val same = target.firstOrNull { it.quality == selectedStream.quality && it.url !in SilentStreams.urls }
-                                                        ?: target.firstOrNull { it.url !in SilentStreams.urls } ?: target.firstOrNull()
-                                                    if (same != null) onSelectStream(same)
-                                                }
-                                            )
-                                        }
-                                    }
-                                    if (otherDubs.isEmpty() && (streamLanguages.size > 1 || builtInAudio.size <= 1)) {
-                                        items(streamLanguages.ifEmpty { listOf("Original") }, key = { "sl_$it" }) { lang ->
-                                            PanelOptionCard(
-                                                title = lang,
-                                                badge = null,
-                                                subtitle = when {
-                                                    streamLanguages.size <= 1 -> "Only this audio for this video"
-                                                    lang == "Original" -> "Original audio"
-                                                    else -> "Dubbed"
-                                                },
-                                                selected = curLang == lang || streamLanguages.size <= 1,
-                                                compact = !isFullscreen,
-                                                onClick = {
-                                                    openPanel = null
-                                                    interactionTick++
-                                                    if (curLang != lang) {
-                                                        val target = streams.filter { AudioLangs.canonical(it.audioLanguage) == lang }
-                                                        val same = target.firstOrNull { it.quality == selectedStream.quality && it.url !in SilentStreams.urls }
-                                                            ?: target.firstOrNull { it.url !in SilentStreams.urls } ?: target.firstOrNull()
-                                                        if (same != null) onSelectStream(same)
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
-                                    if (builtInAudio.size > 1) {
-                                        items(builtInAudio, key = { "at_" + it.key }) { t ->
-                                            PanelOptionCard(
-                                                title = AudioLangs.canonical(t.label).takeIf { it != "Original" } ?: t.label,
-                                                badge = null,
-                                                subtitle = "Built-in audio",
-                                                selected = t.selected,
-                                                compact = !isFullscreen,
-                                                onClick = {
-                                                    openPanel = null
-                                                    interactionTick++
-                                                    onSelectTrack(t)
-                                                }
-                                            )
-                                        }
+                                            }
+                                        )
                                     }
                                 }
                                 null -> {}
@@ -1752,6 +1667,9 @@ internal fun CinedorPlayerControlsOverlay(
             modifier = Modifier.fillMaxSize()
         ) {
             val panel = openPanel
+            // Subtitles inside the small player: the list gets the whole height, size and position wait behind "Style".
+            val slim = panel == PlayerPanel.CAPTIONS && !isFullscreen
+            var styleOpen by remember(panel) { mutableStateOf(false) }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1765,6 +1683,7 @@ internal fun CinedorPlayerControlsOverlay(
                     modifier = Modifier
                         .then(if (isFullscreen) Modifier.widthIn(max = 560.dp) else Modifier)
                         .fillMaxWidth()
+                        .then(if (slim) Modifier.fillMaxHeight() else Modifier)
                         .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * (if (isFullscreen) 0.86f else 0.6f)).dp)
                         .clip(sheetShape)
                         .background(Color(0xF2141418))
@@ -1773,7 +1692,7 @@ internal fun CinedorPlayerControlsOverlay(
                         .testTag("player_option_sheet"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(
+                    if (!slim) Box(
                         Modifier
                             .padding(top = 8.dp)
                             .size(width = 38.dp, height = 4.dp)
@@ -1798,18 +1717,33 @@ internal fun CinedorPlayerControlsOverlay(
                         color = Color.White,
                         modifier = Modifier.weight(1f)
                     )
+                    if (slim) Row(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(if (styleOpen) CinedorMagenta else Color.White.copy(alpha = 0.12f))
+                            .clickable { styleOpen = !styleOpen; interactionTick++ }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("caption_style_button"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.FormatSize, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Style", color = Color.White, fontSize = 12.5.sp, maxLines = 1)
+                    }
                     IconButton(onClick = { openPanel = null; interactionTick++ }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.85f))
                     }
                     }
-                    LazyColumn(
-                        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp)
-                    ) {
-                        panelItems(panel)
+                    if (!slim || !styleOpen) androidx.compose.runtime.CompositionLocalProvider(LocalSlimRows provides slim) {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(if (slim) 0.dp else 2.dp),
+                            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp)
+                        ) {
+                            panelItems(panel)
+                        }
                     }
-                    if (panel == PlayerPanel.CAPTIONS) captionStyleRow()
+                    if (panel == PlayerPanel.CAPTIONS && (!slim || styleOpen)) captionStyleRow()
                 }
             }
         }
@@ -1873,8 +1807,32 @@ private fun TopOverlayActionItem(
     }
 }
 
+/** "4K", "2K", "1080p" … */
+internal fun qualityName(step: QualityLadder.Step): String = if (step.value >= 1440) step.badge else step.label
+
+/** One line of the Quality menu that leads to the servers, back from them, or names one. */
+@Composable
+private fun MenuLine(title: String, end: String, selected: Boolean = false, back: Boolean = false, forward: Boolean = false, tag: String = "", onClick: () -> Unit) {
+    val small = LocalMenuRows.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(if (selected) (if (small) Color.White.copy(alpha = 0.13f) else AccentBright.copy(alpha = 0.16f)) else Color.Transparent)
+            .clickable(onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 6.dp).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (back) { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp).rotate(90f)); Spacer(Modifier.width(4.dp)) }
+        Text(title, Modifier.weight(1f), color = if (selected && !small) AccentBright else Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        if (end.isNotEmpty()) Text(end, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+        if (forward) Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp).rotate(-90f))
+        if (selected) { Spacer(Modifier.width(6.dp)); Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = if (small) Color.White else AccentBright, modifier = Modifier.size(20.dp)) }
+    }
+}
+
 /** Set while options are drawn as a small full-screen menu: one plain line each. */
 private val LocalMenuRows = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Set for the subtitles in the small player: one low line each, so three fit at once. */
+private val LocalSlimRows = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /**
  * Full screen: the options of one button as a small frosted list right above that button,
@@ -2206,6 +2164,39 @@ private fun PanelOptionCard(
                 )
             }
             if (selected) Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        return
+    }
+    if (LocalSlimRows.current) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (selected) AccentBright.copy(alpha = 0.18f) else Color.Transparent)
+                .clickable(onClick = onClick)
+                .height(44.dp)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium, fontSize = 15.5.sp),
+                color = if (selected) AccentBright else Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            // A bare language code ("EN") says nothing next to the language's name.
+            if (subtitle.isNotBlank() && !(subtitle.length <= 6 && subtitle == subtitle.uppercase())) Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                color = Color.White.copy(alpha = 0.6f),
+                maxLines = 1
+            )
+            if (selected) {
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = AccentBright, modifier = Modifier.size(20.dp))
+            }
         }
         return
     }

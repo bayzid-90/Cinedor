@@ -32,7 +32,7 @@ import androidx.compose.material.icons.rounded.TheaterComedy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -87,7 +87,9 @@ fun CollectionHomeScreen(
     loadingMore: Boolean = false,
     onLoadMore: () -> Unit = {},
     /** The servers' Home rows of this kind ("Top Anime Series", "Original K-Drama"…). */
-    homeRows: List<com.example.data.model.HomeSection> = emptyList()
+    homeRows: List<com.example.data.model.HomeSection> = emptyList(),
+    refreshing: Boolean = false,
+    onRefresh: () -> Unit = onRetry
 ) {
     val (title, subtitle, colors, icon) = when (kind) {
         ContentKind.KDRAMA -> Quad("K-Drama", "Korean dramas", listOf(Color(0xFFFF4F8B), Color(0xFFB0124F)), Icons.Rounded.Favorite)
@@ -103,14 +105,23 @@ fun CollectionHomeScreen(
     val mine = remember(history, kind) { history.filter { it.toMediaItem().kind == kind } }
 
     val haze = remember { dev.chrisbanes.haze.HazeState() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val refresh = { if (!refreshing) onRefresh() }
+    com.example.ui.components.OnTabTappedAgain(listState, refresh)
     Box(modifier.fillMaxSize().glassBackground()) {
+        com.example.ui.components.PullRefresh(
+            refreshing, refresh, Modifier.fillMaxSize().hazeSource(haze),
+            top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 100.dp
+        ) {
         LazyColumn(
-            Modifier.fillMaxSize().hazeSource(haze),
+            Modifier.fillMaxSize(), state = listState,
             contentPadding = PaddingValues(
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 104.dp,
                 bottom = 120.dp
             )
         ) {
+            // Rows that arrive later go in under this line, so the page stays at its top while it fills.
+            item(key = "top") { Spacer(Modifier.height(1.dp)) }
             when {
                 itemsState is UiState.Loading -> item(key = "loading") {
                     Box(
@@ -193,7 +204,8 @@ fun CollectionHomeScreen(
                 }
             }
         }
-    
+        }
+
         // Same sticky header as Home: logo + CINEDOR, refresh / bell / search, then the page pill.
         Column(
             modifier = Modifier

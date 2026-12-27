@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.rounded.Headphones
@@ -93,7 +94,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -181,13 +182,15 @@ fun DetailPlayerScreen(
     onProgressUpdate: (positionMs: Long, durationMs: Long) -> Unit,
     onStreamExhausted: (StreamOption, Int?) -> Boolean,
     onFetchEpisodeStreams: suspend (MediaItem, Int, Int) -> Pair<List<StreamOption>, List<CaptionTrack>> = { _, _, _ -> emptyList<StreamOption>() to emptyList() },
+    /** The files of the title's other copies, for the Download list. */
+    onFetchCopyFiles: suspend (MediaItem, List<MediaItem>, Int, Int) -> List<StreamOption> = { _, _, _, _ -> emptyList() },
     /** Every copy of the title (each dub, both servers), for the Dub button. */
     onFindVersions: suspend (MediaItem) -> List<MediaItem> = { listOf(it) },
     onDubsShown: (List<MediaItem>) -> Unit = {},
     /** Another language picked in the player: changes over inside the player (no page change). */
     onSwitchDub: (MediaItem) -> Unit = {},
-    /** Backup "For you" list (same-genre titles from Home) when the source has none. */
-    onSimilar: (MediaItem) -> List<MediaItem> = { emptyList() },
+    /** The titles under "For you": only the kind the open one is. */
+    onForYou: (MediaDetail) -> kotlinx.coroutines.flow.Flow<List<MediaItem>> = { kotlinx.coroutines.flow.flowOf(ForYou.pick(it, emptyList())) },
     miniMode: Boolean = false,
     onExpandMini: () -> Unit = {},
     onCloseMini: () -> Unit = {}
@@ -254,16 +257,34 @@ fun DetailPlayerScreen(
     // Every dub: the ones MovieBox keeps inside this title plus the copies found on both servers.
     // Worked out here so the Dub button and the player's Audio menu show the same list.
     val versionsItem = ((state.detailState as? UiState.Success)?.data?.item) ?: item
+    // null = not worked out yet. Kept while the same title only gets more details.
+    val shownDetail = (state.detailState as? UiState.Success)?.data
+    val forYou by produceState<List<MediaItem>?>(null, shownDetail?.item?.id, shownDetail?.related, shownDetail?.seasons?.size) {
+        val d = shownDetail ?: return@produceState
+        value = null
+        onForYou(d).collect { value = it }
+        if (value == null) value = emptyList()
+    }
     val titleDubs = (state.detailState as? UiState.Success)?.data?.dubs.orEmpty()
+    var copiesFound by remember { mutableStateOf(false) }
     val foundCopies by produceState(
         initialValue = com.example.data.remote.TitleVersions.of(versionsItem),
         versionsItem.id, versionsItem.title
-    ) { value = runCatching { onFindVersions(versionsItem) }.getOrDefault(value) }
+    ) { copiesFound = false; value = runCatching { onFindVersions(versionsItem) }.getOrDefault(value); copiesFound = true }
     val versions = remember(versionsItem, titleDubs, foundCopies, state.selectedSeason) {
         com.example.data.remote.TitleVersions.merge(versionsItem, titleDubs, foundCopies, state.selectedSeason)
     }
     LaunchedEffect(versions) { onDubsShown(versions) }
     val versionLabels = remember(versions) { versions.map { com.example.data.remote.TitleVersions.versionLabel(it, versions) } }
+
+    // Every copy that was found, not one per language as in the Dub list.
+    val copies = remember(versions, foundCopies) { (versions + foundCopies).distinctBy { it.source + ":" + it.id } }
+    val latestCopies by androidx.compose.runtime.rememberUpdatedState(copies)
+    // The Download list waits (a little) until the other copies are found.
+    val copyFiles: suspend (MediaItem, Int, Int) -> List<StreamOption> = { m, se, ep ->
+        kotlinx.coroutines.withTimeoutOrNull(12_000L) { androidx.compose.runtime.snapshotFlow { copiesFound }.first { it } }
+        onFetchCopyFiles(m, latestCopies, se, ep)
+    }
 
     if (downloadSheetOpen) {
         val dlDetail: MediaDetail? = (state.detailState as? UiState.Success)?.data
@@ -280,6 +301,7 @@ fun DetailPlayerScreen(
                 streams = state.streams,
                 captions = state.captions,
                 fetch = { se, ep -> onFetchEpisodeStreams(dlItem, se, ep) },
+                more = { se, ep -> copyFiles(dlItem, se, ep) },
                 onDismiss = { downloadSheetOpen = false }
             )
         } else {
@@ -293,6 +315,7 @@ fun DetailPlayerScreen(
                 episodeName = "",
                 known = if (state.streams.isNotEmpty()) state.streams to state.captions else null,
                 fetch = { _, _ -> onFetchEpisodeStreams(dlItem, 0, 0) },
+                more = { _, _ -> copyFiles(dlItem, 0, 0) },
                 onDismiss = { downloadSheetOpen = false }
             )
         }
@@ -310,6 +333,7 @@ fun DetailPlayerScreen(
             episodeName = ep.title,
             known = if (playing && state.streams.isNotEmpty()) state.streams to state.captions else null,
             fetch = { se, e -> onFetchEpisodeStreams(dlItem, se, e) },
+            more = { se, e -> copyFiles(dlItem, se, e) },
             onDismiss = { episodeDownload = null }
         )
     }
@@ -689,8 +713,10 @@ fun DetailPlayerScreen(
                     }
 
                     if (selectedBottomTab == 0) {
-                        val relatedList = detail.related.ifEmpty { onSimilar(detail.item) }
-                        if (relatedList.isEmpty()) {
+                        val related = forYou
+                        if (related == null) {
+                            // Being worked out.
+                        } else if (related.isEmpty()) {
                             item(key = "related_empty") {
                                 Text(
                                     text = "No similar titles listed yet.",
@@ -700,10 +726,7 @@ fun DetailPlayerScreen(
                                 )
                             }
                         } else {
-                            // Each title once, and never this same title again.
-                            val relatedOnce = com.example.data.remote.TitleVersions.collapse(relatedList)
-                                .filter { com.example.data.remote.TitleVersions.key(it.title) != com.example.data.remote.TitleVersions.key(detail.item.title) }
-                            items(relatedOnce.chunked(3)) { rowItems ->
+                            items(related.chunked(3)) { rowItems ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -861,7 +884,7 @@ internal fun DetailActionBar(items: List<DetailBarItem>) {
             ) {
                 Icon(it.icon, contentDescription = it.title, tint = if (it.active) AccentBright else Color.White.copy(alpha = 0.92f), modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.height(3.dp))
-                Text(
+                androidx.compose.material3.Text(
                     it.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (it.active) AccentBright else Color.White,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 13.sp)
@@ -938,7 +961,7 @@ private fun CommentCard(comment: CommentItem) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                androidx.compose.material3.Text(
                     text = comment.author,
                     style = MaterialTheme.typography.labelLarge,
                     color = TextPrimary
@@ -952,7 +975,7 @@ private fun CommentCard(comment: CommentItem) {
                 }
             }
             Spacer(modifier = Modifier.height(5.dp))
-            Text(
+            androidx.compose.material3.Text(
                 text = comment.text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
@@ -1072,7 +1095,7 @@ private fun GlassSectionTitle(title: String, count: String, modifier: Modifier =
 }
 
 /** A film that a server lists as "season 1, episode 1": no seasons or episodes are shown for it. */
-private fun isSingleFilm(d: MediaDetail?): Boolean =
+internal fun isSingleFilm(d: MediaDetail?): Boolean =
     d != null && d.item.mediaType == com.example.data.model.MediaCategoryType.MOVIE && d.seasons.sumOf { it.episodes.size } <= 1
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

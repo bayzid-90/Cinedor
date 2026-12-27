@@ -38,7 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -141,6 +141,9 @@ open class PinStore(private val prefsName: String) {
 /** PIN that unlocks 18+ content. */
 object AdultLock : PinStore("cinedor_adult_lock")
 
+/** The parents' PIN of Kids: it opens the parents' page, and nobody leaves Kids without it. */
+object KidsLock : PinStore("cinedor_kids_lock")
+
 /** PIN that protects the admin Console. */
 object AdminLock : PinStore("cinedor_admin_lock")
 
@@ -242,7 +245,7 @@ fun AdultPinDialog(
 
     fun forgot() {
         val me = Account.user
-        if (store !== AdultLock || me?.provider != "google" || !Account.config.googleReady) {
+        if ((store !== AdultLock && store !== KidsLock) || me?.provider != "google" || !Account.config.googleReady) {
             message = "To reset it, clear the app's data in phone Settings"
             return
         }

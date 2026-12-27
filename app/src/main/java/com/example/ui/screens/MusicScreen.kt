@@ -3,83 +3,61 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.Player
 import coil.compose.AsyncImage
-import com.example.music.MusicApi
-import com.example.music.MusicLibrary
-import com.example.music.MusicPlayer
-import com.example.music.Track
+import com.example.i18n.Text
+import com.example.music.*
+import com.example.ui.components.MusicBall
+import com.example.ui.components.MusicLook
+import com.example.ui.components.MusicTabItem
+import com.example.ui.components.MusicWaveMenu
+import com.example.ui.components.WaveEdge
+import com.example.ui.theme.OutfitFontFamily
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private val MusicPink: Color get() = com.example.ui.theme.CinetorRed // follows the app theme
-private val MusicViolet = Color(0xFF8B5CF6)
-private val MusicBg = Color(0xFF0E0A14)
-private val MusicCard = Color(0xFF1A1424)
-private val MusicMuted = Color(0xFFB9B2C6)
+import kotlinx.coroutines.withContext
 
 /** Big banner on the Me page that opens Music. */
 @Composable
@@ -89,7 +67,7 @@ fun MusicHubBanner(onClick: () -> Unit) {
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(MusicPink, MusicViolet)))
+            .background(Brush.linearGradient(listOf(MusicLook.accent, com.example.ui.theme.CinetorRedDark)))
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -109,554 +87,388 @@ fun MusicHubBanner(onClick: () -> Unit) {
     }
 }
 
-private enum class MusicTab(val label: String) { HOME("For you"), FAVORITES("Favourites"), RECENT("Recent") }
-
 /** What the YouTube player screen is playing. */
-private data class YtOpen(val queue: List<com.example.music.YtVideo>, val start: Int, val playlistId: String?, val title: String)
+private data class YtOpen(val queue: List<Track>, val start: Int, val playlistId: String?, val title: String)
 
-/** Music: trending songs by genre, search, favourites, recently played and a full player. */
+private val menu = listOf(
+    MusicTabItem(Icons.Rounded.MusicNote, "Songs", "music_songs"), MusicTabItem(Icons.Outlined.StarOutline, "New", "music_new"),
+    MusicTabItem(Icons.Rounded.Mic, "Artists", "music_artists"), MusicTabItem(Icons.Rounded.FavoriteBorder, "Favourites", "music_favourites")
+)
+
+/** The chip after the languages: the free songs, which also play with the screen off. */
+private const val FREE = "free"
+
+/** Music: songs by language, new ones, artists, favourites and search, with its own wave menu. */
 @Composable
 fun MusicScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { MusicLibrary.load(context) }
-    val ytAvailable = com.example.music.YouTubeMusic.enabled || com.example.music.YouTubeMusic.playlists.isNotEmpty()
-    var tab by rememberSaveable { mutableStateOf(MusicTab.HOME) }
-    var ytRegion by rememberSaveable { mutableStateOf("BD") }
-    var ytChart by remember { mutableStateOf<List<com.example.music.YtVideo>>(emptyList()) }
-    var ytLoading by remember { mutableStateOf(false) }
-    var ytResults by remember { mutableStateOf<List<com.example.music.YtVideo>>(emptyList()) }
-    var ytOpen by remember { mutableStateOf<YtOpen?>(null) }
-    var ytShowAll by remember { mutableStateOf(false) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
+    remember { MusicLibrary.load(context); MusicSource.load(context) }
+    DisposableEffect(Unit) { MusicPage.open = true; onDispose { MusicPage.open = false; MusicPage.playing = false } }
+
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var lang by rememberSaveable { mutableStateOf(SongLang.BANGLA.code) }
     var genre by rememberSaveable { mutableStateOf("All") }
-    var query by rememberSaveable { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(true) }
-    var trending by remember { mutableStateOf<List<Track>>(emptyList()) }
-    var results by remember { mutableStateOf<List<Track>>(emptyList()) }
-    var reloadTick by remember { mutableStateOf(0) }
+    var artist by remember { mutableStateOf<Artist?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var ytOpen by remember { mutableStateOf<YtOpen?>(null) }
     var playerOpen by remember { mutableStateOf(false) }
-    var batteryOk by remember {
-        mutableStateOf(
-            context.getSharedPreferences("cinedor_music", android.content.Context.MODE_PRIVATE).getBoolean("battery_tip", false) ||
-                (android.os.Build.VERSION.SDK_INT >= 23 &&
-                    (context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager)
-                        .isIgnoringBatteryOptimizations(context.packageName))
-        )
+    // YouTube songs come once the worker or the admin's key answers; until then the free ones.
+    var youTube by remember { mutableStateOf(context.getSharedPreferences("cinedor_music", 0).getBoolean("yt", false)) }
+    var tick by remember { mutableIntStateOf(0) }
+    val lists = remember { mutableStateMapOf<String, List<Track>>() }
+    SideEffect { MusicPage.playing = ytOpen != null || playerOpen }
+
+    val config = com.example.ui.components.RemoteConsole.config
+    val adminSongs = remember(config) { MusicApi.adminTracks() }
+    val playlists = config?.musicPlaylists.orEmpty()
+
+    fun play(list: List<Track>, i: Int) {
+        val t = list.getOrNull(i) ?: return
+        val same = list.filter { it.isYouTube == t.isYouTube }
+        val at = same.indexOfFirst { it.id == t.id }.coerceAtLeast(0)
+        if (t.isYouTube) ytOpen = YtOpen(same, at, null, "") else {
+            if (MusicPlayer.current?.id != t.id || !MusicPlayer.isPlaying) MusicPlayer.play(context, same, at)
+            playerOpen = true
+        }
     }
 
-    BackHandler { if (playerOpen) playerOpen = false else onBack() }
+    BackHandler { when { searching -> searching = false; artist != null -> artist = null; tab != 0 -> tab = 0; else -> onBack() } }
 
-    LaunchedEffect(ytRegion, tab) {
-        if (tab != MusicTab.HOME || !com.example.music.YouTubeMusic.enabled) return@LaunchedEffect
-        ytLoading = true
-        ytChart = runCatching { com.example.music.YouTubeMusic.charts(ytRegion) }.getOrDefault(emptyList())
-        ytLoading = false
-    }
+    suspend fun freeOf(code: String) = runCatching {
+        when (code) { "bn" -> MusicApi.search("bangla song"); "hi" -> MusicApi.search("hindi song"); else -> MusicApi.trending() }
+    }.getOrDefault(emptyList())
 
-    LaunchedEffect(genre, reloadTick) {
-        loading = true
-        trending = runCatching { MusicApi.trending(genre) }.getOrDefault(emptyList())
-        loading = false
-    }
-    LaunchedEffect(query) {
-        val q = query.trim()
-        if (q.length < 2) { results = emptyList(); searching = false; return@LaunchedEffect }
-        searching = true
-        delay(450)
-        val admin = MusicApi.adminTracks().filter { it.title.contains(q, true) || it.artist.contains(q, true) }
-        ytResults = runCatching { com.example.music.YouTubeMusic.search(q) }.getOrDefault(emptyList())
-        results = admin + runCatching { MusicApi.search(q) }.getOrDefault(emptyList())
-        searching = false
-    }
-    // Progress bar ticker.
-    LaunchedEffect(MusicPlayer.isPlaying) {
-        while (MusicPlayer.isPlaying) { MusicPlayer.tick(); delay(500) }
-    }
-
-    val adminSongs = remember(com.example.ui.components.RemoteConsole.config) { MusicApi.adminTracks() }
-    val searchMode = query.trim().length >= 2
-
-    Box(Modifier.fillMaxSize().background(MusicBg)) {
-        LazyColumn(
-            Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(bottom = if (MusicPlayer.current != null) 190.dp else 120.dp)
-        ) {
-            item {
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White) }
-                    Text("Music", color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp, modifier = Modifier.weight(1f))
-                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MusicPink)
-                }
+    fun keyNow() = when (tab) { 0 -> "songs_$lang"; 1 -> if (youTube && SongLang.entries.any { it.code == lang }) "new_$lang" else "week_$genre"; else -> "" }
+    // Read inside the items themselves: an item that is already on the page must see the new songs.
+    fun songsNow() = lists[keyNow()]
+    val key = keyNow()
+    suspend fun fetch(k: String, again: Boolean) {
+        val code = k.substringAfter('_')
+        val l = SongLang.entries.firstOrNull { it.code == code }
+        var got = emptyList<Track>()
+        when {
+            k.startsWith("week_") -> got = runCatching { MusicApi.trending(code) }.getOrDefault(emptyList())
+            k.startsWith("new_") && l != null -> got = MusicSource.fresh(l, again).ifEmpty { MusicSource.songs(l, again).drop(1) }
+            l != null -> {
+                got = MusicSource.songs(l, again)
+                val yes = got.isNotEmpty()
+                if (yes != youTube) { youTube = yes; context.getSharedPreferences("cinedor_music", 0).edit().putBoolean("yt", yes).apply() }
             }
-            item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it.take(80) },
-                    placeholder = { Text(if (com.example.music.YouTubeMusic.enabled) "Search any song (YouTube + free)" else "Search songs or artists", color = MusicMuted) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = MusicMuted) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = MusicMuted) }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                        focusedBorderColor = MusicPink, unfocusedBorderColor = Color.White.copy(alpha = 0.15f),
-                        focusedContainerColor = MusicCard, unfocusedContainerColor = MusicCard, cursorColor = MusicPink
-                    ),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-            // Some phones (Xiaomi, Oppo, Vivo…) stop apps in the background to save battery.
-            // A one-time tip so music keeps playing with the screen off.
-            if (!batteryOk) {
-                item {
-                    Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp)).background(MusicCard).padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("স্ক্রিন বন্ধ থাকলেও গান চলবে", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                            Text("কিছু ফোন ব্যাটারি বাঁচাতে গান থামিয়ে দেয়। Cinedor-কে \"No restrictions\" দিন।", color = MusicMuted, fontSize = 11.5.sp)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        MusicChip("Allow", true) {
-                            runCatching {
-                                context.startActivity(
-                                    android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                                        .setData(android.net.Uri.parse("package:" + context.packageName))
-                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
+        }
+        if (got.isEmpty() && !k.startsWith("week_")) got = freeOf(code)
+        if (got.isNotEmpty() || k !in lists) lists[k] = got
+    }
+    LaunchedEffect(key, tick) { withContext(Dispatchers.Main) { if (key.isNotEmpty() && lists[key].isNullOrEmpty()) { lists.remove(key); fetch(key, false) } } }
+    LaunchedEffect(MusicPlayer.isPlaying) { while (MusicPlayer.isPlaying) { MusicPlayer.tick(); delay(500) } }
+
+    val again = com.example.ui.components.rememberRefresher(key) {
+        MusicSource.forget()
+        com.example.ui.components.RemoteConsole.refresh()
+        if (key.isNotEmpty()) withContext(Dispatchers.Main) { fetch(key, true) }
+    }
+    val bottom = (if (MusicPlayer.current != null) 196.dp else 122.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val barTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    Box(Modifier.fillMaxSize().background(MusicLook.page)) {
+        when {
+            searching -> MusicSearch(bottom, { searching = false }) { l, i -> play(l, i) }
+            artist != null -> ArtistPage(artist!!, bottom, { artist = null }) { l, i -> play(l, i) }
+            else -> com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = barTop) {
+                val states = List(4) { rememberLazyListState() }
+                LazyColumn(Modifier.fillMaxSize().testTag("music_list"), states[tab], contentPadding = PaddingValues(bottom = bottom)) {
+                    when (tab) {
+                        0, 1 -> {
+                            val list = lists[key]
+                            item("hero") { SongHero(songsNow()?.firstOrNull(), onBack, { searching = true }) { play(songsNow().orEmpty(), 0) } }
+                            item("chips") {
+                                MusicChips(
+                                    if (tab == 1 && !youTube) MusicApi.genres.map { it to it } else SongLang.entries.map { it.code to it.label } + (if (youTube && tab == 0) listOf(FREE to "Free songs") else emptyList()),
+                                    if (tab == 1 && !youTube) genre else lang
+                                ) { if (tab == 1 && !youTube) genre = it else lang = it }
                             }
-                            context.getSharedPreferences("cinedor_music", android.content.Context.MODE_PRIVATE).edit().putBoolean("battery_tip", true).apply()
-                            batteryOk = true
-                        }
-                    }
-                }
-            }
-            if (searchMode) {
-                item {
-                    Text(
-                        if (searching) "Searching…" else "${ytResults.size + results.size} songs",
-                        color = MusicMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)
-                    )
-                }
-                if (ytResults.isNotEmpty()) {
-                    item { SectionLabel("From YouTube") }
-                    itemsIndexed(ytResults, key = { i, v -> "ys_${i}_${v.id}" }) { i, v ->
-                        YtRow(v) { ytOpen = YtOpen(ytResults, i, null, "Search: ${query.trim()}") }
-                    }
-                    if (results.isNotEmpty()) item { SectionLabel("Free songs") }
-                }
-                itemsIndexed(results, key = { i, t -> "s_${i}_${t.id}" }) { i, t ->
-                    TrackRow(t, playing = MusicPlayer.current?.id == t.id) { MusicPlayer.play(context, results, i) }
-                }
-            } else {
-                item {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(MusicTab.entries) { t ->
-                            MusicChip(t.label, tab == t) { tab = t }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                when (tab) {
-                    MusicTab.HOME -> {
-                        val pls = com.example.music.YouTubeMusic.playlists
-                        if (pls.isNotEmpty()) {
-                            item { SectionLabel("YouTube playlists") }
-                            item {
-                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    items(pls, key = { "pl_" + it.id }) { pl ->
-                                        PlaylistCard(pl.title, pl.cover) {
-                                            if (com.example.music.YouTubeMusic.enabled) {
+                            if (tab == 0 && MusicPlayer.current != null) item("battery") { BatteryTip() }
+                            when {
+                                list == null -> item("wait") { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { CircularProgressIndicator(color = MusicLook.accent) } }
+                                list.isEmpty() -> item("none") { MusicNote("Songs are not loading", "Check your internet and try again.", "Try again") { lists.remove(key); MusicSource.forget(); tick++ } }
+                                else -> songRows(list, 1) { play(songsNow() ?: list, it) }
+                            }
+                            if (tab == 0 && playlists.isNotEmpty()) {
+                                item("pl_t") { MusicHeading("Playlists") }
+                                item("pl") {
+                                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        items(playlists, key = { "pl_" + it.id }) { pl ->
+                                            Column(Modifier.width(168.dp).clip(RoundedCornerShape(22.dp)).clickable {
                                                 scope.launch {
-                                                    val songs = runCatching { com.example.music.YouTubeMusic.playlist(pl.id) }.getOrDefault(emptyList())
+                                                    val songs = MusicSource.playlist(pl.id)
                                                     ytOpen = if (songs.isNotEmpty()) YtOpen(songs, 0, null, pl.title) else YtOpen(emptyList(), 0, pl.id, pl.title)
                                                 }
-                                            } else ytOpen = YtOpen(emptyList(), 0, pl.id, pl.title)
+                                            }) {
+                                                SongPicture(pl.cover, Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(22.dp)))
+                                                androidx.compose.material3.Text(pl.title, color = MusicLook.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
+                                            }
                                         }
                                     }
                                 }
                             }
+                            if (tab == 0 && adminSongs.isNotEmpty()) { item("ad_t") { MusicHeading("Cinedor picks") }; songRows(adminSongs, 0, "ad") { play(adminSongs, it) } }
                         }
-                        if (com.example.music.YouTubeMusic.enabled) {
-                            item {
-                                SectionLabel("YouTube · Top songs")
-                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(listOf("BD" to "Bangladesh", "IN" to "India", "PK" to "Pakistan", "US" to "Global")) { (code, label) ->
-                                        MusicChip(label, ytRegion == code) { ytRegion = code }
-                                    }
-                                }
-                                Spacer(Modifier.height(8.dp))
-                            }
-                            if (ytLoading) {
-                                item { Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MusicPink) } }
-                            } else if (ytChart.isEmpty()) {
-                                item { EmptyNote("YouTube গান আসছে না", "Admin panel-এর YouTube key ঠিক আছে কিনা দেখুন।") }
+                        2 -> {
+                            item("head") { WaveHead("Artists", onBack) { searching = true } }
+                            if (youTube) SongLang.entries.forEach { l ->
+                                item("a_" + l.code) { MusicHeading(l.label) }
+                                artistRows(MusicSource.artists.getValue(l)) { artist = it }
                             } else {
-                                itemsIndexed(if (ytShowAll) ytChart else ytChart.take(15), key = { i, v -> "yc_${i}_${v.id}" }) { i, v ->
-                                    YtRow(v, rank = i + 1) { ytOpen = YtOpen(ytChart, i, null, "Top songs") }
-                                }
-                                if (ytChart.size > 15) item {
-                                    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                                        MusicChip(if (ytShowAll) "Show less" else "Show all ${ytChart.size}", false) { ytShowAll = !ytShowAll }
-                                    }
-                                }
+                                val from = lists.values.flatten().filter { !it.isYouTube && it.artist.isNotBlank() }.distinctBy { it.artist }.take(30).map { Artist(it.artist, it.cover) }
+                                if (from.isEmpty()) item("none") { MusicNote("Songs are not loading", "Check your internet and try again.", "Try again") { tab = 0; tick++ } }
+                                else artistRows(from) { artist = it }
                             }
                         }
-                        if (adminSongs.isNotEmpty()) {
-                            item { SectionLabel("Cinedor picks") }
-                            item {
-                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    itemsIndexed(adminSongs, key = { i, t -> "a_${i}_${t.id}" }) { i, t ->
-                                        CoverCard(t) { MusicPlayer.play(context, adminSongs, i) }
-                                    }
-                                }
-                            }
-                        }
-                        item {
-                            SectionLabel(if (ytAvailable) "Free songs · trending" else "Trending this week")
-                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(MusicApi.genres) { g -> MusicChip(g, genre == g) { genre = g } }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                        }
-                        if (loading) {
-                            item {
-                                Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(color = MusicPink)
-                                }
-                            }
-                        } else if (trending.isEmpty()) {
-                            item {
-                                Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("গান লোড হচ্ছে না", color = Color.White, fontWeight = FontWeight.Bold)
-                                    Text("নেট চেক করে আবার চেষ্টা করুন", color = MusicMuted, fontSize = 12.sp)
-                                    Spacer(Modifier.height(10.dp))
-                                    MusicChip("Try again", true) { reloadTick++ }
-                                }
-                            }
-                        } else {
-                            if (trending.size >= 3) {
-                                item {
-                                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        itemsIndexed(trending.take(10), key = { i, t -> "c_${i}_${t.id}" }) { i, t ->
-                                            CoverCard(t, rank = i + 1) { MusicPlayer.play(context, trending, i) }
-                                        }
-                                    }
-                                    Spacer(Modifier.height(10.dp))
-                                }
-                            }
-                            itemsIndexed(trending, key = { i, t -> "t_${i}_${t.id}" }) { i, t ->
-                                TrackRow(t, playing = MusicPlayer.current?.id == t.id) { MusicPlayer.play(context, trending, i) }
-                            }
-                        }
-                    }
-                    MusicTab.FAVORITES -> {
-                        val fav = MusicLibrary.favorites
-                        if (fav.isEmpty()) item { EmptyNote("No favourites yet", "Tap the heart on any song to keep it here.") }
-                        else {
-                            item { PlayAllRow(fav.size) { MusicPlayer.play(context, fav, 0) } }
-                            itemsIndexed(fav, key = { i, t -> "f_${i}_${t.id}" }) { i, t ->
-                                TrackRow(t, playing = MusicPlayer.current?.id == t.id) { MusicPlayer.play(context, fav, i) }
-                            }
-                        }
-                    }
-                    MusicTab.RECENT -> {
-                        val rec = MusicLibrary.recent
-                        if (rec.isEmpty()) item { EmptyNote("Nothing played yet", "Songs you play show up here.") }
-                        else {
-                            item {
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${rec.size} songs", color = MusicMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                    Text("Clear", color = MusicPink, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { MusicLibrary.clearRecent(context) }.padding(8.dp))
-                                }
-                            }
-                            itemsIndexed(rec, key = { i, t -> "r_${i}_${t.id}" }) { i, t ->
-                                TrackRow(t, playing = MusicPlayer.current?.id == t.id) { MusicPlayer.play(context, rec, i) }
+                        else -> {
+                            item("head") { WaveHead("Favourites", onBack) { searching = true } }
+                            val fav = MusicLibrary.favorites; val rec = MusicLibrary.recent
+                            if (fav.isEmpty()) item("nofav") { MusicNote("No favourites yet", "Tap the heart on any song to keep it here.") } else songRows(fav, 0, "f") { play(fav, it) }
+                            if (rec.isNotEmpty()) {
+                                item("rec_t") { MusicHeading("Recent", "Clear") { MusicLibrary.clearRecent(context) } }
+                                songRows(rec, 0, "r") { play(rec, it) }
                             }
                         }
                     }
                 }
             }
         }
-
-        MusicPlayer.current?.let { t ->
-            MiniPlayer(t, Modifier.align(Alignment.BottomCenter)) { playerOpen = true }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            MusicPlayer.current?.let { SmallPlayer(it) { playerOpen = true } }
+            if (!searching) MusicWaveMenu(menu, tab) { artist = null; if (tab == it && it < 2) scope.launch { again.start() }; tab = it }
         }
-        if (playerOpen) MusicPlayer.current?.let { NowPlaying(it) { playerOpen = false } }
-        ytOpen?.let { o ->
-            com.example.music.YouTubePlayerScreen(o.queue, o.start, o.playlistId, o.title) { ytOpen = null }
-        }
+        if (playerOpen) MusicPlayer.current?.let { BackHandler { playerOpen = false }; FreeSongPage(it) { playerOpen = false } }
+        ytOpen?.let { o -> YouTubePlayerScreen(o.queue, o.start, o.playlistId, o.title) { ytOpen = null } }
     }
 }
 
-@Composable
-private fun YtRow(v: com.example.music.YtVideo, rank: Int? = null, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (rank != null) {
-            Text("$rank", color = if (rank <= 3) MusicPink else MusicMuted, fontWeight = FontWeight.Black, fontSize = 15.sp, modifier = Modifier.width(28.dp))
-        }
-        Box(Modifier.width(100.dp).height(56.dp).clip(RoundedCornerShape(10.dp)).background(MusicCard)) {
-            AsyncImage(model = v.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.Center).size(26.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(v.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(v.channel, color = MusicMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+private fun LazyListScope.songRows(list: List<Track>, from: Int, tag: String = "s", onPlay: (Int) -> Unit) {
+    items((from until list.size).toList(), key = { "${tag}_${it}_${list[it].id}" }) { i -> SongRow(list[i]) { onPlay(i) } }
 }
 
-@Composable
-private fun PlaylistCard(title: String, cover: String, onClick: () -> Unit) {
-    Column(Modifier.width(150.dp).clickable(onClick = onClick)) {
-        Box(
-            Modifier.width(150.dp).height(100.dp).clip(RoundedCornerShape(16.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFFFF0033), Color(0xFF5B0016))))
-        ) {
-            if (cover.isNotBlank()) AsyncImage(model = cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.Center).size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(text, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp))
-}
-
-@Composable
-private fun MusicChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text,
-        color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) Brush.linearGradient(listOf(MusicPink, MusicViolet)) else Brush.linearGradient(listOf(MusicCard, MusicCard)))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-    )
-}
-
-@Composable
-private fun EmptyNote(title: String, body: String) {
-    Column(Modifier.fillMaxWidth().padding(36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MusicPink, modifier = Modifier.size(40.dp))
-        Spacer(Modifier.height(8.dp))
-        Text(title, color = Color.White, fontWeight = FontWeight.Bold)
-        Text(body, color = MusicMuted, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun PlayAllRow(count: Int, onPlay: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("$count songs", color = MusicMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Row(
-            Modifier.clip(RoundedCornerShape(50)).background(MusicPink).clickable(onClick = onPlay).padding(horizontal = 14.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Text("Play all", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
-    }
-}
-
-private fun fmt(sec: Int): String = if (sec <= 0) "" else "%d:%02d".format(sec / 60, sec % 60)
-
-@Composable
-private fun CoverCard(t: Track, rank: Int? = null, onClick: () -> Unit) {
-    Column(Modifier.width(132.dp).clickable(onClick = onClick)) {
-        Box(Modifier.size(132.dp).shadow(10.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(MusicCard)) {
-            AsyncImage(model = t.cover, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (rank != null) {
-                Text(
-                    "#$rank", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp,
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50)).background(MusicPink).padding(horizontal = 7.dp, vertical = 2.dp)
-                )
-            }
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(6.dp).size(30.dp).clip(CircleShape).background(Color.White),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = MusicBg, modifier = Modifier.size(20.dp)) }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(t.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(t.artist, color = MusicMuted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun TrackRow(t: Track, playing: Boolean, onClick: () -> Unit) {
-    val context = LocalContext.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .background(if (playing) MusicPink.copy(alpha = 0.12f) else Color.Transparent)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MusicCard)) {
-            AsyncImage(model = t.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (playing) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                    Icon(if (MusicPlayer.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White)
+private fun LazyListScope.artistRows(list: List<Artist>, onOpen: (Artist) -> Unit) {
+    items(list.chunked(3), key = { "ar_" + it.first().name }) { three ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
+            three.forEach { a ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { onOpen(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(4.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(MusicLook.ribbon)) {
+                        AsyncImage(a.photo, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
+                    }
+                    androidx.compose.material3.Text(a.name, color = MusicLook.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 5.dp))
                 }
             }
+            repeat(3 - three.size) { Spacer(Modifier.weight(1f)) }
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(t.title, color = if (playing) MusicPink else Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOf(t.artist, fmt(t.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
-                color = MusicMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+    }
+}
+
+/** The first song: its picture with the red wave under it and the play ball on the wave. */
+@Composable
+private fun SongHero(t: Track?, onBack: () -> Unit, onSearch: () -> Unit, onPlay: () -> Unit) {
+    val high: Dp = (LocalConfiguration.current.screenHeightDp * 0.51f).dp.coerceIn(300.dp, 470.dp) + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    HeroPicture(t?.cover.orEmpty(), t?.title.orEmpty(), t?.artist.orEmpty(), high, onBack, onSearch, t != null, onPlay)
+}
+
+@Composable
+private fun HeroPicture(picture: String, title: String, under: String, high: Dp, onBack: () -> Unit, onSearch: (() -> Unit)?, canPlay: Boolean, onPlay: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(high + 6.dp).testTag("music_hero")) {
+        Box(Modifier.fillMaxWidth().height(high).clip(WaveEdge(28.dp)).background(MusicLook.ribbon))
+        Box(Modifier.fillMaxWidth().height(high).clip(WaveEdge()).background(MusicLook.ribbon)) {
+            if (picture.isNotBlank()) AsyncImage(picture, null, Modifier.fillMaxSize(), alignment = if (onSearch == null) Alignment.TopCenter else Alignment.Center, contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.34f to Color.Black.copy(alpha = 0.28f), 0.62f to Color.Transparent)))
+        }
+        Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.SpaceBetween) {
+                MusicGlassButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
+                if (onSearch != null) MusicGlassButton(Icons.Rounded.Search, "Search", onClick = onSearch)
+            }
+            val n = title.length
+            androidx.compose.material3.Text(
+                title, color = Color.White, fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold,
+                fontSize = when { n <= 14 -> 42.sp; n <= 28 -> 30.sp; else -> 23.sp }, lineHeight = when { n <= 14 -> 48.sp; n <= 28 -> 36.sp; else -> 29.sp },
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, top = 8.dp)
             )
+            androidx.compose.material3.Text(under, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 9.dp, top = 2.dp))
+        }
+        if (canPlay) MusicBall(Icons.Rounded.PlayArrow, "Play", 72.dp, Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 26.dp), iconSize = 40.dp, onClick = onPlay)
+    }
+}
+
+/** The head of a page without a picture. */
+@Composable
+private fun WaveHead(title: String, onBack: () -> Unit, onSearch: (() -> Unit)?) {
+    Box(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(WaveEdge(room = 14.dp)).background(MusicLook.ribbon)) {
+        Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 98.dp), verticalAlignment = Alignment.CenterVertically) {
+            MusicGlassButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
+            Text(title, color = Color.White, fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 27.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 14.dp))
+            if (onSearch != null) MusicGlassButton(Icons.Rounded.Search, "Search", onClick = onSearch)
+        }
+    }
+}
+
+@Composable
+private fun MusicChips(items: List<Pair<String, String>>, on: String, onPick: (String) -> Unit) {
+    LazyRow(Modifier.padding(bottom = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(items, key = { it.first }) { (code, label) ->
+            val sel = code == on
+            Box(
+                Modifier.height(42.dp).clip(CircleShape).then(if (sel) Modifier.background(MusicLook.ball) else Modifier.background(MusicLook.card)).clickable { onPick(code) }.padding(horizontal = 18.dp),
+                Alignment.Center
+            ) { Text(label, color = if (sel) MusicLook.onAccent else MusicLook.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        }
+    }
+}
+
+@Composable
+private fun SongRow(t: Track, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val now = MusicPlayer.current?.id == t.id
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().shadow(3.dp, RoundedCornerShape(26.dp), ambientColor = MusicLook.accent, spotColor = MusicLook.accent)
+            .clip(RoundedCornerShape(26.dp)).background(MusicLook.card).clickable(onClick = onClick).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SongPicture(t.cover, Modifier.size(if (t.isYouTube) 98.dp else 58.dp, 58.dp).clip(RoundedCornerShape(19.dp)))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            androidx.compose.material3.Text(t.title, color = if (now) MusicLook.accent else MusicLook.ink, fontFamily = OutfitFontFamily, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.Text(t.artist, color = MusicLook.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val fav = MusicLibrary.isFavorite(t)
-        IconButton(onClick = { MusicLibrary.toggleFavorite(context, t) }) {
-            Icon(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = "Favourite", tint = if (fav) MusicPink else MusicMuted)
+        Box(Modifier.size(40.dp).clip(CircleShape).background(MusicLook.chip).clickable { MusicLibrary.toggleFavorite(context, t) }, Alignment.Center) {
+            Icon(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", tint = MusicLook.accent, modifier = Modifier.size(21.dp))
         }
     }
 }
 
 @Composable
-private fun MiniPlayer(t: Track, modifier: Modifier, onOpen: () -> Unit) {
-    Column(
-        modifier
-            .navigationBarsPadding()
-            .padding(start = 12.dp, end = 12.dp, bottom = 96.dp)
-            .fillMaxWidth()
-            .shadow(16.dp, RoundedCornerShape(20.dp))
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF2A1630), Color(0xFF1B1430))))
-            .clickable(onClick = onOpen)
-    ) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(model = t.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(MusicCard))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(t.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(t.artist, color = MusicMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (MusicPlayer.isBuffering) CircularProgressIndicator(color = MusicPink, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
-            IconButton(onClick = { MusicPlayer.toggle() }) {
-                Icon(if (MusicPlayer.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play/pause", tint = Color.White, modifier = Modifier.size(30.dp))
-            }
-            IconButton(onClick = { MusicPlayer.next() }) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White)
-            }
-        }
-        val d = MusicPlayer.durationMs
-        Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.1f))) {
-            if (d > 0) Box(Modifier.fillMaxWidth((MusicPlayer.positionMs.toFloat() / d).coerceIn(0f, 1f)).height(3.dp).background(MusicPink))
+private fun MusicHeading(text: String, action: String? = null, onAction: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = MusicLook.ink, fontFamily = OutfitFontFamily, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        if (action != null) Text(action, color = MusicLook.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).clickable(onClick = onAction).padding(horizontal = 10.dp, vertical = 8.dp))
+    }
+}
+
+@Composable
+private fun MusicNote(title: String, body: String, button: String? = null, onButton: () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = MusicLook.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(body, color = MusicLook.sub, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        if (button != null) Box(Modifier.padding(top = 16.dp).height(46.dp).clip(CircleShape).background(MusicLook.ball).clickable(onClick = onButton).padding(horizontal = 26.dp), Alignment.Center) {
+            Text(button, color = MusicLook.onAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
-private fun fmtMs(ms: Long): String = fmt((ms / 1000).toInt()).ifBlank { "0:00" }
-
-/** Full-screen player: big cover, progress, controls, shuffle / repeat and favourite. */
+/** Some phones stop apps in the background to save battery: said once, when a free song was started. */
 @Composable
-private fun NowPlaying(t: Track, onClose: () -> Unit) {
+private fun BatteryTip() {
     val context = LocalContext.current
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF3B0F2A), MusicBg, MusicBg)))
-            .clickable(enabled = false) {}
+    val prefs = remember { context.getSharedPreferences("cinedor_music", 0) }
+    var ok by remember {
+        mutableStateOf(prefs.getBoolean("battery_tip", false) || (context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(context.packageName))
+    }
+    if (ok) return
+    fun done() { prefs.edit().putBoolean("battery_tip", true).apply(); ok = true }
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(MusicLook.card).padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("If a song stops when the screen is off, set the battery to No restrictions.", color = MusicLook.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text("Settings", color = MusicLook.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).clickable {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(android.net.Uri.parse("package:" + context.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            done()
+        }.padding(10.dp))
+        Box(Modifier.size(40.dp).clip(CircleShape).clickable { done() }, Alignment.Center) { Icon(Icons.Rounded.Close, "Close", tint = MusicLook.sub, modifier = Modifier.size(20.dp)) }
+    }
+}
+
+/** The free song that is playing, over the menu. */
+@Composable
+private fun SmallPlayer(t: Track, onOpen: () -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp).widthIn(max = 460.dp).fillMaxWidth().shadow(10.dp, CircleShape).clip(CircleShape).background(MusicLook.card).clickable(onClick = onOpen).padding(7.dp).testTag("music_small"),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(32.dp)) }
-                Text("Now playing", color = MusicMuted, fontSize = 13.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Spacer(Modifier.width(48.dp))
-            }
-            Spacer(Modifier.height(24.dp))
-            Box(
-                Modifier.fillMaxWidth().aspectRatio(1f)
-                    .shadow(30.dp, RoundedCornerShape(28.dp), ambientColor = MusicPink, spotColor = MusicPink)
-                    .clip(RoundedCornerShape(28.dp)).background(MusicCard)
-            ) {
-                AsyncImage(model = t.cover, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            }
-            Spacer(Modifier.height(28.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(t.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(t.artist, color = MusicMuted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                val fav = MusicLibrary.isFavorite(t)
-                IconButton(onClick = { MusicLibrary.toggleFavorite(context, t) }) {
-                    Icon(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = "Favourite", tint = if (fav) MusicPink else Color.White, modifier = Modifier.size(28.dp))
-                }
-            }
-            MusicPlayer.error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
-            Spacer(Modifier.height(14.dp))
-            val d = MusicPlayer.durationMs.coerceAtLeast(1L)
-            var dragging by remember { mutableStateOf<Float?>(null) }
-            Slider(
-                value = dragging ?: (MusicPlayer.positionMs.toFloat() / d).coerceIn(0f, 1f),
-                onValueChange = { dragging = it },
-                onValueChangeFinished = { dragging?.let { MusicPlayer.seekTo((it * d).toLong()) }; dragging = null },
-                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = MusicPink, inactiveTrackColor = Color.White.copy(alpha = 0.15f))
-            )
-            Row(Modifier.fillMaxWidth()) {
-                Text(fmtMs(MusicPlayer.positionMs), color = MusicMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Text(if (MusicPlayer.durationMs > 0) fmtMs(MusicPlayer.durationMs) else "", color = MusicMuted, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { MusicPlayer.toggleShuffle() }) {
-                    Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = if (MusicPlayer.shuffle) MusicPink else MusicMuted)
-                }
-                IconButton(onClick = { MusicPlayer.previous() }) {
-                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(38.dp))
-                }
-                Box(
-                    Modifier.size(74.dp).shadow(18.dp, CircleShape, ambientColor = MusicPink, spotColor = MusicPink).clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(MusicPink, MusicViolet))).clickable { MusicPlayer.toggle() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (MusicPlayer.isBuffering) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(34.dp))
-                    else Icon(if (MusicPlayer.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play/pause", tint = Color.White, modifier = Modifier.size(40.dp))
-                }
-                IconButton(onClick = { MusicPlayer.next() }) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(38.dp))
-                }
-                IconButton(onClick = { MusicPlayer.cycleRepeat() }) {
-                    Icon(
-                        if (MusicPlayer.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                        contentDescription = "Repeat",
-                        tint = if (MusicPlayer.repeatMode == Player.REPEAT_MODE_OFF) MusicMuted else MusicPink
-                    )
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            val upNext = MusicPlayer.queue.drop(MusicPlayer.index + 1).take(3)
-            if (upNext.isNotEmpty()) {
-                Text("Up next", color = MusicMuted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
-                upNext.forEach { n ->
-                    Text("${n.title} · ${n.artist}", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+        SongPicture(t.cover, Modifier.size(48.dp).clip(CircleShape))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            androidx.compose.material3.Text(t.title, color = MusicLook.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.Text(t.artist, color = MusicLook.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        MusicBall(if (MusicPlayer.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (MusicPlayer.isPlaying) "Pause" else "Play", 44.dp, busy = MusicPlayer.isBuffering, iconSize = 24.dp) { MusicPlayer.toggle() }
+        MusicBarButton(Icons.Rounded.SkipNext, "Next", 28.dp) { MusicPlayer.next() }
+    }
+}
+
+@Composable
+private fun ArtistPage(a: Artist, bottom: Dp, onBack: () -> Unit, onPlay: (List<Track>, Int) -> Unit) {
+    var songs by remember(a.name) { mutableStateOf<List<Track>?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(a.name, tick) { withContext(Dispatchers.Main) {
+        songs = null
+        val yt = if (MusicSource.artists.values.any { l -> l.any { it.name == a.name } }) MusicSource.artist(a.name) else emptyList()
+        songs = yt.ifEmpty { runCatching { MusicApi.search(a.name) }.getOrDefault(emptyList()) }
+    } }
+    val high = (LocalConfiguration.current.screenHeightDp * 0.44f).dp.coerceIn(280.dp, 420.dp) + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    LazyColumn(Modifier.fillMaxSize().testTag("music_artist"), contentPadding = PaddingValues(bottom = bottom)) {
+        val l = songs
+        item("hero") { HeroPicture(a.photo, a.name, "", high, onBack, null, !songs.isNullOrEmpty()) { onPlay(songs.orEmpty(), 0) } }
+        when {
+            l == null -> item("wait") { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { CircularProgressIndicator(color = MusicLook.accent) } }
+            l.isEmpty() -> item("none") { MusicNote("Songs are not loading", "Check your internet and try again.", "Try again") { MusicSource.forget(); tick++ } }
+            else -> songRows(l, 0) { onPlay(l, it) }
+        }
+    }
+}
+
+@Composable
+private fun MusicSearch(bottom: Dp, onBack: () -> Unit, onPlay: (List<Track>, Int) -> Unit) {
+    var words by rememberSaveable { mutableStateOf("") }
+    var go by rememberSaveable { mutableIntStateOf(0) }
+    var found by remember { mutableStateOf<List<Track>?>(emptyList()) }
+    val focus = remember { FocusRequester() }
+    val keys = LocalFocusManager.current
+    LaunchedEffect(Unit) { if (words.isBlank()) runCatching { focus.requestFocus() } }
+    LaunchedEffect(words, go) {
+        val q = words.trim()
+        if (q.length < 2) { found = emptyList(); return@LaunchedEffect }
+        // Every new search costs one of the day's searches: wait until the writing stops.
+        delay(1100)
+        withContext(Dispatchers.Main) {
+        found = null
+        val own = MusicApi.adminTracks().filter { it.title.contains(q, true) || it.artist.contains(q, true) }
+        val yt = MusicSource.search(q)
+        found = own + yt
+        found = own + yt + runCatching { MusicApi.search(q) }.getOrDefault(emptyList())
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = bottom)) {
+        item("field") {
+            Box(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(WaveEdge(room = 14.dp)).background(MusicLook.ribbon)) {
+                Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 98.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MusicGlassButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
+                    Row(Modifier.padding(start = 10.dp).weight(1f).height(50.dp).clip(CircleShape).background(MusicLook.card).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BasicTextField(
+                            words, { words = it.take(80) }, Modifier.weight(1f).focusRequester(focus).testTag("music_search"), singleLine = true,
+                            textStyle = TextStyle(color = MusicLook.ink, fontSize = 16.sp), cursorBrush = SolidColor(MusicLook.accent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keys.clearFocus() }),
+                            decorationBox = { inner -> if (words.isEmpty()) Text("Search songs or artists", color = MusicLook.sub, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() }
+                        )
+                        if (words.isNotEmpty()) Box(Modifier.size(42.dp).clip(CircleShape).clickable { words = "" }, Alignment.Center) { Icon(Icons.Rounded.Close, "Clear", tint = MusicLook.sub) }
+                    }
                 }
             }
+        }
+        val l = found
+        when {
+            l == null -> item("wait") { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { CircularProgressIndicator(color = MusicLook.accent) } }
+            l.isEmpty() && words.trim().length >= 2 -> item("none") { MusicNote("No songs found", "Try another name, or check your internet.", "Try again") { MusicSource.forget(); go++ } }
+            else -> songRows(l, 0) { keys.clearFocus(); onPlay(l, it) }
         }
     }
 }

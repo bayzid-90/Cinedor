@@ -5,7 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.widget.Toast
+import com.example.i18n.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import com.example.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -77,7 +78,7 @@ fun AccountAvatar(u: AccountUser, size: Dp, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center
     ) {
         // Stays under the picture, so a slow or missing picture never leaves an empty circle.
-        Text(
+        androidx.compose.material3.Text(
             u.name.trim().firstOrNull()?.uppercase() ?: "C", color = Color.White,
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
         )
@@ -117,7 +118,7 @@ fun UserIdCard(u: AccountUser, onClick: (() -> Unit)?, onPhoto: (() -> Unit)? = 
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(u.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                androidx.compose.material3.Text(u.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 23.sp))
                 Text(u.email, color = Color.White.copy(alpha = 0.72f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

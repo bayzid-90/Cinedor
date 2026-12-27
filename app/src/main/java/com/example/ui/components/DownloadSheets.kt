@@ -1,7 +1,7 @@
 package com.example.ui.components
 
 import android.content.Context
-import android.widget.Toast
+import com.example.i18n.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,7 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -220,27 +221,34 @@ internal object DownloadJobs {
         showTitle: String,
         posterUrl: String,
         episodes: List<Triple<Int, Int, String>>,
+        want: LinkLists.Like,
+        /** Its name, for saying which episodes don't have it. */
         language: String,
-        qualityValue: Int,
         subtitleNames: Set<String>,
         known: Map<Pair<Int, Int>, Pair<List<StreamOption>, List<CaptionTrack>>>,
-        fetch: suspend (season: Int, episode: Int) -> Pair<List<StreamOption>, List<CaptionTrack>>
+        fetch: suspend (season: Int, episode: Int) -> Pair<List<StreamOption>, List<CaptionTrack>>,
+        more: suspend (season: Int, episode: Int) -> List<StreamOption> = { _, _ -> emptyList() }
     ) {
         val app = context.applicationContext
         scope.launch {
             var ok = 0
             var failed = 0
+            val notInLanguage = ArrayList<String>()
             val seasonFiles = HashSet<String>()
             for ((s, e, name) in episodes) {
                 val got = known[s to e]?.takeIf { it.first.isNotEmpty() }
                     ?: runCatching { fetch(s, e) }.getOrNull()
                     ?: (emptyList<StreamOption>() to emptyList())
-                val files = com.example.data.remote.QualityPlan.toSave(got.first).filter { it.isDownloadable() && !PremiumAccess.isLocked(it) }
-                    // An episode's own file before one that holds the whole season.
-                    .let { l -> l.filter { com.example.data.remote.FilePart.of(it.url) == null }.ifEmpty { l } }
-                val inLang = files.filter { downloadLangOf(it) == language }.ifEmpty { files }
-                val pick = QualityLadder.pick(inLang, qualityValue)
-                if (pick == null) { failed++; continue }
+                fun ready(l: List<StreamOption>) = com.example.data.remote.QualityPlan.toSave(l).filter { it.isDownloadable() && !PremiumAccess.isLocked(it) }
+                var files = ready(got.first)
+                // The title's other copies are only asked when the picked server's file isn't here.
+                if (!LinkLists.hasSame(files, want)) files = LinkLists.merge(files, ready(runCatching { more(s, e) }.getOrDefault(emptyList())))
+                val pick = LinkLists.pick(files, want)
+                if (pick == null) {
+                    // Never another language in its place.
+                    if (files.isEmpty()) failed++ else notInLanguage.add("E$e")
+                    continue
+                }
                 // The whole season is one file: saved once, however many of its episodes were ticked.
                 val season = com.example.data.remote.FilePart.of(pick.url) != null
                 if (season && !seasonFiles.add(com.example.data.remote.FilePart.whole(pick.url))) { ok++; continue }
@@ -259,9 +267,11 @@ internal object DownloadJobs {
             toast(
                 app,
                 when {
-                    failed == 0 -> "$ok episode${if (ok == 1) "" else "s"} downloading · Me › Downloads"
+                    notInLanguage.isNotEmpty() && language.isNotBlank() ->
+                        (if (ok > 0) "$ok downloading · " else "") + "No $language for ${notInLanguage.take(4).joinToString(", ")}${if (notInLanguage.size > 4) "…" else ""}"
+                    failed + notInLanguage.size == 0 -> "$ok episode${if (ok == 1) "" else "s"} downloading · Me › Downloads"
                     ok == 0 -> "Couldn't find files for these episodes"
-                    else -> "$ok downloading, $failed not available"
+                    else -> "$ok downloading, ${failed + notInLanguage.size} not available"
                 }
             )
         }
@@ -479,6 +489,185 @@ private val SheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 private fun Modifier.sheetGlass(shape: Shape): Modifier = this.clip(shape).background(DlBg).glassRim(shape)
 
 // ---------------------------------------------------------------------------
+// The list of files: the same for a film, one episode and many episodes
+// ---------------------------------------------------------------------------
+
+/** The files of [streams] by language and server, and the one that is picked. */
+internal class FileList(val files: List<StreamOption>, startLanguage: String) {
+    val languages = LinkLists.languages(files)
+    /** null = all languages. */
+    var language by mutableStateOf(startLanguage.takeIf { it in languages })
+    /** Sizes the links don't carry, asked from the server. */
+    val sizes = androidx.compose.runtime.mutableStateMapOf<String, Long>()
+    private var pickedLink by mutableStateOf<String?>(null)
+
+    fun bytesOf(o: StreamOption): Long = LinkLists.bytes(o.sizeText).takeIf { it > 0 } ?: sizes[o.url] ?: 0L
+    fun sizeText(o: StreamOption): String = prettySize(o.sizeText).ifBlank { sizes[o.url]?.let { prettySize(it.toString()) }.orEmpty() }
+
+    private val split by androidx.compose.runtime.derivedStateOf { LinkLists.inLanguage(files, language) }
+    private val everything by androidx.compose.runtime.derivedStateOf {
+        LinkLists.servers(split.first + split.second, ::bytesOf) { sizes[it.url] ?: it.sizeText.trim().toLongOrNull() ?: 0L }
+    }
+    val servers: List<LinkLists.Server> by androidx.compose.runtime.derivedStateOf {
+        val unnamed = split.second.toSet()
+        everything.map { sv -> LinkLists.Server(sv.name, sv.number, sv.rows.filter { it.stream !in unnamed }) }.filter { it.rows.isNotEmpty() }
+    }
+    /** The files that don't say their language, while one is picked: with the name of their server. */
+    val unnamed: List<Pair<String, QualityLadder.Choice>> by androidx.compose.runtime.derivedStateOf {
+        val l = split.second.toSet()
+        everything.flatMap { sv -> sv.rows.filter { it.stream in l }.map { sv.name to it } }
+    }
+    val rows: List<QualityLadder.Choice> get() = servers.flatMap { it.rows } + unnamed.map { it.second }
+    /** What was tapped while it is in the list, else the first real file. */
+    val picked: StreamOption? get() {
+        val all = rows.map { it.stream }
+        return all.firstOrNull { LinkLists.linkOf(it) == pickedLink } ?: all.firstOrNull { !LinkLists.isPage(it) } ?: all.firstOrNull()
+    }
+    fun pick(o: StreamOption) { pickedLink = LinkLists.linkOf(o) }
+    fun keep(old: FileList?) {
+        if (old == null) return
+        sizes.putAll(old.sizes); pickedLink = old.pickedLink
+        if (old.touched) { touched = true; language = old.language?.takeIf { it in languages } }
+    }
+    private var touched = false
+    fun show(l: String?) { language = l; touched = true }
+}
+
+/** Kept while more servers answer: what was picked stays picked. */
+@Composable
+internal fun rememberFileList(files: List<StreamOption>, title: String): FileList {
+    val last = remember { arrayOf<FileList?>(null) }
+    val list = remember(files) {
+        // The Hindi copy opens on Hindi, everything else on all languages.
+        val own = com.example.data.remote.TitleVersions.languageOf(title).takeIf { it != "Original" }?.let { AudioLangs.canonical(it) }.orEmpty()
+        FileList(files, own).also { it.keep(last[0]); last[0] = it }
+    }
+    // Only the first byte of a file is fetched for its size.
+    androidx.compose.runtime.LaunchedEffect(list) {
+        list.files.filter { it.isDownloadable() && prettySize(it.sizeText).isBlank() && it.url !in list.sizes }.forEach { o ->
+            launch { FileSizes.of(o)?.let { list.sizes[o.url] = it } }
+        }
+    }
+    return list
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LanguageChips(list: FileList) {
+    Column {
+        SheetLabel("Language", Modifier.padding(bottom = 10.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SheetChip("All", list.language == null) { list.show(null) }
+            list.languages.forEach { l -> SheetChip(l, l == list.language) { list.show(l) } }
+        }
+    }
+}
+
+@Composable
+private fun LabelRow(text: String, end: String, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SheetLabel(text, Modifier.weight(1f))
+        Text(end, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = DlMuted)
+    }
+}
+
+@Composable
+private fun LoadingFiles(modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DlCard).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = AccentBright, strokeWidth = 2.dp)
+        Spacer(Modifier.width(10.dp))
+        Text("Finding files on all servers…", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp), color = DlMuted)
+    }
+}
+
+private fun filesText(n: Int) = "$n file${if (n == 1) "" else "s"}"
+
+/** "Cinedor 1 · 6 files" and its files, then the next server's. */
+private fun androidx.compose.foundation.lazy.LazyListScope.fileRows(list: FileList, side: androidx.compose.ui.unit.Dp) {
+    val pad = Modifier.padding(horizontal = side)
+    item(key = "files_head") { LabelRow("Quality", filesText(list.rows.size), pad.padding(top = 4.dp)) }
+    list.servers.forEach { sv ->
+        item(key = "server_${sv.number}") { LabelRow(sv.name, filesText(sv.rows.size), pad.testTag("dl_server")) }
+        items(sv.rows, key = { "f_" + LinkLists.linkOf(it.stream) }) { ch -> Box(pad) { FileRow(list, ch, "") } }
+    }
+    if (list.unnamed.isNotEmpty()) {
+        item(key = "server_none") { LabelRow("Language not given", filesText(list.unnamed.size), pad) }
+        items(list.unnamed, key = { "f_" + LinkLists.linkOf(it.second.stream) }) { (name, ch) -> Box(pad) { FileRow(list, ch, name) } }
+    }
+}
+
+@Composable
+private fun FileRow(list: FileList, ch: QualityLadder.Choice, server: String) {
+    val o = ch.stream
+    val sel = list.picked?.let { LinkLists.linkOf(it) } == LinkLists.linkOf(o)
+    val shape = RoundedCornerShape(20.dp)
+    val badge = RoundedCornerShape(10.dp)
+    val kind = if (LinkLists.isPage(o)) "" else o.format.ifBlank { "mp4" }.uppercase()
+    val name = server.ifBlank { o.audioLanguage }.ifBlank { kind }.ifBlank { "Video" }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(DlCard)
+            .border(if (sel) 1.6.dp else 1.dp, if (sel) AccentBright else DlLine, shape)
+            .clickable { list.pick(o) }
+            .padding(horizontal = 15.dp, vertical = 11.dp)
+            .testTag("dl_file"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.defaultMinSize(minWidth = 74.dp).clip(badge)
+                .then(if (sel) Modifier.glassAccent(badge) else Modifier.background(DlBadge))
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(ch.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp), color = if (sel) Color.White else TextPrimary, maxLines = 1)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp), color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val more = listOf(
+                if (com.example.data.remote.FilePart.of(o.url) != null) seasonFileName(o) else "",
+                kind.takeIf { it != name }.orEmpty(),
+                if (LinkLists.isPage(o)) "Saved from its own page" else "",
+                if (PremiumAccess.isLocked(o)) "Premium" else ""
+            ).filter { it.isNotBlank() }.joinToString(" · ")
+            if (more.isNotBlank()) Text(more, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = DlMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val size = list.sizeText(o)
+        if (size.isNotBlank()) Text(size, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp), color = TextPrimary)
+    }
+}
+
+/** The files of an episode or film from every server: what is known at once, the rest as it comes. */
+@Composable
+internal fun rememberEpisodeFiles(
+    season: Int, episode: Int,
+    known: Pair<List<StreamOption>, List<CaptionTrack>>?,
+    fetch: suspend (season: Int, episode: Int) -> Pair<List<StreamOption>, List<CaptionTrack>>,
+    more: suspend (season: Int, episode: Int) -> List<StreamOption>
+): Triple<List<StreamOption>, List<CaptionTrack>, Boolean> {
+    var got by remember(season, episode) { mutableStateOf(known ?: (emptyList<StreamOption>() to emptyList())) }
+    var waiting by remember(season, episode) { mutableStateOf(2) }
+    androidx.compose.runtime.LaunchedEffect(season, episode) {
+        launch {
+            val fresh = runCatching { fetch(season, episode) }.getOrNull()
+            if (fresh != null) got = LinkLists.merge(got.first, fresh.first) to (got.second + fresh.second).distinctBy { it.url }
+            waiting--
+        }
+        launch {
+            val copies = runCatching { more(season, episode) }.getOrNull().orEmpty()
+            if (copies.isNotEmpty()) got = LinkLists.merge(got.first, copies) to got.second
+            waiting--
+        }
+    }
+    return Triple(got.first, got.second, waiting > 0)
+}
+
+// ---------------------------------------------------------------------------
 // Movie: Download sheet
 // ---------------------------------------------------------------------------
 
@@ -518,16 +707,11 @@ fun SingleEpisodeDownloadSheet(
     episodeName: String,
     known: Pair<List<StreamOption>, List<CaptionTrack>>?,
     fetch: suspend (season: Int, episode: Int) -> Pair<List<StreamOption>, List<CaptionTrack>>,
+    more: suspend (season: Int, episode: Int) -> List<StreamOption> = { _, _ -> emptyList() },
     onDismiss: () -> Unit
 ) {
     AskNotificationPermission()
-    var got by remember(season, episode) { mutableStateOf(known ?: (emptyList<StreamOption>() to emptyList())) }
-    var loading by remember(season, episode) { mutableStateOf(true) }
-    androidx.compose.runtime.LaunchedEffect(season, episode) {
-        val fresh = runCatching { fetch(season, episode) }.getOrNull()
-        if (fresh != null) got = (got.first + fresh.first).distinctBy { it.url } to (got.second + fresh.second).distinctBy { it.url }
-        loading = false
-    }
+    val (links, captions, loading) = rememberEpisodeFiles(season, episode, known, fetch, more)
     val name = if (episode <= 0) title else buildString {
         append(title)
         append(" · ")
@@ -541,7 +725,7 @@ fun SingleEpisodeDownloadSheet(
         shape = SheetShape,
         dragHandle = null
     ) {
-        MovieDownloadBody(name, got.first, got.second, posterUrl, onDismiss, loading = loading)
+        MovieDownloadBody(name, links, captions, posterUrl, onDismiss, loading = loading, dubOf = title)
     }
 }
 
@@ -553,127 +737,14 @@ internal fun MovieDownloadBody(
     captions: List<CaptionTrack>,
     posterUrl: String,
     onDismiss: () -> Unit,
-    loading: Boolean = false
+    loading: Boolean = false,
+    /** The copy that is open ("Moana [Hindi]"): its language is shown first. */
+    dubOf: String = title
 ) {
     val context = LocalContext.current
-    @Suppress("NAME_SHADOWING")
-    val streams = remember(streams) { com.example.data.remote.QualityPlan.toSave(streams) }
-    val files = remember(streams) { streams.filter { it.isDownloadable() } }
-    // Two sections: Server 1 (MovieBox, one copy per language) and Server 2 (MovieLinkBD: 480p,
-    // 720p, 1080p, 4K, Best Quality). The language chips only choose among Server 1's copies;
-    // Server 2's files are always all listed, so none of its qualities get hidden.
-    // Server 1's copies are chosen by language; the other servers' files (Server 2, Server 4) are all listed.
-    val s1Files = remember(files) { files.filter { (QualityLadder.serverOf(it) ?: 1) == 1 } }
-    val s2Files = remember(files) { files.filter { (QualityLadder.serverOf(it) ?: 1) != 1 } }
-    val languages = remember(s1Files) { AudioLangs.sorted(s1Files.map { downloadLangOf(it) }.distinct()) { it } }
-    var lang by remember(languages) { mutableStateOf(s1Files.firstOrNull { it.saveRank != null }?.let { downloadLangOf(it) } ?: languages.firstOrNull().orEmpty()) }
-    val rows1 = remember(s1Files, lang) { QualityLadder.choices(s1Files.filter { downloadLangOf(it) == lang }.ifEmpty { s1Files }) { it.saveRank }.distinctBy { it.title } }
-    // One row per quality on EACH server (Server 2's 720p and Server 4's 720p are both listed).
-    val rows2 = remember(s2Files) { QualityLadder.choices(s2Files) { it.saveRank }.distinctBy { "${it.title}|${it.server}" } }
-    // One Quality list like a simple menu: best first, Server 1 before Server 2 at the same quality.
-    val rows = remember(rows1, rows2) {
-        (rows1 + rows2).sortedWith(
-            // The admin's order first, when there is one.
-            compareBy<QualityLadder.Choice> { it.stream.saveRank ?: Int.MAX_VALUE }.thenByDescending { it.step?.value ?: if ("best" in it.title.lowercase()) 1500 else 0 }
-                .thenBy { QualityLadder.serverOf(it.stream) ?: 1 }
-        )
-    }
-
-    var picked by remember(rows1, rows2) { mutableStateOf(rows.firstOrNull()?.stream) }
+    val list = rememberFileList(remember(streams) { LinkLists.toSave(streams) }, dubOf)
     val subNames = remember(captions) { captions.map { it.label.ifBlank { it.language } }.filter { it.isNotBlank() }.distinct() }
     var subs by remember { mutableStateOf(setOf<String>()) }
-    // Sizes the links don't carry are asked from the server (only the first byte is fetched).
-    val probed = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
-    androidx.compose.runtime.LaunchedEffect(rows) {
-        rows.map { it.stream }.filter { prettySize(it.sizeText).isBlank() && it.url !in probed }.forEach { o ->
-            launch { FileSizes.of(o)?.let { probed[o.url] = prettySize(it.toString()) } }
-        }
-    }
-    fun sizeOf(o: StreamOption): String = prettySize(o.sizeText).ifBlank { probed[o.url].orEmpty() }
-
-    @Composable
-    fun DownloadRow(ch: QualityLadder.Choice) {
-        val sel = picked?.url == ch.stream.url
-        val shape = RoundedCornerShape(20.dp)
-        val size = sizeOf(ch.stream)
-        val server = QualityLadder.serverOf(ch.stream) ?: 1
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(DlCard)
-                .border(if (sel) 1.6.dp else 1.dp, if (sel) AccentBright else DlLine, shape)
-                .clickable { picked = ch.stream }
-                .padding(horizontal = 17.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                ch.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                color = if (sel) Color.White else TextPrimary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .then(if (sel) Modifier.glassAccent(RoundedCornerShape(10.dp)) else Modifier.background(DlBadge))
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            )
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    com.example.data.remote.TitleVersions.displayName(server),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp),
-                    color = TextPrimary
-                )
-                Text(
-                    listOf(
-                        if (com.example.data.remote.FilePart.of(ch.stream.url) != null) seasonFileName(ch.stream) else "",
-                        ch.stream.format.ifBlank { "mp4" }.uppercase(),
-                        if (server != 1) ch.stream.audioLanguage else "",
-                        if (PremiumAccess.isLocked(ch.stream)) "Premium" else ""
-                    ).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
-                    color = DlMuted
-                )
-            }
-            if (size.isNotBlank()) Text(
-                size,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontSize = 15.5.sp),
-                color = TextPrimary
-            )
-        }
-    }
-
-    // Servers whose files are saved through their download page (opened inside the app).
-    val pageChoices = remember(streams) {
-        QualityLadder.choices(streams.filter { it.downloadPage.isNotBlank() && !it.isDownloadable() }) { it.saveRank }.distinctBy { it.stream.downloadPage }
-    }
-    @Composable
-    fun PageRow(ch: QualityLadder.Choice) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(DlCard)
-                        .clickable { SiteDownloads.open = SiteFile(title, ch.title, ch.stream.downloadPage, posterUrl) }
-                        .padding(horizontal = 17.dp, vertical = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        ch.title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                        color = TextPrimary,
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(DlBadge).padding(horizontal = 12.dp, vertical = 7.dp)
-                    )
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(com.example.data.remote.TitleVersions.displayName(QualityLadder.serverOf(ch.stream) ?: 4), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp), color = TextPrimary)
-                        Text(
-                            listOf(prettySize(ch.stream.sizeText), ch.stream.audioLanguage).filter { it.isNotBlank() }.joinToString(" · "),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                            color = DlMuted
-                        )
-                    }
-                }
-    }
 
     Column(
         Modifier
@@ -698,23 +769,10 @@ internal fun MovieDownloadBody(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { SheetHeader("Download", title, onDismiss) }
-            if (loading) item {
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DlCard).padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = AccentBright, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Finding files on both servers…", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp), color = DlMuted)
-                }
-            }
-            if (files.isEmpty() && loading) {
+            if (loading) item { LoadingFiles() }
+            if (list.files.isEmpty() && loading) {
                 // Wait: the spinner above is enough.
-            } else if (files.isEmpty() && pageChoices.isNotEmpty()) {
-                // Server 4 (18+): each quality's download page opens inside the app; the file is saved by Cinedor.
-                item { SheetLabel("Quality", Modifier.padding(top = 4.dp)) }
-                items(pageChoices, key = { "page_${it.stream.downloadPage}" }) { ch -> PageRow(ch) }
-            } else if (files.isEmpty()) {
+            } else if (list.files.isEmpty()) {
                 item {
                     Text(
                         if (streams.isEmpty()) "No video files yet. Wait for the video to load, then try again."
@@ -729,33 +787,20 @@ internal fun MovieDownloadBody(
                     )
                 }
             } else {
-                if (rows1.isNotEmpty() && (languages.size > 1 || languages.firstOrNull() != "Original")) item {
-                    Column {
-                        SheetLabel("Language", Modifier.padding(bottom = 12.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            languages.forEach { l -> SheetChip(l, l == lang) { lang = l } }
-                        }
-                    }
-                }
+                if (list.languages.isNotEmpty() && (list.languages.size > 1 || list.languages.first() != "Original")) item { LanguageChips(list) }
                 if (subNames.isNotEmpty()) item {
                     SubtitlePicker(subNames, subs) { n -> subs = if (n in subs) subs - n else subs + n }
                 }
-                item { SheetLabel("Quality", Modifier.padding(top = 4.dp)) }
-                items(rows, key = { "q_${it.step?.value}_${it.variant}_${it.stream.url}" }) { ch -> DownloadRow(ch) }
-                // The other servers' files that are saved through their download page (Server 3, Server 5).
-                if (pageChoices.isNotEmpty()) {
-                    item { SheetLabel("More servers", Modifier.padding(top = 4.dp)) }
-                    items(pageChoices, key = { "page_${it.stream.downloadPage}" }) { ch -> PageRow(ch) }
-                }
+                fileRows(list, 0.dp)
                 item { LocationRow() }
             }
         }
-        val p = picked
+        val p = list.picked
         BigDownloadButton(
             text = if (p == null) "Download" else buildString {
                 append("Download · ")
                 append(QualityLadder.stepFor(QualityLadder.valueOf(p))?.label ?: p.quality.ifBlank { "Video" })
-                sizeOf(p).takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
+                list.sizeText(p).takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
             },
             enabled = p != null,
             modifier = Modifier
@@ -764,6 +809,8 @@ internal fun MovieDownloadBody(
         ) {
             val opt = p ?: return@BigDownloadButton
             if (PremiumAccess.isLocked(opt)) { PremiumAccess.ask(context); return@BigDownloadButton }
+            // Its server gives the file only through its own page, which opens inside the app.
+            if (LinkLists.isPage(opt)) { SiteDownloads.open = SiteFile(title, opt.quality.ifBlank { "Video" }, opt.downloadPage, posterUrl); return@BigDownloadButton }
             val chosen = withEnglish(captions, captions.filter { it.label.ifBlank { it.language } in subs })
             if (DownloadJobs.startOne(context, title, opt, posterUrl, chosen)) {
                 Toast.makeText(context, "Downloading · open Me › Downloads", Toast.LENGTH_SHORT).show()
@@ -790,6 +837,7 @@ fun EpisodeDownloadSheet(
     streams: List<StreamOption>,
     captions: List<CaptionTrack>,
     fetch: suspend (season: Int, episode: Int) -> Pair<List<StreamOption>, List<CaptionTrack>>,
+    more: suspend (season: Int, episode: Int) -> List<StreamOption> = { _, _ -> emptyList() },
     onDismiss: () -> Unit
 ) {
     AskNotificationPermission()
@@ -800,7 +848,7 @@ fun EpisodeDownloadSheet(
         shape = SheetShape,
         dragHandle = null
     ) {
-        EpisodeDownloadBody(title, posterUrl, seasons, currentSeason, currentEpisode, streams, captions, fetch, onDismiss)
+        EpisodeDownloadBody(title, posterUrl, seasons, currentSeason, currentEpisode, streams, captions, fetch, more, onDismiss)
     }
 }
 
@@ -815,33 +863,23 @@ internal fun EpisodeDownloadBody(
     streams: List<StreamOption>,
     captions: List<CaptionTrack>,
     fetch: suspend (season: Int, episode: Int) -> Pair<List<StreamOption>, List<CaptionTrack>>,
+    more: suspend (season: Int, episode: Int) -> List<StreamOption> = { _, _ -> emptyList() },
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val list = remember(seasons) { seasons.filter { it.episodes.isNotEmpty() }.sortedBy { it.seasonNumber } }
     var shownSeason by remember { mutableStateOf(list.firstOrNull { it.seasonNumber == currentSeason }?.seasonNumber ?: list.firstOrNull()?.seasonNumber ?: 1) }
     var chosen by remember { mutableStateOf(setOf(currentSeason to currentEpisode)) }
-    val files = remember(streams) { com.example.data.remote.QualityPlan.toSave(streams.filter { it.isDownloadable() }) }
-    val planned = files.firstOrNull { it.saveRank != null }
-    val languages = remember(files) { AudioLangs.sorted(files.map { downloadLangOf(it) }.distinct().ifEmpty { listOf("Original") }) { it } }
-    var lang by remember(languages) { mutableStateOf(planned?.let { downloadLangOf(it) } ?: languages.first()) }
-    val qualitySteps = remember(files, lang) {
-        val pool = files.filter { downloadLangOf(it) == lang }.ifEmpty { files }
-        QualityLadder.steps.filter { s -> pool.any { QualityLadder.stepFor(QualityLadder.valueOf(it))?.value == s.value } }
-            .ifEmpty { QualityLadder.steps.filter { it.value in setOf(1080, 720, 480) } }
-    }
-    var quality by remember(qualitySteps) {
-        // The admin's first download quality is the one picked at the start.
-        val first = files.firstOrNull { it.saveRank != null && downloadLangOf(it) == lang }?.let { QualityLadder.stepFor(QualityLadder.valueOf(it))?.value }
-        mutableStateOf(qualitySteps.firstOrNull { it.value == first }?.value ?: qualitySteps.first().value)
-    }
-    val subNames = remember(captions) { captions.map { it.label.ifBlank { it.language } }.filter { it.isNotBlank() }.distinct() }
+    // The files of the episode that is open; the other episodes get the ones like it.
+    val (links, subsFound, loading) = rememberEpisodeFiles(currentSeason, currentEpisode, streams to captions, fetch, more)
+    val files = rememberFileList(remember(links) { LinkLists.toSave(links).filter { it.isDownloadable() } }, title)
+    var episodesOpen by remember { mutableStateOf(false) }
+    val subNames = remember(subsFound) { subsFound.map { it.label.ifBlank { it.language } }.filter { it.isNotBlank() }.distinct() }
     var subs by remember { mutableStateOf(setOf<String>()) }
     val total = list.sumOf { it.episodes.size }
     val season = list.firstOrNull { it.seasonNumber == shownSeason }
     val seasonKeys = season?.episodes?.map { it.season to it.episode }.orEmpty()
     val allInSeason = seasonKeys.isNotEmpty() && chosen.containsAll(seasonKeys)
-    val qualityLabel = QualityLadder.steps.firstOrNull { it.value == quality }?.label.orEmpty()
 
     Column(
         Modifier
@@ -867,7 +905,7 @@ internal fun EpisodeDownloadBody(
         ) {
             item {
                 Box(Modifier.padding(horizontal = 18.dp)) {
-                    SheetHeader("Download Episodes", "$title · ${chosen.size}/$total selected · $qualityLabel", onDismiss)
+                    SheetHeader("Download Episodes", "$title · ${chosen.size}/$total selected", onDismiss)
                 }
             }
             // Seasons, each with how many of its episodes are ticked.
@@ -900,28 +938,7 @@ internal fun EpisodeDownloadBody(
                     SheetChip("Clear", false) { chosen = emptySet() }
                 }
             }
-            if (languages.size > 1 || languages.first() != "Original") item {
-                Column(Modifier.padding(horizontal = 18.dp)) {
-                    SheetLabel("Language", Modifier.padding(bottom = 10.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        languages.forEach { l -> SheetChip(l, l == lang) { lang = l } }
-                    }
-                }
-            }
-            if (subNames.isNotEmpty()) item {
-                Box(Modifier.padding(horizontal = 18.dp)) {
-                    SubtitlePicker(subNames, subs) { n -> subs = if (n in subs) subs - n else subs + n }
-                }
-            }
-            item {
-                Column(Modifier.padding(horizontal = 18.dp)) {
-                    SheetLabel("Quality", Modifier.padding(bottom = 10.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        qualitySteps.forEach { s -> SheetChip(s.label, s.value == quality) { quality = s.value } }
-                    }
-                }
-            }
-            // The shown season's episodes as a tick list.
+            // The shown season's episodes as a tick list, behind one line.
             if (season != null) item {
                 val shape = RoundedCornerShape(16.dp)
                 Column(
@@ -933,7 +950,17 @@ internal fun EpisodeDownloadBody(
                         .border(1.dp, DlLine, shape)
                         .padding(6.dp)
                 ) {
-                    season.episodes.sortedBy { it.episode }.forEach { ep ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(shape).clickable { episodesOpen = !episodesOpen }.padding(horizontal = 11.dp, vertical = 5.dp).testTag("dl_episodes"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Episodes", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp), color = TextPrimary)
+                            Text("${seasonKeys.count { it in chosen }} of ${seasonKeys.size} selected", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = DlPale)
+                        }
+                        Icon(if (episodesOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = DlPale, modifier = Modifier.size(26.dp))
+                    }
+                    if (episodesOpen) season.episodes.sortedBy { it.episode }.forEach { ep ->
                         val key = ep.season to ep.episode
                         val on = key in chosen
                         Row(
@@ -970,6 +997,14 @@ internal fun EpisodeDownloadBody(
                     }
                 }
             }
+            if (files.languages.isNotEmpty() && (files.languages.size > 1 || files.languages.first() != "Original")) item { Box(Modifier.padding(horizontal = 18.dp)) { LanguageChips(files) } }
+            if (subNames.isNotEmpty()) item {
+                Box(Modifier.padding(horizontal = 18.dp)) {
+                    SubtitlePicker(subNames, subs) { n -> subs = if (n in subs) subs - n else subs + n }
+                }
+            }
+            if (loading) item { LoadingFiles(Modifier.padding(horizontal = 18.dp)) }
+            if (files.files.isNotEmpty()) fileRows(files, 18.dp)
             item { Box(Modifier.padding(horizontal = 18.dp)) { LocationRow() } }
         }
         Row(
@@ -990,9 +1025,11 @@ internal fun EpisodeDownloadBody(
             Spacer(Modifier.width(10.dp))
             BigDownloadButton(
                 text = if (chosen.isEmpty()) "Pick episodes" else "Download ${chosen.size} episode${if (chosen.size == 1) "" else "s"}",
-                enabled = chosen.isNotEmpty(),
+                enabled = chosen.isNotEmpty() && (files.picked != null || !loading),
                 modifier = Modifier.weight(1f)
             ) {
+                val file = files.picked
+                if (file != null && PremiumAccess.isLocked(file)) { PremiumAccess.ask(context); return@BigDownloadButton }
                 val names = list.flatMap { it.episodes }.associate { (it.season to it.episode) to it.title }
                 val order = chosen.sortedWith(compareBy({ it.first }, { it.second }))
                     .map { Triple(it.first, it.second, names[it].orEmpty().takeUnless { t -> t.equals("Episode ${it.second}", true) }.orEmpty()) }
@@ -1001,11 +1038,12 @@ internal fun EpisodeDownloadBody(
                     showTitle = title,
                     posterUrl = posterUrl,
                     episodes = order,
-                    language = lang,
-                    qualityValue = quality,
+                    want = if (file != null) LinkLists.like(file, files.bytesOf(file)) else LinkLists.Like(0, 1080, "", emptySet(), 0, false),
+                    language = files.language ?: file?.let { LinkLists.languagesOf(it).joinToString(" + ") }.orEmpty(),
                     subtitleNames = subs,
-                    known = mapOf((currentSeason to currentEpisode) to (streams to captions)),
-                    fetch = fetch
+                    known = mapOf((currentSeason to currentEpisode) to (links to subsFound)),
+                    fetch = fetch,
+                    more = more
                 )
                 Toast.makeText(context, "Getting ${order.size} episode${if (order.size == 1) "" else "s"} ready…", Toast.LENGTH_SHORT).show()
                 onDismiss()
@@ -1047,6 +1085,7 @@ internal fun DubVersionBody(
     onDismiss: () -> Unit
 ) {
     val tv = com.example.data.remote.TitleVersions
+    val serverNames = remember(versions) { LinkLists.names(versions.map { tv.serverOf(it) }) }
     fun same(a: com.example.data.model.MediaItem, b: com.example.data.model.MediaItem) = a.id == b.id && a.source == b.source
     var picked by remember(versions, current) { mutableStateOf(versions.firstOrNull { same(it, current) } ?: current) }
     run {
@@ -1112,7 +1151,7 @@ internal fun DubVersionBody(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                listOf(tv.displayName(tv.serverOf(v)), v.year, if (same(v, current)) "Playing now" else "")
+                                listOf(serverNames[tv.serverOf(v)].orEmpty(), v.year, if (same(v, current)) "Playing now" else "")
                                     .filter { it.isNotBlank() }.joinToString(" · "),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                                 color = DlMuted
@@ -1150,7 +1189,7 @@ internal fun DubVersionBody(
             ) {
                 Text(
                     if (isCurrent) "Playing · ${tv.versionLabel(picked, versions)}"
-                    else "Watch · ${tv.versionLabel(picked, versions)} · ${tv.displayName(tv.serverOf(picked))}",
+                    else "Watch · ${tv.versionLabel(picked, versions)} · ${serverNames[tv.serverOf(picked)].orEmpty()}",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
                     color = if (isCurrent) DlMuted else Color.White,
                     maxLines = 1,

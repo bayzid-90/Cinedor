@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.layout.wrapContentWidth
+import com.example.ui.components.guideSpot
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
@@ -45,17 +47,18 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,6 +103,9 @@ import com.example.ui.account.Account
 import com.example.ui.account.AccountAvatar
 import com.example.ui.account.copyId
 import com.example.ui.components.AdultLock
+import com.example.ui.components.AdultPinDialog
+import com.example.ui.components.KidsLock
+import com.example.ui.components.PinMode
 import com.example.ui.components.AiBubbleState
 import com.example.ui.components.AppSettings
 import com.example.ui.components.PremiumState
@@ -120,7 +126,7 @@ internal class MeDoors(
     val edit: () -> Unit, val account: () -> Unit, val signIn: () -> Unit, val premium: () -> Unit,
     val resume: (WatchHistoryItem) -> Unit, val tab: (String) -> Unit, val music: () -> Unit,
     val library: () -> Unit, val history: () -> Unit, val downloads: () -> Unit, val adult: () -> Unit,
-    val ai: () -> Unit, val settings: () -> Unit, val feedback: () -> Unit, val about: () -> Unit, val console: () -> Unit
+    val ai: () -> Unit, val settings: () -> Unit, val feedback: () -> Unit, val about: () -> Unit, val console: () -> Unit, val kids: () -> Unit = {}
 )
 
 /** Watched to the end counts as finished: "Continue" then offers the film before it. */
@@ -172,6 +178,10 @@ internal fun MeHome(
 
     Box(modifier.fillMaxSize().background(p.background).testTag("me_home")) {
         BlurredFilm(film)
+        val context = LocalContext.current
+        val again = com.example.ui.components.rememberRefresher { com.example.ui.components.refreshMine(context) }
+        com.example.ui.components.OnTabTappedAgain(scroll, again::start)
+        com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = statusBar) {
         Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
             FilmOnTop(film, Modifier.fillMaxWidth().height(sheetTop + 90.dp)) { if (at < films.lastIndex) at++ }
             Head(history.size, listCount, doors, Modifier.fillMaxWidth().height(sheetTop).padding(top = statusBar))
@@ -191,7 +201,7 @@ internal fun MeHome(
                     if (!RemoteConsole.on(AppSections.MY_LIST)) Frame(Icons.Rounded.Bookmarks, "Library", "$listCount in My List", onClick = doors.library)
                     Frame(Icons.Rounded.History, "Watch history", "${history.size} watched", onClick = doors.history)
                     if (RemoteConsole.on(AppSections.DOWNLOADS))
-                        Frame(Icons.Rounded.Download, "Downloads", count(downloads, "title", "titles"), onClick = doors.downloads)
+                        Frame(Icons.Rounded.Download, "Downloads", count(downloads, "title", "titles"), onClick = doors.downloads, modifier = Modifier.guideSpot("me_downloads"))
                     if (RemoteConsole.on(AppSections.ADULT)) {
                         val open = AdultLock.sessionUnlocked && AdultLock.hasPin
                         Frame(
@@ -210,13 +220,13 @@ internal fun MeHome(
                             )
                         }
                     }
-                    Frame(Icons.Rounded.Settings, "Settings", "Theme, player and downloads", onClick = doors.settings)
                     if (RemoteConsole.on(AppSections.FEEDBACK))
                         Frame(Icons.Rounded.Feedback, "Feedback & help", "Report a problem or ask for a title", onClick = doors.feedback)
                     Frame(Icons.Rounded.Info, "About", "Version and updates", onClick = doors.about)
                     if (console) Frame(Icons.Rounded.AdminPanelSettings, "Cinedor Console", "Popups, maintenance, updates", onClick = doors.console)
                 }
             }
+        }
         }
         // Rows that scroll up fade out under the clock.
         if (!onFilm) Box(
@@ -332,13 +342,14 @@ private fun Head(watched: Int, listCount: Int, doors: MeDoors, modifier: Modifie
             if (user != null) AccountAvatar(user, 46.dp, Modifier.border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape))
             else ProfileAvatar(style = AppSettings.avatarStyle, name = AppSettings.profileName, size = 46.dp)
         }
+        if (com.example.ui.account.MyControls.on("kids")) KidsPill(doors.kids, Modifier.padding(start = 56.dp, top = 12.dp))
         Row(
             Modifier.align(Alignment.TopEnd).padding(top = 12.dp).height(46.dp).clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.30f)).glassPill().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PillIcon(Icons.Outlined.Edit, "Edit", me)
-            PillIcon(Icons.Outlined.Settings, "Open settings", doors.settings)
+            PillIcon(Icons.Outlined.Settings, "Open settings", doors.settings, Modifier.guideSpot("me_settings"))
         }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 16.dp)) {
             Text(
@@ -361,14 +372,35 @@ private fun Head(watched: Int, listCount: Int, doors: MeDoors, modifier: Modifie
     }
 }
 
+/** The way into Kids. The first time the parents make their PIN here. */
+@Composable
+private fun KidsPill(open: () -> Unit, modifier: Modifier) {
+    val context = LocalContext.current
+    var makePin by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { KidsLock.load(context) }
+    Row(
+        modifier.height(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.30f)).glassPill()
+            .clickable { if (KidsLock.hasPin) open() else makePin = true }.padding(start = 4.dp, end = 17.dp).guideSpot("me_kids").testTag("me_kids"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        com.example.kids.DoorFace(Modifier.size(38.dp).border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape))
+        Spacer(Modifier.width(9.dp))
+        androidx.compose.material3.Text("Kids", color = Color.White, style = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp))
+    }
+    if (makePin) AdultPinDialog(
+        mode = PinMode.CREATE, title = "For parents", onSuccess = { makePin = false; open() }, onDismiss = { makePin = false },
+        store = KidsLock, createHint = "Create a PIN for parents. A child can't leave Kids without it."
+    )
+}
+
 /** Clear glass that always sits on a film, so it is the same in every theme. */
 private fun Modifier.glassPill() = this
     .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.12f))))
     .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.4f))), CircleShape)
 
 @Composable
-private fun PillIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+private fun PillIcon(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(21.dp))
     }
 }
@@ -493,7 +525,8 @@ private fun Circles(doors: MeDoors) {
     Row(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
         all.forEach { (name, icon, open) ->
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable(onClick = open).padding(vertical = 4.dp),
+                Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable(onClick = open).padding(vertical = 4.dp)
+                    .wrapContentWidth().then(if (name == "My List") Modifier.guideSpot("me_list") else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(Modifier.size(60.dp).glassBubble(CircleShape), contentAlignment = Alignment.Center) {

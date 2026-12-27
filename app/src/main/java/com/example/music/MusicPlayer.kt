@@ -73,7 +73,7 @@ object MusicPlayer {
                 current?.let { t -> appContext?.let { MusicLibrary.played(it, t) } }
             }
             override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
-                error = "এই গানটা এখন চলছে না"
+                error = "This song does not play here right now."
                 // Skip to the next song instead of stopping.
                 if (p.hasNextMediaItem()) { p.seekToNextMediaItem(); p.prepare(); p.play() }
             }

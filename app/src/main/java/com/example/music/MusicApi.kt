@@ -18,7 +18,9 @@ data class Track(
     val streamUrl: String,
     val durationSec: Int = 0,
     val genre: String = "",
-    val plays: Long = 0
+    val plays: Long = 0,
+    /** The whole title as YouTube has it, with the singers. Not kept in the favourites. */
+    val full: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("title", title).put("artist", artist).put("cover", cover)
@@ -61,7 +63,10 @@ object MusicApi {
 
     @Volatile private var host: String? = null
 
-    private fun get(url: String): String? = runCatching {
+    /** Replaced in tests. */
+    @Volatile internal var ask: ((String) -> String?)? = null
+
+    private fun get(url: String): String? = ask?.let { return it(url) } ?: runCatching {
         client.newCall(Request.Builder().url(url).header("User-Agent", "Cinedor-App").build()).execute().use { r ->
             if (r.isSuccessful) r.body?.string() else null
         }

@@ -125,6 +125,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     init {
         Server2Client.cacheDir = app.filesDir
         com.example.data.remote.TitleEdits.init(app.filesDir)
+        com.example.data.remote.Waiting.init(app.filesDir)
         com.example.data.remote.ConsoleSource.cacheDir = app.filesDir
         viewModelScope.launch {
             refreshConsole()

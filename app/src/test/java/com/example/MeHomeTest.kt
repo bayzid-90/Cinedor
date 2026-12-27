@@ -63,14 +63,30 @@ class MeHomeTest {
 
     @Test fun everyDoorOpensAndComesBack() {
         show()
-        mapOf("Watch history" to "Clear all", "Downloads" to null, "Settings" to "Reset settings", "Feedback & help" to null, "About" to "Check for updates").forEach { (row, inside) ->
+        mapOf("Watch history" to "Clear all", "Downloads" to null, "Feedback & help" to null, "About" to "Check for updates").forEach { (row, inside) ->
             tap(row); home().assertDoesNotExist(); inside?.let { rule.onNodeWithText(it).assertExists() }
             back(); home().assertExists()
         }
+        // Settings opens from the gear on top only.
+        rule.onNodeWithText("Settings").assertDoesNotExist()
         tap("Go Premium"); home().assertDoesNotExist(); back()
         tap("Explore"); tap("Shorts"); tap("My List"); assertEquals(listOf("explore", "shorts", "mylist"), tabs)
         rule.onNodeWithContentDescription("Open settings").performScrollTo().performClick(); rule.onNodeWithText("Reset settings").assertExists(); back()
         rule.onNodeWithContentDescription("Edit").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Edit profile").assertExists()
+    }
+
+    @Test fun refreshOnMeAndItsPages() {
+        show(); rule.waitForIdle()
+        val scrolls = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+        fun y() = rule.onAllNodes(scrolls).onLast().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
+        fun pull() { rule.onAllNodes(scrolls).onLast().performTouchInput { swipe(center.copy(y = height * 0.3f), center.copy(y = height * 0.9f), 400) }; rule.waitForIdle() }
+        // The icon tapped again: up first.
+        rule.onNodeWithText("About").performScrollTo(); assertTrue(y() > 40f)
+        com.example.ui.components.TabTaps.again(); rule.waitForIdle(); assertEquals(0f, y(), 0f)
+        pull(); home().assertExists()
+        // A page inside Me stays open after a pull.
+        for (row in listOf("Watch history", "Feedback & help")) { tap(row); home().assertDoesNotExist(); pull(); home().assertDoesNotExist(); back(); home().assertExists() }
+        rule.onNodeWithContentDescription("Open settings").performScrollTo().performClick(); rule.waitForIdle(); pull(); rule.onNodeWithText("Reset settings").assertExists()
     }
 
     @Test fun continueTakesTheNewestUnfinishedFilm() {
@@ -94,7 +110,8 @@ class MeHomeTest {
         admin("""{"sections":{"premium":false,"downloads":false,"adult":false,"ai":false,"feedback":false,"explore":false,"shorts":false,"music":false,"myList":false}}""")
         show()
         listOf("Go Premium", "Downloads", "18+ Zone", "Cinedor Ai", "Feedback & help", "Explore", "Shorts", "Music", "My List").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
-        listOf("Library", "Watch history", "Settings", "About").forEach { rule.onNodeWithText(it).assertExists() }
+        listOf("Library", "Watch history", "About").forEach { rule.onNodeWithText(it).assertExists() }
+        rule.onNodeWithContentDescription("Open settings").assertExists()
         rule.onNodeWithText("Cinedor Console").assertDoesNotExist()
         tap("Library"); home().assertDoesNotExist()
     }

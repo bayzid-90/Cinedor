@@ -6,7 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.provider.Settings
-import android.widget.Toast
+import com.example.i18n.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,7 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -226,7 +226,7 @@ fun CastSheet(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Cast & Screencast to TV", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(title, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    androidx.compose.material3.Text(title, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(
                     Modifier.size(38.dp).clip(RoundedCornerShape(19.dp)).background(ObsidianSurfaceVariant)
@@ -291,7 +291,7 @@ fun CastSheet(
                     Icon(Icons.Rounded.Tv, null, tint = CinetorRed, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(tv.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        androidx.compose.material3.Text(tv.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("Cinedor TV app", color = TextMuted, fontSize = 11.sp)
                     }
                     if (sendingTo == "cd:" + tv.host) CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
@@ -321,7 +321,7 @@ fun CastSheet(
                     Icon(Icons.Rounded.Cast, null, tint = CinetorRed, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(r.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        androidx.compose.material3.Text(r.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("Chromecast", color = TextMuted, fontSize = 11.sp)
                     }
                     if (sendingTo == "gc:" + r.id) CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
@@ -361,7 +361,7 @@ fun CastSheet(
                     ) {
                         Icon(Icons.Rounded.Tv, null, tint = CinetorRed, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text(d.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        androidx.compose.material3.Text(d.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (sendingTo == d.controlUrl) CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                     }
                 }
@@ -391,7 +391,7 @@ private fun CastActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
     ) {
         Icon(icon, null, tint = CinetorRed, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            androidx.compose.material3.Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(sub, color = TextMuted, fontSize = 12.sp)
         }
     }

@@ -41,6 +41,9 @@ object YouTubeMusic {
     private fun cleanTitle(t: String): String = t
         .replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
 
+    /** A refresh: the charts and playlists are asked for again (searches cost far more, so they stay). */
+    fun forgetLists() = synchronized(cache) { cache.keys.removeAll { it.startsWith("chart_") || it.startsWith("pl_") }; Unit }
+
     private suspend fun cached(k: String, block: () -> List<YtVideo>): List<YtVideo> = withContext(Dispatchers.IO) {
         synchronized(cache) { cache[k] }?.let { return@withContext it }
         val v = block()

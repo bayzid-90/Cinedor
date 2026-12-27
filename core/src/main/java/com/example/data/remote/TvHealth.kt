@@ -76,6 +76,14 @@ object TvHealth {
         return if (age < (if (r.first) ALIVE_TTL_MS else DEAD_TTL_MS)) r.first else null
     }
 
+    /** Answers from before this moment are tested once more; until then they still set the order. */
+    @Volatile private var testSince = 0L
+
+    /** The viewer asked for a refresh: every link is tested again (at most once a minute). */
+    fun testAgain() { val now = System.currentTimeMillis(); if (now - testSince > 60_000L) testSince = now }
+
+    private fun tested(url: String): Boolean? = known(url)?.takeIf { (results[url]?.second ?: 0L) >= testSince }
+
     /** Opens the link and looks at the first bytes: a playlist, a DASH file or video data means it works. */
     private fun probe(src: TvSource): Boolean = runCatching {
         val req = Request.Builder().url(src.url)
@@ -104,7 +112,7 @@ object TvHealth {
     }.getOrDefault(false)
 
     private fun alive(src: TvSource): Boolean {
-        known(src.url)?.let { return it }
+        tested(src.url)?.let { return it }
         val ok = probe(src)
         results[src.url] = ok to System.currentTimeMillis()
         return ok
@@ -176,7 +184,7 @@ object TvHealth {
     suspend fun checkMore(context: Context, channels: List<TvChannel>, onProgress: suspend (done: Int, total: Int) -> Unit) =
         withContext(Dispatchers.IO) {
             loadSaved(context)
-            val todo = channels.filter { ch -> ch.sources.none { known(it.url) == true } && !isDown(ch) }
+            val todo = channels.filter { ch -> ch.sources.none { tested(it.url) == true } && !(ch.sources.isNotEmpty() && ch.sources.all { tested(it.url) == false }) }
             if (todo.isEmpty()) return@withContext
             val done = AtomicInteger(0)
             val gate = Semaphore(12)

@@ -52,7 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -116,6 +116,7 @@ private val RedButtonBrush: Brush get() = Brush.verticalGradient(listOf(AccentBr
 /** The title's rating; when it came without one, it is looked up by name (once) and shown when found. */
 @Composable
 fun rememberRating(item: MediaItem): String {
+    com.example.data.remote.TitleEdits.rating(item.title).let { if (it.isNotBlank()) return it }
     if (item.rating.isNotBlank()) return item.rating
     val state = androidx.compose.runtime.produceState(
         initialValue = com.example.data.remote.RatingLookup.cached(item).orEmpty(),
@@ -491,7 +492,7 @@ fun HeroBannerCarousel(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(
+                    androidx.compose.material3.Text(
                         text = item.title.replace(Regex("\\s*\\[[^\\]]*]"), "").trim(),
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 27.sp),
                         color = Color.White,
@@ -721,7 +722,7 @@ private fun PosterCardContent(
                 }
             }
             val (cleanTitle, tag) = remember(item.title) { splitTitleTag(item.title) }
-            Text(
+            androidx.compose.material3.Text(
                 text = cleanTitle,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.SemiBold,
@@ -891,7 +892,7 @@ fun ContinueWatchingCard(
             }
         }
 
-        Text(
+        androidx.compose.material3.Text(
             text = history.title,
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
             color = TextPrimary,
@@ -1233,7 +1234,7 @@ fun UpcomingReleaseCard(
             }
         }
 
-        Text(
+        androidx.compose.material3.Text(
             text = item.title,
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
             color = TextPrimary,

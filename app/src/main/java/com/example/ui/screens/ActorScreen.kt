@@ -30,7 +30,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,7 +88,7 @@ fun ActorRow(person: Person, onClick: () -> Unit) {
         PersonPhoto(person.photo, person.name, CircleShape, Modifier.size(62.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(person.name, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.Text(person.name, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Actor", color = TextSecondary, fontSize = 12.5.sp)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(22.dp))
@@ -117,7 +117,9 @@ fun ActorScreen(
     val years = remember(films, kind, newestFirst) { filmYears(films, kind, newestFirst) }
     val who = page?.person
 
+    val again = com.example.ui.components.rememberRefresher(member) { page = load(member); failed = false }
     OverPage(who?.name ?: member.name, "actor_screen", onBack) {
+        com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             state = grid,
             columns = GridCells.Adaptive(106.dp),
@@ -132,7 +134,7 @@ fun ActorScreen(
                         PersonPhoto(who?.photo?.ifBlank { null } ?: member.avatarUrl, member.name, RoundedCornerShape(16.dp), Modifier.size(width = 108.dp, height = 150.dp))
                         Spacer(Modifier.width(16.dp))
                         Column {
-                            Text(who?.name ?: member.name, color = TextPrimary, fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            androidx.compose.material3.Text(who?.name ?: member.name, color = TextPrimary, fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(6.dp))
                             listOf("Actor", AddedTime.day(who?.born.orEmpty()).let { if (it.isBlank()) "" else "Born $it" }, who?.place.orEmpty())
                                 .filter { it.isNotBlank() }.forEach { Text(it, color = TextSecondary, fontSize = 13.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -164,6 +166,7 @@ fun ActorScreen(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -201,7 +204,7 @@ fun FilmLookupSheet(state: FilmLookup, onClose: () -> Unit) {
                     modifier = Modifier.size(width = 92.dp, height = 138.dp).clip(RoundedCornerShape(12.dp)).background(ObsidianSurfaceVariant))
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Text(film.title, color = TextPrimary, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    androidx.compose.material3.Text(film.title, color = TextPrimary, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(AddedTime.day(film.releaseDate).ifBlank { film.year }, color = TextSecondary, fontSize = 13.sp)
                     Spacer(Modifier.height(12.dp))
                     if (state is FilmLookup.Searching) Row(verticalAlignment = Alignment.CenterVertically) {

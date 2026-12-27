@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.components.guideSpot
 import androidx.compose.ui.draw.blur
 import com.example.data.model.isSeriesLike
 import androidx.lifecycle.lifecycleScope
@@ -57,7 +58,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -153,10 +154,13 @@ class MainActivity : ComponentActivity() {
             com.example.ui.account.LoginGate.start(byLink = com.example.ui.components.PushLink.pending != null)
         }
         com.example.ui.components.AppSettings.load(applicationContext)
+        com.example.ui.components.AppGuide.load(applicationContext)
         // Silent "Top 10 / Search" shortcut notification (can be turned off in Me › Settings).
         com.example.ui.components.QuickAccessNotification.show(applicationContext)
         com.example.ui.components.AdultLock.load(applicationContext)
         com.example.ui.components.AdminLock.load(applicationContext)
+        com.example.ui.components.KidsLock.load(applicationContext)
+        com.example.kids.KidsMode.load(applicationContext)
         // Ask once for notification permission (Android 13+) so admin-panel pushes can be shown.
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -168,7 +172,7 @@ class MainActivity : ComponentActivity() {
         // PiP button: Android's own floating window, over other apps too (the bar over the menu comes with Back).
         com.example.ui.components.PipState.requestPip = {
             if (com.example.ui.components.PipState.miniAllowed && !enterPipIfAllowed()) {
-                android.widget.Toast.makeText(this, "Picture-in-picture is off for Cinedor in the phone's settings", android.widget.Toast.LENGTH_LONG).show()
+                com.example.i18n.Toast.makeText(this, "Picture-in-picture is off for Cinedor in the phone's settings", com.example.i18n.Toast.LENGTH_LONG).show()
             }
         }
 
@@ -231,12 +235,14 @@ class MainActivity : ComponentActivity() {
                 var showSplash by rememberSaveable { mutableStateOf(true) }
                 // Popups also wait for the sign-in page.
                 val loginOpen = com.example.ui.account.LoginGate.open
-                LaunchedEffect(showSplash, loginOpen) {
-                    if (!showSplash) com.example.ui.account.LoginGate.decide(applicationContext)
-                    com.example.ui.components.AppGate.ready = !showSplash && !com.example.ui.account.LoginGate.open
+                val kids = com.example.kids.KidsMode.on
+                LaunchedEffect(showSplash, loginOpen, kids) {
+                    if (!showSplash && !kids) com.example.ui.account.LoginGate.decide(applicationContext)
+                    com.example.ui.components.AppGate.ready = !showSplash && !kids && !com.example.ui.account.LoginGate.open
                 }
                 Box(modifier = Modifier.fillMaxSize()) {
-                    CinedorMainShell()
+                    // Kids stands in the place of the whole app: no popup, link or page of the app can come up in it.
+                    if (kids) com.example.kids.KidsApp(ready = !showSplash) else CinedorMainShell()
                     androidx.compose.animation.AnimatedVisibility(
                         visible = showSplash,
                         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(1)),
@@ -329,7 +335,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (com.example.ui.components.PipState.videoPlaying) enterPipIfAllowed()
+        if (com.example.ui.components.PipState.videoPlaying && !com.example.kids.KidsMode.on) enterPipIfAllowed()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -379,10 +385,25 @@ fun CinedorMainShell() {
         }
     )
 
+    // Kids opened: nothing of the app goes on playing under it.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            if (com.example.kids.KidsMode.on) {
+                viewModel.closeDetail()
+                com.example.ui.components.PipState.inAppMini = false
+                com.example.ui.components.TvRemote.liveChannelId = null
+            }
+        }
+    }
+
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    // A language chosen in an older version (it changed nothing then) counts from now on.
+    val langContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(preferences.language) { com.example.i18n.Lang.takeOver(langContext, preferences.language.code) }
     val homeState by viewModel.homeState.collectAsStateWithLifecycle()
     val exploreState by viewModel.exploreState.collectAsStateWithLifecycle()
     val collectionLoadingMore by viewModel.collectionLoadingMore.collectAsStateWithLifecycle()
+    val collectionRefreshing by viewModel.collectionRefreshing.collectAsStateWithLifecycle()
     val reelsState by viewModel.reelsState.collectAsStateWithLifecycle()
     val detailState by viewModel.detailState.collectAsStateWithLifecycle()
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
@@ -542,8 +563,13 @@ fun CinedorMainShell() {
                 currentTab = CinedorTab.TV
                 val id = param("id")
                 val name = param("t").trim().lowercase()
-                val own = com.example.data.remote.TvChannels.load(linkContext)
+                var own = com.example.data.remote.TvChannels.load(linkContext)
                 fun known(l: List<com.example.data.remote.TvChannel>) = l.any { (id.isNotBlank() && it.id == id) || (name.isNotBlank() && it.name.lowercase() == name) }
+                // A channel just added in the Admin panel: this phone may still have the older settings.
+                if (id.startsWith("admin_") && !known(own)) {
+                    runCatching { com.example.ui.components.RemoteConsole.refresh() }
+                    own = com.example.data.remote.TvChannels.load(linkContext)
+                }
                 val list = if (known(own)) own else own + com.example.data.remote.WorldTv.load(linkContext, own)
                 val ch = list.firstOrNull { id.isNotBlank() && it.id == id }
                     ?: list.firstOrNull { name.isNotBlank() && it.name.lowercase() == name }
@@ -599,21 +625,25 @@ fun CinedorMainShell() {
     com.example.ui.components.BrowseCatalog.open?.let { target ->
         com.example.ui.components.BrowsePage(
             target = target,
-            load = { type, page -> viewModel.browse(target.kind, target.value, type, page) },
+            load = { type, page -> if (target.isRow) viewModel.browseRow(target, type, page) else viewModel.browse(target.kind, target.value, type, page) },
             onOpen = { item ->
                 com.example.ui.components.BrowseCatalog.open = null
                 openPoster(item)
             },
-            onClose = { com.example.ui.components.BrowseCatalog.open = null }
+            onClose = { com.example.ui.components.BrowseCatalog.open = null },
+            onForget = { if (target.isRow) viewModel.refreshRows() else viewModel.forgetLists() }
         )
     }
     // Full-screen ads before videos and the Premium page (no ads for Premium users).
     com.example.ui.components.FullscreenAdHost()
     if (com.example.ui.components.PremiumCta.open) {
+        val adCtx = androidx.compose.ui.platform.LocalContext.current
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { com.example.ui.components.PremiumCta.open = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
+            val again = com.example.ui.components.rememberRefresher { com.example.ui.components.refreshMine(adCtx) }
+            com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = 24.dp) {
             com.example.ui.card.PremiumScreen(
                 posters = remember(homeState.feedState) {
                     (homeState.feedState as? UiState.Success)?.data?.let { it.trendingItems + it.banners }.orEmpty()
@@ -621,6 +651,7 @@ fun CinedorMainShell() {
                 },
                 onBack = { com.example.ui.components.PremiumCta.open = false }
             )
+            }
         }
     }
     // Download notifications (progress, speed, complete) while the app is open.
@@ -781,6 +812,9 @@ fun CinedorMainShell() {
                                 NavigationRailItem(
                                     selected = selected,
                                     onClick = {
+                                        if (selected && platformOpen == null && !recentOpen && actorOpen == null &&
+                                            (tab == CinedorTab.TV || tab == CinedorTab.ME || tab == CinedorTab.HOME && homeState.selectedTab == "All")
+                                        ) { com.example.ui.components.TabTaps.again(); return@NavigationRailItem }
                                         if (tab == CinedorTab.HOME) {
                                             viewModel.selectHomeTab("All")
                                             com.example.ui.screens.HomeReset.tick++
@@ -801,7 +835,7 @@ fun CinedorMainShell() {
                                         unselectedIconColor = TextMuted,
                                         unselectedTextColor = TextMuted
                                     ),
-                                    modifier = Modifier.testTag(tab.tag)
+                                    modifier = Modifier.guideSpot(if (tab == CinedorTab.TV) "nav_tv" else if (tab == CinedorTab.ME) "nav_me" else "nav_home").testTag(tab.tag)
                                 )
                             }
                         }
@@ -839,7 +873,7 @@ fun CinedorMainShell() {
                                 onRemoveHistory = { viewModel.removeHistoryItem(it) },
                                 onToggleReminder = { viewModel.toggleReminder(it) },
                                 onSportsClick = { match -> viewModel.openSportsMatch(match) },
-                                onRetry = { viewModel.loadHome(forceRefresh = true) },
+                                onRetry = { viewModel.refreshHome() },
                                 onLoadMoreCategory = { viewModel.loadMoreCategory() }
                             )
 
@@ -864,7 +898,9 @@ fun CinedorMainShell() {
                                 },
                                 onRemoveHistory = { viewModel.removeHistoryItem(it) },
                                 onSearch = { collectionSel = null },
-                                loadingMore = collectionLoadingMore,
+                                loadingMore = collectionLoadingMore || collectionRefreshing,
+                                refreshing = collectionRefreshing,
+                                onRefresh = { viewModel.refreshCollection() },
                                 onLoadMore = { viewModel.loadMoreCollection() },
                                 homeRows = remember(homeState.feedState, collectionSel) {
                                     com.example.ui.screens.HomeShelves.rows((homeState.feedState as? UiState.Success)?.data, com.example.ui.screens.HomeShelves.pageOf(
@@ -908,7 +944,8 @@ fun CinedorMainShell() {
                                 onLoadMore = { viewModel.loadReels(reset = false) },
                                 onOpenFullMedia = { viewModel.openMediaDetail(it) },
                                 onToggleWatchlist = { viewModel.toggleWatchlist(it) },
-                                onRetry = { viewModel.loadReels(reset = true) }
+                                onRetry = { viewModel.loadReels(reset = true) },
+                                onRefresh = { viewModel.refreshReels() }
                             )
 
                             CinedorTab.MY_LIST, CinedorTab.ME -> LibraryProfileScreen(
@@ -952,7 +989,7 @@ fun CinedorMainShell() {
                                     )
                                 },
                                 onUpdateSource = { viewModel.updateSource(it) },
-                                onUpdateLanguage = { viewModel.updateLanguage(it) },
+                                onUpdateLanguage = { com.example.i18n.Lang.choose(posterContext, it.code); viewModel.updateLanguage(it) },
                                 onUpdateSafeMode = { viewModel.updateSafeMode(it) },
                                 onSaveApiKey = { viewModel.updateCustomApiKey(it) },
                                 onCheckApiStatus = { viewModel.checkApiStatus() },
@@ -1008,10 +1045,10 @@ fun CinedorMainShell() {
                 }
 
                 // Winter snow over every page: above it, under the bottom bar and the small player.
-                if (currentTab != CinedorTab.REELS && !homeCovered && !com.example.ui.components.CinedorAi.overlayOpen) com.example.ui.components.WinterSnowOverlay(plain = platform != null || recentOpen || actorHere)
+                if (currentTab != CinedorTab.REELS && !homeCovered && !com.example.ui.screens.MusicPage.playing && !com.example.ui.components.CinedorAi.overlayOpen) com.example.ui.components.WinterSnowOverlay(plain = platform != null || recentOpen || actorHere)
 
                 // Premium 3D Sculpted 5-Tab Bottom Bar with Raised Domed-Glass Center "Shorts" Orb
-                if (!useNavRail && !com.example.ui.components.CinedorAi.isOpen) {
+                if (!useNavRail && !com.example.ui.components.CinedorAi.isOpen && !com.example.ui.screens.MusicPage.open) {
                     val activeDestination = when (currentTab) {
                         CinedorTab.HOME -> CinedorNavDestination.HOME
                         CinedorTab.TV -> CinedorNavDestination.TV
@@ -1030,6 +1067,12 @@ fun CinedorMainShell() {
                         currentDestination = activeDestination,
                         shortsThumbUrl = shortsThumbUrl,
                         onSelectDestination = { dest ->
+                            // The open page's own icon: back to its top, or a refresh when already there.
+                            if (dest == activeDestination && platformOpen == null && !recentOpen && actorOpen == null &&
+                                (dest == CinedorNavDestination.K_DRAMA || dest == CinedorNavDestination.C_DRAMA || dest == CinedorNavDestination.ANIME ||
+                                    dest == CinedorNavDestination.TV || dest == CinedorNavDestination.ME && currentTab == CinedorTab.ME ||
+                                    dest == CinedorNavDestination.HOME && homeState.selectedTab == "All")
+                            ) { com.example.ui.components.TabTaps.again(); return@CinedorPremium3DNavBar }
                             if (dest == CinedorNavDestination.K_DRAMA || dest == CinedorNavDestination.C_DRAMA || dest == CinedorNavDestination.ANIME) {
                                 collectionSel = when (dest) {
                                     CinedorNavDestination.K_DRAMA -> "kdrama"
@@ -1077,7 +1120,7 @@ fun CinedorMainShell() {
         androidx.compose.runtime.LaunchedEffect(Unit) { com.example.ui.components.AiBubbleState.load(bubbleCtx) }
         if (!com.example.ui.components.CinedorAi.isOpen && !com.example.ui.components.CinedorAi.overlayOpen &&
             com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.AI) &&
-            currentTab != CinedorTab.REELS &&
+            currentTab != CinedorTab.REELS && !com.example.ui.screens.MusicPage.playing &&
             !com.example.ui.components.AiBubbleState.hidden
         ) {
             val dens = androidx.compose.ui.platform.LocalDensity.current
@@ -1121,9 +1164,9 @@ fun CinedorMainShell() {
         val shownItem = (detailState.detailState as? UiState.Success)?.data
         // 18+ by the poster or by the details that came after it: no mini player.
         val miniAllowed = com.example.ui.components.MiniPlayer.allowed(selectedDetail) && shownItem?.item?.let { com.example.ui.components.MiniPlayer.allowed(it) } != false
-        androidx.compose.runtime.SideEffect { com.example.ui.components.PipState.miniAllowed = miniAllowed }
+        androidx.compose.runtime.SideEffect { com.example.ui.components.PipState.miniAllowed = miniAllowed && com.example.ui.account.MyControls.on("mini") }
         // Never two sounds at once: Shorts and Music close the mini player.
-        val otherSound = currentTab == CinedorTab.REELS || com.example.music.MusicPlayer.isPlaying
+        val otherSound = currentTab == CinedorTab.REELS || com.example.music.MusicPlayer.isPlaying || com.example.ui.screens.MusicPage.playing
         LaunchedEffect(mini, otherSound) { if (mini && otherSound) viewModel.closeDetail() }
         // The poster preview plays its own video: the mini player waits meanwhile.
         val peeking = com.example.ui.components.PosterPeek.item != null
@@ -1145,7 +1188,7 @@ fun CinedorMainShell() {
                 onClose = { viewModel.closeDetail() }
             ) {
                 DetailPlayerScreen(
-                    onSimilar = { viewModel.similarTo(it) },
+                    onForYou = { viewModel.forYou(it) },
                     miniMode = mini,
                     onExpandMini = { com.example.ui.components.PipState.inAppMini = false },
                     onCloseMini = { viewModel.closeDetail() },
@@ -1164,6 +1207,7 @@ fun CinedorMainShell() {
                     onProgressUpdate = { pos, dur -> viewModel.onPlaybackProgress(pos, dur) },
                     onStreamExhausted = { failed, httpCode -> viewModel.fallbackToNextStream(failed, httpCode) },
                     onFetchEpisodeStreams = { it, se, ep -> viewModel.streamsForEpisode(it, se, ep) },
+                    onFetchCopyFiles = { it, copies, se, ep -> viewModel.filesOfCopies(it, copies, se, ep) },
                     onFindVersions = { viewModel.versionsOf(it) },
                     onDubsShown = viewModel::dubsShown,
                     onSwitchDub = { viewModel.switchDub(it) }
@@ -1211,6 +1255,25 @@ fun CinedorMainShell() {
         onToggleList = { viewModel.toggleWatchlist(it) },
         onDownload = { viewModel.openMediaDetail(it) }
     )
+    // The first time on a page: small tickets show what is where.
+    val guidePage = when {
+        !com.example.ui.components.AppGate.ready || com.example.ui.account.LoginGate.open || com.example.ui.components.PipState.inPip || com.example.ui.components.PosterPeek.item != null ||
+            com.example.ui.components.CinedorAi.isOpen || com.example.ui.components.CinedorAi.overlayOpen || actorOver || filmLookup != null -> null
+        selectedDetail != null -> when {
+            com.example.ui.components.PipState.inAppMini || selectedDetail.source == "tv" -> null
+            "player" in com.example.ui.components.AppGuide.spots -> com.example.ui.components.AppGuide.Page.PLAYER
+            else -> com.example.ui.components.AppGuide.Page.TITLE
+        }
+        platformOpen != null || recentOpen || actorOpen != null -> null
+        currentTab == CinedorTab.HOME && homeState.selectedTab == "All" -> com.example.ui.components.AppGuide.Page.HOME
+        currentTab == CinedorTab.TV -> com.example.ui.components.AppGuide.Page.TV
+        currentTab == CinedorTab.ME -> com.example.ui.components.AppGuide.Page.ME
+        else -> null
+    }
+    Box(Modifier.fillMaxSize().zIndex(2f)) {
+        // The admin's popups come 1.8 s after the start; the guide waits for them.
+        com.example.ui.components.AppGuideHost(guidePage, afterMs = if (guidePage == com.example.ui.components.AppGuide.Page.HOME) 2600L else 900L)
+    }
     }
     // Over everything, menu included.
     com.example.ui.account.LoginGateHost(

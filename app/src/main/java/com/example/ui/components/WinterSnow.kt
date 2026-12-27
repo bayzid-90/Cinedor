@@ -140,7 +140,12 @@ private fun glint(): ImageBitmap {
     return bmp.asImageBitmap()
 }
 
-private fun artFor(p: CinedorPalette): SnowArt {
+private fun artFor(p: CinedorPalette, white: Boolean = false): SnowArt {
+    if (white) {
+        val snow = List(3) { flake(it, Color.White, Color(0xFF9CCBEA)) }
+        val dust = dust(Color.White, Color.White, Color.White)
+        return SnowArt(snow, snow, dust, dust, glint())
+    }
     val pale = lerp(p.accent, Color.White, 0.72f)
     val dark = List(3) { flake(it, pale, lerp(p.accent, Color.White, 0.18f)) }
     val dustDark = dust(Color.White, pale, p.accent)
@@ -161,15 +166,15 @@ private fun wrap(v: Float, max: Float, pad: Float): Float {
  * The falling snow, in the colours of the app theme that is on. It is its own layer over the page
  * (under the bottom bar, outside the glass blur), takes no touches, and only redraws itself.
  * [plain] is for a page lying over another one: nothing of the page underneath is looked at.
- * [free] is a part of the page that stays without snow.
+ * [free] is a part of the page that stays without snow. [white]: plain white snow, whatever the theme (Kids).
  */
 @Composable
-fun WinterSnowOverlay(modifier: Modifier = Modifier, plain: Boolean = false, free: () -> LayoutCoordinates? = { null }) {
+fun WinterSnowOverlay(modifier: Modifier = Modifier, plain: Boolean = false, white: Boolean = false, free: () -> LayoutCoordinates? = { null }) {
     val context = LocalContext.current
     if (!WinterSnow.on) return
 
     val palette = ThemeState.current
-    val art = remember(palette) { artFor(palette) }
+    val art = remember(palette, white) { artFor(palette, white) }
     val weak = remember {
         (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
     }

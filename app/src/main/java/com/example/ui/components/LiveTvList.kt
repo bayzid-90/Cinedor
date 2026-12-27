@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,6 +78,8 @@ fun LiveChannelRow(
     number: Int,
     playing: Boolean = false,
     favorite: Boolean? = null,
+    /** Its name in the first-time guide. */
+    heartSpot: String = "",
     onToggleFavorite: () -> Unit = {},
     onClick: () -> Unit
 ) {
@@ -109,7 +111,7 @@ fun LiveChannelRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
+            androidx.compose.material3.Text(
                 ch.name,
                 color = if (playing) Color.White else TextPrimary,
                 fontSize = 15.sp,
@@ -136,7 +138,7 @@ fun LiveChannelRow(
         }
         if (favorite != null) {
             Box(
-                Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onToggleFavorite),
+                (if (heartSpot.isEmpty()) Modifier else Modifier.guideSpot(heartSpot)).size(34.dp).clip(CircleShape).clickable(onClick = onToggleFavorite),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -192,7 +194,7 @@ fun FeaturedLiveCard(ch: TvChannel, featured: TvChannels.Featured, onClick: () -
                     Text("LIVE NOW", color = Color(0xFFE50914), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
                 }
                 Spacer(Modifier.height(7.dp))
-                Text(
+                androidx.compose.material3.Text(
                     featured.title.ifBlank { ch.name },
                     color = Color.White,
                     fontSize = 18.sp,
@@ -253,7 +255,7 @@ fun LazyListScope.liveTvDetailItems(current: MediaItem, channels: List<TvChannel
     item(key = "live_now") {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                androidx.compose.material3.Text(
                     current.title,
                     color = TextPrimary,
                     fontSize = 21.sp,

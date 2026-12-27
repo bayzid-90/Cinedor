@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.guideSpot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,11 +31,14 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +113,14 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
             runCatching { com.example.ui.components.RemoteConsole.refresh() }
         }
     }
+    // Pulling down (or tapping TV again) reads the channel lists anew and tests the links once more.
+    // What is on screen stays until the new list is here.
+    var refreshes by remember { mutableIntStateOf(0) }
+    var refreshing by remember { mutableStateOf(false) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val refresh = { if (!refreshing && channels != null) { refreshing = true; refreshes++ } }
+    com.example.ui.components.OnTabTappedAgain(listState, refresh)
+    LaunchedEffect(refreshes) { if (refreshing) { kotlinx.coroutines.delay(12_000); refreshing = false } }
     // Whenever the settings change, put the Admin channels at the top of the list.
     val consoleNow = com.example.ui.components.RemoteConsole.config
     LaunchedEffect(consoleNow, channels == null) {
@@ -116,20 +128,31 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
         channels = withConsole(cur)
         TvRemote.setChannels(TvChannels.load(context) + TvChannels.applyOverrides(WorldTv.cached))
     }
-    LaunchedEffect(Unit) {
-        TvHealth.lastChecked?.let { checked ->
+    LaunchedEffect(refreshes) {
+        val again = refreshes > 0
+        checking = null
+        if (again) {
+            lastConsoleRefresh = System.currentTimeMillis()
+            runCatching { com.example.ui.components.RemoteConsole.refresh() }
+            TvHealth.testAgain()
+        } else TvHealth.lastChecked?.let { checked ->
             // Channels added in the Admin panel after the last check must still show up (first, like always).
             val all = TvChannels.load(context)
             TvRemote.setChannels(all + TvChannels.applyOverrides(WorldTv.cached))
             channels = withConsole(checked)
             return@LaunchedEffect
         }
-        val list = TvChannels.load(context)
-        TvRemote.setChannels(list)
-        channels = TvHealth.applyKnown(context, list)
+        val list = TvChannels.load(context, force = again)
+        TvRemote.setChannels(if (again) list + TvChannels.applyOverrides(WorldTv.cached) else list)
+        channels = TvHealth.applyKnown(context, list).let { if (again) withConsole(it) else it }
         // Official logos are filled in as soon as they are ready (first time needs a download).
         val withLogos = TvChannels.withLogos(context, list)
-        channels = TvHealth.applyKnown(context, withLogos)
+        channels = TvHealth.applyKnown(context, withLogos).let { if (again) withConsole(it) else it }
+        if (again) {
+            // Leaving the page before the test ends must not bring the old list back.
+            TvHealth.lastChecked = TvHealth.applyKnown(context, withLogos)
+            refreshing = false
+        }
         // Only working channels are kept: every link is tested from this phone.
         if (!TvHealth.enabled) return@LaunchedEffect
         checking = 0 to withLogos.size
@@ -232,7 +255,7 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(12.dp))
             Row(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp)
+                Modifier.padding(horizontal = 16.dp).guideSpot("tv_search").fillMaxWidth().height(48.dp)
                     .glassBubble(RoundedCornerShape(24.dp)).padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -280,14 +303,16 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
             }
         }
 
+        com.example.ui.components.PullRefresh(refreshing, refresh, Modifier.fillMaxSize()) {
         when {
             channels == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = CinetorRed)
             }
-            shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            shown.isEmpty() -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 120.dp), contentAlignment = Alignment.Center) {
                 Text("কোনো চ্যানেল পাওয়া যায়নি", color = TextSecondary)
             }
             else -> androidx.compose.foundation.lazy.LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
@@ -311,11 +336,13 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
                     com.example.ui.components.LiveChannelRow(
                         ch = ch,
                         number = i + 1,
+                        heartSpot = if (i == 0) "tv_heart" else "",
                         favorite = TvFavorites.keyOf(ch) in favKeys,
                         onToggleFavorite = { TvFavorites.toggle(context, ch) }
                     ) { onPlay(ch) }
                 }
             }
+        }
         }
     }
 }

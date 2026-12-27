@@ -45,7 +45,7 @@ object HlsVariants {
             }
             if (!body.contains("#EXT-X-STREAM-INF")) return@runCatching emptyList<StreamOption>()
             val base = master.url.toHttpUrlOrNull() ?: return@runCatching emptyList<StreamOption>()
-            val server = Regex("Server\\s*\\d", RegexOption.IGNORE_CASE).find(master.label)?.value
+            val server = Regex("Server\\s*\\d{1,2}", RegexOption.IGNORE_CASE).find(master.label)?.value
             val lines = body.lines()
             data class V(val height: Int, val bandwidth: Long, val url: String)
             val found = mutableListOf<V>()

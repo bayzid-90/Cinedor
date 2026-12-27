@@ -351,6 +351,7 @@ object PushLink {
 /** Receives FCM messages. Poster (image) notifications are shown with a big picture. */
 class CinedorMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
+        if (!com.example.ui.account.MyControls.on("notifications")) return
         val n = message.notification
         val data = message.data
         val title = data["title"] ?: n?.title ?: "Cinedor"

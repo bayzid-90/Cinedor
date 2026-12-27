@@ -12,7 +12,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,7 +147,7 @@ private fun Bar(title: String, episode: String, live: Boolean, onExpand: () -> U
         // The video lies here, under this row.
         Spacer(Modifier.padding(6.dp).fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true))
         Column(Modifier.weight(1f).padding(start = 6.dp, end = 4.dp)) {
-            Text(title, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.Text(title, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = listOf(episode, if (PipState.failed) "Can't play, tap to open" else if (live) "Live" else MiniPlayer.left(position, duration)).filter { it.isNotBlank() }.joinToString(" · ")
             if (line.isNotBlank()) Text(line, color = TextPrimary.copy(alpha = 0.68f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
         }

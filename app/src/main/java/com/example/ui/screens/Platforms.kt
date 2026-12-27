@@ -20,7 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -157,6 +157,8 @@ fun PlatformScreen(
             Text(platform?.label ?: "Platforms", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
         }
         if (platform == null) {
+            val again = com.example.ui.components.rememberRefresher { com.example.ui.components.RemoteConsole.refresh() }
+            com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize()) {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(96.dp),
                 modifier = Modifier.fillMaxSize().testTag("platform_grid"),
@@ -166,6 +168,7 @@ fun PlatformScreen(
                 items(OTT_PLATFORMS, key = { it.key }) { p ->
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { OttCircle(p, 86.dp) { onPick(p.key) } }
                 }
+            }
             }
         } else {
             key(platform.key) { PlatformTitles(platform, load, onOpenMedia) }
@@ -202,6 +205,11 @@ private fun PlatformTitles(platform: OttPlatform, load: suspend (String, Int) ->
         loading = false
     }
 
+    // The newest titles come on top; the ones already here stay.
+    val again = com.example.ui.components.rememberRefresher {
+        val fresh = load(platform.key, 1)
+        if (fresh.isNotEmpty()) { titles = (fresh + titles).distinctBy { "${it.source}:${it.id}" }; ended = false; failed = false; grid.scrollToItem(0) }
+    }
     val shown = when (kind) {
         "Movies" -> titles.filter { it.mediaType != MediaCategoryType.SERIES }
         "Series" -> titles.filter { it.mediaType == MediaCategoryType.SERIES }
@@ -229,6 +237,7 @@ private fun PlatformTitles(platform: OttPlatform, load: suspend (String, Int) ->
             )
         }
     }
+    com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         state = grid,
         columns = GridCells.Adaptive(106.dp),
@@ -252,5 +261,6 @@ private fun PlatformTitles(platform: OttPlatform, load: suspend (String, Int) ->
                 }
             }
         }
+    }
     }
 }

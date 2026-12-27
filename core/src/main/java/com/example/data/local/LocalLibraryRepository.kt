@@ -82,7 +82,9 @@ class LocalLibraryRepository(
 
     suspend fun removeHistoryItem(docId: String): Result<Unit> {
         return try {
-            dao.deleteHistoryById(docId)
+            // Every dub of the title goes with it, or the next older one would take its place.
+            val copies = WatchedTitles.groups(dao.allHistory()).firstOrNull { g -> g.any { it.id == docId } }.orEmpty().map { it.id }
+            (copies + docId).distinct().forEach { dao.deleteHistoryById(it) }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

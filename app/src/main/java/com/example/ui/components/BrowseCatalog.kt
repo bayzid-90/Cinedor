@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,8 +63,16 @@ data class BrowseTarget(
     val country: String = "",  // sent to the catalog filter
     val keywords: List<String> = emptyList(),
     val countryWords: List<String> = emptyList(),
-    val languageWords: List<String> = emptyList()
+    val languageWords: List<String> = emptyList(),
+    /** The titles the row on Home already has; they come first. */
+    val seed: List<MediaItem> = emptyList(),
+    /** The servers' list that goes on after them (see HomeLists); empty = the row is all there is. */
+    val more: String = ""
 ) {
+    val isRow: Boolean get() = kind == "row" || kind == "genre" || kind == "all"
+    /** Nothing more to ask for once the first page is in. */
+    val ends: Boolean get() = isRow && more.isEmpty()
+
     fun matches(item: MediaItem): Boolean {
         if (kind == "language") return BrowseCatalog.languageOf(item) == value
         val c = item.country.lowercase()
@@ -213,7 +222,9 @@ fun BrowsePage(
     target: BrowseTarget,
     load: suspend (type: String, page: Int) -> List<MediaItem>,
     onOpen: (MediaItem) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    /** Forgets the lists kept in memory, so a refresh really asks again. */
+    onForget: suspend () -> Unit = {}
 ) {
     var type by remember { mutableStateOf("All") }
     var page by remember(type) { mutableIntStateOf(1) }
@@ -225,7 +236,7 @@ fun BrowsePage(
         val more = load(type, page)
         val before = items.size
         items = com.example.data.remote.TitleVersions.collapse(items + more)
-        if (items.size == before) done = true
+        if (items.size == before || target.ends) done = true
         loading = false
     }
     androidx.compose.ui.window.Dialog(
@@ -248,6 +259,7 @@ fun BrowsePage(
                             Text(
                                 when {
                                     target.kind == "language" && target.value == "bangla" -> "Bangla originals and Bangla dubbed, newest first"
+                                    target.isRow -> "Movies & series"
                                     target.kind == "country" -> "Movies & series from ${target.label}"
                                     else -> "Movies & series in ${target.label}"
                                 },
@@ -273,12 +285,18 @@ fun BrowsePage(
                     }
                 }
             }
+            val again = rememberRefresher(type) {
+                onForget()
+                val fresh = load(type, 1)
+                if (fresh.isNotEmpty()) { items = com.example.data.remote.TitleVersions.collapse(if (target.ends) fresh else fresh + items); done = target.ends }
+            }
+            PullRefresh(again, Modifier.fillMaxSize()) {
             if (items.isEmpty() && loading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.5.dp)
                 }
             } else if (items.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 32.dp, vertical = 160.dp), contentAlignment = Alignment.Center) {
                     Text("Nothing found here yet", color = TextMuted)
                 }
             } else {
@@ -309,6 +327,7 @@ fun BrowsePage(
                         }
                     }
                 }
+            }
             }
         }
     }

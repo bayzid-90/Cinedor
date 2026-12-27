@@ -7,13 +7,17 @@ import kotlinx.coroutines.launch
 class CinedorApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        com.example.i18n.Lang.load(this)
         // Remember crashes so the details reach the admin's Feedback list on the next start.
         com.example.ui.components.CrashReporter.install(this)
         com.example.data.remote.Server2Client.cacheDir = filesDir
         com.example.data.remote.TitleEdits.init(filesDir)
+        com.example.data.remote.Waiting.init(filesDir)
+        com.example.data.remote.PlaylistWarmer.originalAudio = com.example.ui.components.AudioLangs::originalIndex
         com.example.data.remote.VideoFirst.init(filesDir)
         com.example.data.remote.ConsoleSource.cacheDir = filesDir
         com.example.data.local.AdultTitles.dir = filesDir
+        com.example.ui.account.MyControls.load(this)
         // Server on/off switches from the last saved Admin settings, before anything is loaded.
         com.example.ui.components.RemoteConsole.applySaved()
         // Screen-state objects must be created on the main thread before any background work

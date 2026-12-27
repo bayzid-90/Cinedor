@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -244,6 +244,7 @@ fun CinedorPremium3DNavBar(
                                 indication = ripple(bounded = false, radius = 28.dp, color = accent),
                                 onClick = { onSelectDestination(dest) }
                             )
+                            .guideSpot(dest.tag)
                             .testTag(dest.tag)
                             .semantics { this.selected = selected },
                         horizontalAlignment = Alignment.CenterHorizontally,

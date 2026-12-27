@@ -135,7 +135,7 @@ object VideoFirst {
     fun hasVideo(m: MediaItem): Boolean = !closed || TitleVersions.serverOf(m) != 1 || isFound(keyOf(m)) || TitleVersions.playsElsewhere(m)
 
     /** Without the titles that have no video anywhere. */
-    fun visible(list: List<MediaItem>): List<MediaItem> = if (empty.isEmpty() || list.none(::hidden)) list else list.filterNot(::hidden)
+    fun visible(all: List<MediaItem>): List<MediaItem> = Waiting.visible(all).let { list -> if (empty.isEmpty() || list.none(::hidden)) list else list.filterNot(::hidden) }
 
     /** Titles with a video first; otherwise the order stays. */
     fun arrange(list: List<MediaItem>): List<MediaItem> {
@@ -164,6 +164,20 @@ object VideoFirst {
                 sizeAtLast = shown.size
             }
             return visible(shown.values.toList())
+        }
+        /** The viewer refreshed the page: what [fresh] brought comes on top, what was here before stays below it. */
+        fun renew(fresh: Page): List<MediaItem> {
+            val (new, wait) = synchronized(fresh) { LinkedHashMap(fresh.shown) to LinkedHashMap(fresh.waiting) }
+            return synchronized(this) {
+                if (new.isNotEmpty()) {
+                    shown.forEach { (k, v) -> if (k !in new) new[k] = v }
+                    waiting.forEach { (k, v) -> if (k !in wait) wait[k] = v }
+                    shown.clear(); shown.putAll(new)
+                    waiting.clear(); wait.forEach { (k, v) -> if (k !in shown) waiting[k] = v }
+                    sizeAtLast = shown.size
+                }
+                visible(shown.values.toList())
+            }
         }
         private var sizeAtLast = 0
         @Synchronized fun waiting(): List<MediaItem> = waiting.values.toList()

@@ -1,0 +1,118 @@
+package com.example
+
+import android.graphics.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
+import com.example.data.model.*
+import com.example.ui.components.*
+import com.example.ui.theme.*
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.*
+
+/** The Download sheets and the player's Quality and Audio menus as they are on the screen. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class, qualifiers = "w393dp-h852dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class FileListScreensTest {
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+    private fun pic() = System.getenv("POSTER_DIR")?.let { BitmapFactory.decodeFile("$it/p2.png") }
+    private var n = 0
+    private fun f(q: String, s: Int, lang: String, size: String, fmt: String = "MKV") = StreamOption(id = "${n++}", label = "$q • Server $s", quality = q, url = "https://localhost/$n.${fmt.lowercase()}", format = fmt, audioLanguage = lang, sizeText = size)
+    private val fifteen = listOf(f("1080p", 1, "Hindi", "1.6 GB", "MP4"), f("720p", 1, "Hindi", "860 MB", "MP4"),
+        f("2160p", 2, "Hindi", "14.2 GB"), f("1080p", 2, "English", "4.1 GB"), f("1080p", 2, "Hindi", "2.4 GB"), f("720p", 2, "Hindi", "1.2 GB"), f("480p", 2, "Hindi", "520 MB"), f("360p", 2, "Hindi", "310 MB"),
+        f("1080p", 6, "Hindi", "2.8 GB"), f("1080p", 6, "Bangla", "1.9 GB"), f("720p", 6, "Hindi", "1.1 GB"), f("480p", 6, "Hindi", "480 MB"),
+        f("1080p", 7, "Bangla", "2.2 GB"), f("720p", 7, "Bangla", "950 MB"), f("480p", 7, "Bangla", "430 MB"))
+
+    private fun show(content: @androidx.compose.runtime.Composable () -> Unit) {
+        AppSettings.reset(rule.activity); AppSettings.setSnow(rule.activity, false); ThemeState.current = CinedorPalettes[1]; rule.mainClock.autoAdvance = false
+        val p = pic()?.asImageBitmap()
+        rule.setContent { CinePulseTheme { Box(Modifier.fillMaxSize().background(Color(0xFF0B1020))) {
+            if (p != null) Image(p, null, Modifier.fillMaxWidth().height(230.dp), contentScale = ContentScale.Crop)
+            Box(Modifier.align(Alignment.BottomCenter)) { content() }
+        } } }
+        settle()
+    }
+    private fun settle() = repeat(4) { rule.mainClock.advanceTimeBy(300); Thread.sleep(60); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+    private fun shot(name: String) = System.getenv("SCREENSHOT_DIR")?.let { d -> rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); java.io.File(d, "fl_$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) } } }
+    private fun texts() = rule.onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes().flatMap { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty().map { t -> t.text } }
+    private fun scrollTo(t: String) { scrollUntil(hasText(t)) }
+    /** With the clock held still, so by the finger. */
+    private fun scrollUntil(m: SemanticsMatcher) { var i = 0; while (rule.onAllNodes(m).fetchSemanticsNodes().isEmpty() && i++ < 12) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.35f, durationMillis = 300) }; settle() }; assertTrue("not reached", rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()) }
+
+    @Test fun film() {
+        show { MovieDownloadBody("Spider-Man: Brand New Day", fifteen, emptyList(), "", {}) }; shot("movie")
+        rule.onNodeWithText("15 files").assertExists(); rule.onNodeWithText("Cinedor 1").assertExists(); rule.onNodeWithText("6 files").assertExists(); rule.onNodeWithText("Download · 2160p · 14.2 GB").assertExists()
+        scrollTo("Cinedor 4"); scrollTo("860 MB"); assertFalse(texts().any { it == "Cinedor 6" || it == "Cinedor 7" })
+    }
+
+    @Test fun oneLanguage() {
+        show { MovieDownloadBody("Spider-Man: Brand New Day", fifteen, emptyList(), "", {}) }
+        rule.onAllNodesWithText("Bangla").onFirst().performClick(); settle(); shot("bangla")
+        rule.onNodeWithText("4 files").assertExists(); assertEquals("Names go on without a gap", listOf("Cinedor 1", "Cinedor 2"), texts().filter { it.startsWith("Cinedor ") })
+        assertEquals("Only the chip", 1, texts().count { it == "Hindi" }); rule.onNodeWithText("Download · 1080p · 2.2 GB").assertExists()
+        rule.onNodeWithText("430 MB").performClick(); settle(); rule.onNodeWithText("Download · 480p · 430 MB").assertExists()
+    }
+
+    @Test fun theHindiCopyOpensOnHindi() { show { MovieDownloadBody("Spider-Man [Hindi]", fifteen, emptyList(), "", {}) }; rule.onNodeWithText("10 files").assertExists(); rule.onNodeWithText("15 files").assertDoesNotExist() }
+
+    @Test fun whatIsPickedStaysWhileMoreCome() {
+        val st = androidx.compose.runtime.mutableStateOf(fifteen.take(2))
+        show { MovieDownloadBody("Spider-Man", st.value, emptyList(), "", {}, loading = st.value.size < 15) }
+        rule.onNodeWithText("Finding files on all servers…").assertExists(); rule.onNodeWithText("860 MB").performClick(); settle()
+        rule.runOnUiThread { st.value = fifteen }; settle(); rule.onNodeWithText("Download · 720p · 860 MB").assertExists(); rule.onNodeWithText("15 files").assertExists()
+    }
+
+    @Test fun series() {
+        val eps = (1..10).map { EpisodeInfo(season = 1, episode = it, title = "Episode $it") }
+        show { EpisodeDownloadBody("Ray Gunn", "", listOf(SeasonInfo(1, "Season 1", eps)), 1, 1, fifteen.take(3), emptyList(), { _, _ -> fifteen to emptyList() }, onDismiss = {}) }
+        rule.onNodeWithText("All S1 (10)").performClick(); settle(); shot("series")
+        rule.onNodeWithText("10 of 10 selected").assertExists(); rule.onNodeWithText("15 files").assertExists(); rule.onNodeWithText("Cinedor 1").assertExists(); rule.onNodeWithTag("dl_ep_1_3").assertDoesNotExist()
+        rule.onNodeWithTag("dl_episodes").performClick(); settle(); rule.onNodeWithTag("dl_ep_1_3").performClick(); settle(); rule.onNodeWithText("9 of 10 selected").assertExists(); rule.onNodeWithText("Download 9 episodes").assertExists()
+    }
+
+    private val chosen = ArrayList<String>()
+    private fun player(tracks: Boolean, open: String) {
+        AppSettings.reset(rule.activity); AppSettings.setSnow(rule.activity, false); ThemeState.current = CinedorPalettes[1]; rule.mainClock.autoAdvance = false
+        val p = pic()?.let { Bitmap.createBitmap(it, 0, 130, it.width, it.width * 9 / 20).asImageBitmap() }
+        val main = StreamOption(id = "a", label = "Auto • Server 2", quality = "Auto", url = "https://localhost/a.m3u8", format = "HLS", audioLanguage = "Hindi")
+        val streams = listOf(main) + fifteen
+        fun t(l: String, audio: Boolean, on: Boolean) = PlayerTrackOption(l, l, audio, on, 0, 0)
+        rule.setContent { CinePulseTheme { Box(Modifier.fillMaxSize().background(Color.Black)) {
+            if (p != null) Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            CinedorPlayerControlsOverlay(title = "Spider-Man: Brand New Day", isPlaying = true, isBuffering = false, currentPositionMs = { 1_335_000L }, bufferedPositionMs = { 1_600_000L }, durationMs = 3_655_000L, isFullscreen = true, playbackSpeed = 1f, resizeOption = VideoResizeOption.FIT,
+                streams = streams, selectedStream = if (tracks) main else fifteen[4], captions = emptyList(), selectedCaption = null, videoTracks = if (tracks) listOf(t("1080p", false, true), t("720p", false, false), t("480p", false, false)) else emptyList(), playingHeight = 720,
+                audioTracks = listOf("French", "Latin Spanish", "Hindi", "English").map { t(it, true, it == "Hindi") }, dubLanguages = listOf("Original", "Hindi", "English", "French"), currentDub = "Hindi",
+                onSelectVideoTrack = { chosen += "level " + it?.label }, onSelectTrack = { chosen += "sound " + it.label }, onPickDub = { chosen += "dub $it" },
+                onBack = {}, onTogglePlayPause = {}, onSeekTo = {}, onSeekBy = {}, onCycleSpeed = {}, onCycleResize = {}, onToggleFullscreen = {}, onSelectStream = { chosen += it.label }, onSelectCaption = {})
+        } } }
+        settle(); rule.onNodeWithTag(open).performClick(); settle()
+    }
+
+    @Test @Config(qualifiers = "w915dp-h412dp-land-xhdpi") fun qualityOnceAndSource() {
+        player(true, "player_quality_button"); shot("q1")
+        listOf("Auto · 720p", "4K", "1080p", "720p", "480p").forEach { assertEquals(it, 1, rule.onAllNodesWithText(it).fetchSemanticsNodes().size) }
+        scrollUntil(hasTestTag("player_source_button")); rule.onNodeWithTag("player_source_button").performClick(); settle(); shot("q2")
+        assertEquals(listOf("Cinedor 1", "Cinedor 2", "Cinedor 3"), texts().filter { it.startsWith("Cinedor ") })
+        rule.onNodeWithText("Cinedor 2").performClick(); settle(); assertEquals(listOf("720p • Server 6"), chosen)
+    }
+    @Test @Config(qualifiers = "w915dp-h412dp-land-xhdpi") fun aLevelInsideTheVideoIsUsedFirst() { player(true, "player_quality_button"); rule.onNodeWithText("1080p").performClick(); settle(); assertEquals(listOf("level 1080p"), chosen) }
+    @Test @Config(qualifiers = "w915dp-h412dp-land-xhdpi") fun aFileChangesToAnotherFile() { player(false, "player_quality_button"); rule.onNodeWithText("Auto").assertExists(); rule.onNodeWithText("720p").performClick(); settle(); assertEquals(listOf("720p • Server 2"), chosen) }
+    @Test @Config(qualifiers = "w915dp-h412dp-land-xhdpi") fun soundOnce() {
+        player(true, "player_audio_button"); shot("a1")
+        assertEquals(1, texts().count { it == "Hindi" }); assertEquals(1, rule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true).fetchSemanticsNodes().size)
+        rule.onNodeWithText("English").performClick(); settle(); assertEquals(listOf("sound English"), chosen)
+    }
+    @Test fun smallPlayerMenu() {
+        player(true, "player_quality_button"); shot("q_small"); rule.onNodeWithText("Auto · 720p").assertExists()
+    }
+}

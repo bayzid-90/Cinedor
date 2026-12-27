@@ -283,7 +283,7 @@ fun PlayerScreen(
 
 /** "1080p · Cinedor 2 · Hindi": what a link is, without the word "Server". */
 private fun streamName(s: StreamOption): String {
-    val server = Regex("Server\\s*(\\d)", RegexOption.IGNORE_CASE).find(s.label)?.groupValues?.get(1)?.toIntOrNull()
+    val server = Regex("Server\\s*(\\d{1,2})", RegexOption.IGNORE_CASE).find(s.label)?.groupValues?.get(1)?.toIntOrNull()
     val quality = s.quality.ifBlank { Regex("\\d{3,4}p|4k", RegexOption.IGNORE_CASE).find(s.label)?.value.orEmpty() }.ifBlank { "Auto" }
     return listOfNotNull(
         quality,

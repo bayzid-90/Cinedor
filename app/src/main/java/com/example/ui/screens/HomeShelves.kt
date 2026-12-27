@@ -14,6 +14,7 @@ import com.example.data.model.ContentKind
 import com.example.data.model.HomeFeed
 import com.example.data.model.HomeSection
 import com.example.data.model.MediaItem
+import com.example.ui.components.BrowseTarget
 import com.example.data.model.kind
 import com.example.ui.components.PosterCard
 import com.example.ui.components.SectionHeaderRow
@@ -57,6 +58,54 @@ internal object HomeShelves {
         ContentKind.CDRAMA -> Page.CDRAMA
         else -> Page.ANIME
     }
+}
+
+/** What "See all" of each row on Home opens: that row's own list, never the search page. */
+internal object HomeLists {
+    const val TOP10 = "top10"
+    const val TRENDING = "trending"
+
+    private fun row(kind: String, id: String, name: String, seed: List<MediaItem>, more: String = "") =
+        BrowseTarget(kind, id, clean(name), "", listOf(com.example.ui.theme.CinetorRed, com.example.ui.theme.CinetorRedDark), seed = seed, more = more)
+
+    /** The name as the row shows it, without its emoji. */
+    private fun clean(t: String) = t.replace(Regex("[\\p{So}\\p{Sk}\\uD800-\\uDFFF\\u200D\\uFE0F]"), "").trim().ifBlank { t }
+
+    fun top10(items: List<MediaItem>) = row("row", TOP10, "Top 10 Today", items)
+    fun trending(items: List<MediaItem>) = row("row", TRENDING, "Trending now", items)
+    fun section(s: HomeSection) = row("row", s.id, s.title, s.items, listFor(s.title))
+    fun genre(name: String, items: List<MediaItem>) = row("genre", name, name, items, "genre:$name")
+    fun all(items: List<MediaItem>) = row("all", "all", "All", items, "all")
+
+    /**
+     * The servers' list with the same meaning as a row's name. Only plain names have one: "Bollywood" goes on
+     * with more Bollywood, but "Top Movies", "Cinema" or "Hollywood Horror" are just what the row holds.
+     */
+    fun listFor(title: String): String = when (val name = clean(title).lowercase().replace(Regex("\\s+"), " ")) {
+        "bollywood", "bollywood movies" -> "bollywood"
+        "hollywood", "hollywood movies" -> "hollywood"
+        "south indian", "south indian movies" -> "south"
+        "movies", "latest movies" -> "movies"
+        "web series", "series", "tv series", "latest series" -> "tv"
+        "anime" -> "anime"
+        "bangla", "bengali" -> "language:bangla"
+        "hindi" -> "language:hindi"
+        "english" -> "language:english"
+        "korean" -> "language:korean"
+        "chinese" -> "language:chinese"
+        "action", "comedy", "horror", "romance", "thriller", "crime", "adventure", "fantasy" -> "genre:" + name.replaceFirstChar { it.uppercase() }
+        else -> ""
+    }
+
+    /** The genre rows of Home, the fullest first, each with all of its titles. */
+    fun genres(pool: List<MediaItem>): List<Pair<String, List<MediaItem>>> = pool
+        .distinctBy { it.id }
+        .flatMap { m -> m.genres.map { g -> g.trim().replaceFirstChar { c -> c.uppercase() } to m } }
+        .filter { (g, _) -> g.isNotBlank() && g.length < 22 }
+        .groupBy({ it.first }, { it.second })
+        .filter { it.value.size >= 4 }
+        .toList()
+        .sortedByDescending { it.second.size }
 }
 
 /** A row of posters under its name; [numbered] = 1 to 10 beside the first ten. */

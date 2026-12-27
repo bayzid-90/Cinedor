@@ -3,7 +3,7 @@ package com.example.ui.components
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
-import android.widget.Toast
+import com.example.i18n.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,7 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
@@ -104,6 +104,10 @@ internal fun enqueueVideoDownloadRecord(
     link: StreamOption,
     posterUrl: String = ""
 ): DownloadRecord? {
+    if (!com.example.ui.account.MyControls.on("download")) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post { com.example.i18n.Toast.makeText(context, "Downloads are off for you", com.example.i18n.Toast.LENGTH_LONG).show() }
+        return null
+    }
     val option = link.copy(url = com.example.data.remote.FilePart.whole(link.url))
     return runCatching {
         val quality = option.quality.ifBlank { option.label }.ifBlank { "HD" }
@@ -217,7 +221,7 @@ internal fun DownloadSheetBody(
                     color = CinetorRed
                 )
                 Spacer(modifier = Modifier.height(3.dp))
-                Text(
+                androidx.compose.material3.Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, lineHeight = 23.sp),
                     color = TextPrimary,

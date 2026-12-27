@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.guideSpot
 import com.example.ui.components.glassBubble
 import com.example.ui.components.glassAccent
 import dev.chrisbanes.haze.hazeSource
@@ -66,7 +67,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -289,13 +290,14 @@ fun HomeScreen(
             .glassBackground(if (snowOn && IsDarkTheme) CinetorRed else null)
     ) {
         var pullRefreshing by remember { mutableStateOf(false) }
-        LaunchedEffect(homeState.feedState) { pullRefreshing = false }
+        LaunchedEffect(homeState.selectedTab, if (homeState.selectedTab in listOf("Movies", "Series", "Anime", "Dramas")) homeState.filteredItems else homeState.feedState) { pullRefreshing = false }
         LaunchedEffect(pullRefreshing) {
             if (pullRefreshing) {
                 delay(8000)
                 pullRefreshing = false
             }
         }
+        com.example.ui.components.OnTabTappedAgain(listState) { if (!pullRefreshing) { pullRefreshing = true; onRetry() } }
         val pullState = rememberPullToRefreshState()
         val headerOffset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 108.dp
         PullToRefreshBox(
@@ -625,7 +627,7 @@ fun HomeScreen(
                                     SectionHeaderRow(
                                         title = "\uD83C\uDFC6 Top 10 Today",
                                         actionLabel = "All",
-                                        onActionClick = onOpenSearch
+                                        onActionClick = { com.example.ui.components.BrowseCatalog.open = HomeLists.top10(top10) }
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
                                     LazyRow(
@@ -757,7 +759,7 @@ fun HomeScreen(
                                             label = "All",
                                             previewImageUrl = previews.getOrNull(0),
                                             accentColors = listOf(Color(0xFF281938), Color(0xFF181224)),
-                                            onClick = onOpenSearch
+                                            onClick = { com.example.ui.components.BrowseCatalog.open = HomeLists.all(allPool) }
                                         )
                                     }
                                     item {
@@ -802,7 +804,7 @@ fun HomeScreen(
                                     SectionHeaderRow(
                                         title = "\uD83D\uDD25 Trending now",
                                         actionLabel = "All",
-                                        onActionClick = onOpenSearch
+                                        onActionClick = { com.example.ui.components.BrowseCatalog.open = HomeLists.trending(homeState.updates24h) }
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
                                     LazyRow(
@@ -825,19 +827,11 @@ fun HomeScreen(
                             val above = homeState.updates24h.distinctBy { "${it.source}_${it.id}" }.take(15).map { it.title.lowercase().trim() }.toSet()
                             homeRows.forEach { row ->
                                 val shown = if (row.isRanked) row.copy(items = row.items.filter { it.title.lowercase().trim() !in above }) else row
-                                if (shown.items.size >= 3) homeShelf(shown, numbered = false, onOpen = onOpenMedia, onAll = onOpenSearch)
+                                if (shown.items.size >= 3) homeShelf(shown, numbered = false, onOpen = onOpenMedia, onAll = { com.example.ui.components.BrowseCatalog.open = HomeLists.section(row) })
                             }
 
                             // Browse every video by category (genre rows built from all loaded titles)
-                            val genreRows = (allPool + homeState.updates24h)
-                                .distinctBy { it.id }
-                                .flatMap { m -> m.genres.map { g -> g.trim().replaceFirstChar { c -> c.uppercase() } to m } }
-                                .filter { (g, _) -> g.isNotBlank() && g.length < 22 }
-                                .groupBy({ it.first }, { it.second })
-                                .filter { it.value.size >= 4 }
-                                .entries
-                                .sortedByDescending { it.value.size }
-                                .take(12)
+                            val genreRows = HomeLists.genres(allPool + homeState.updates24h).take(12)
                             if (genreRows.isNotEmpty()) {
                                 item(key = "category_header") {
                                     SectionHeaderRow(title = "Browse by category")
@@ -846,14 +840,15 @@ fun HomeScreen(
                                         contentPadding = PaddingValues(horizontal = 16.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        items(genreRows.map { it.key }) { g ->
+                                        items(genreRows) { (g, list) ->
                                             Box(
                                                 modifier = Modifier
                                                     .height(34.dp)
                                                     .clip(CircleShape)
                                                     .background(ChipBg)
                                                     .border(1.dp, ChipBorder, CircleShape)
-                                                    .clickable(onClick = onOpenSearch)
+                                                    .clickable { com.example.ui.components.BrowseCatalog.open = HomeLists.genre(g, list) }
+                                                    .testTag("genre_chip_$g")
                                                     .padding(horizontal = 14.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -872,7 +867,7 @@ fun HomeScreen(
                                         SectionHeaderRow(
                                             title = genre,
                                             actionLabel = "All",
-                                            onActionClick = onOpenSearch
+                                            onActionClick = { com.example.ui.components.BrowseCatalog.open = HomeLists.genre(genre, list) }
                                         )
                                         Spacer(modifier = Modifier.height(10.dp))
                                         LazyRow(
@@ -1009,6 +1004,7 @@ fun HomeScreen(
                 // Round white search button
                 Box(
                     modifier = Modifier
+                        .guideSpot("home_search")
                         .size(40.dp)
                         .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.18f))
                         .glassBubble(CircleShape)
@@ -1029,6 +1025,7 @@ fun HomeScreen(
 
             // Pill category tabs: selected = solid red, others = light outlined pills
             LazyRow(
+                modifier = Modifier.guideSpot("home_tabs"),
                 state = tabRowState,
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1177,7 +1174,7 @@ private fun HomeLiveNow(onPlay: (com.example.data.remote.TvChannel) -> Unit, onV
                         com.example.ui.components.ChannelLogo(ch.logoCandidates, ch.name, Modifier.fillMaxSize().clip(CircleShape))
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(ch.name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    androidx.compose.material3.Text(ch.name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -13,7 +13,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
+import com.example.i18n.Toast
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
@@ -30,7 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -212,8 +212,8 @@ object AppUpdater {
                 val uri = dm.getUriForDownloadedFile(id) ?: return@runCatching false
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
                     // One time only: Android asks the user to allow Cinedor to install its own updates.
-                    android.widget.Toast.makeText(
-                        context, "Turn on \"Allow\" for Cinedor, then come back and tap Install", android.widget.Toast.LENGTH_LONG
+                    com.example.i18n.Toast.makeText(
+                        context, "Turn on \"Allow\" for Cinedor, then come back and tap Install", com.example.i18n.Toast.LENGTH_LONG
                     ).show()
                     context.startActivity(
                         Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName))

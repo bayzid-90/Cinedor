@@ -1,0 +1,663 @@
+# English|Hindi|Bangla|Arabic|French|Indonesian|Urdu    {n} = a number, {s} = any text
+Home|होम|হোম|الرئيسية|Accueil|Beranda|ہوم
+Explore|खोजें|খুঁজুন|استكشاف|Explorer|Jelajah|دریافت کریں
+TV|टीवी|টিভি|تلفاز|TV|TV|ٹی وی
+Shorts|शॉर्ट्स|শর্টস|مقاطع قصيرة|Shorts|Shorts|شارٹس
+My List|मेरी लिस्ट|আমার লিস্ট|قائمتي|Ma liste|Daftar Saya|میری فہرست
+Me|मैं|আমি|أنا|Moi|Saya|میں
+K-Drama|के-ड्रामा|কে-ড্রামা|دراما كورية|K-Drama|K-Drama|کے ڈرامہ
+C-Drama|सी-ड्रामा|সি-ড্রামা|دراما صينية|C-Drama|C-Drama|سی ڈرامہ
+Anime|एनीमे|অ্যানিমে|أنمي|Anime|Anime|اینیمے
+Music|संगीत|গান|موسيقى|Musique|Musik|موسیقی
+Movies|फ़िल्में|মুভি|أفلام|Films|Film|فلمیں
+Movie|फ़िल्म|মুভি|فيلم|Film|Film|فلم
+Series|सीरीज़|সিরিজ|مسلسلات|Séries|Serial|سیریز
+TV Series|टीवी सीरीज़|টিভি সিরিজ|مسلسلات|Séries TV|Serial TV|ٹی وی سیریز
+Dramas|ड्रामा|ড্রামা|دراما|Dramas|Drama|ڈرامے
+Drama|ड्रामा|ড্রামা|دراما|Drame|Drama|ڈرامہ
+Sports|खेल|খেলা|رياضة|Sports|Olahraga|کھیل
+Live|लाइव|লাইভ|مباشر|En direct|Langsung|لائیو
+Live TV|लाइव टीवी|লাইভ টিভি|بث مباشر|TV en direct|TV Langsung|لائیو ٹی وی
+Live Now|अभी लाइव|এখন লাইভ|مباشر الآن|En direct|Sedang Tayang|ابھی لائیو
+LIVE NOW|अभी लाइव|এখন লাইভ|مباشر الآن|EN DIRECT|SEDANG TAYANG|ابھی لائیو
+Upcoming|आने वाला|আসছে|قادم|À venir|Mendatang|آنے والی
+For You|आपके लिए|আপনার জন্য|لك|Pour vous|Untuk Anda|آپ کے لیے
+For you|आपके लिए|আপনার জন্য|لك|Pour vous|Untuk Anda|آپ کے لیے
+All|सभी|সব|الكل|Tout|Semua|سب
+See all|सभी देखें|সব দেখুন|عرض الكل|Tout voir|Lihat semua|سب دیکھیں
+View All ›|सभी देखें ›|সব দেখুন ›|عرض الكل ›|Tout voir ›|Lihat semua ›|سب دیکھیں ›
+View|देखें|দেখুন|عرض|Voir|Lihat|دیکھیں
+More|और|আরো|المزيد|Plus|Lainnya|مزید
+Less|कम|কম|أقل|Moins|Lebih sedikit|کم
+Show less|कम दिखाएं|কম দেখান|عرض أقل|Voir moins|Lebih sedikit|کم دکھائیں
+Load more|और लोड करें|আরো দেখুন|تحميل المزيد|Voir plus|Muat lagi|مزید لوڈ کریں
+Load More Titles|और टाइटल लोड करें|আরো দেখুন|تحميل المزيد|Voir plus de titres|Muat lebih banyak|مزید ٹائٹل لوڈ کریں
+That's everything|बस इतना ही|এই পর্যন্তই|هذا كل شيء|C'est tout|Itu semuanya|بس اتنا ہی
+Nothing found here yet|यहां अभी कुछ नहीं मिला|এখানে এখনো কিছু নেই|لا يوجد شيء هنا بعد|Rien ici pour l'instant|Belum ada apa-apa di sini|یہاں ابھی کچھ نہیں ملا
+Nothing here yet|यहां अभी कुछ नहीं है|এখানে এখনো কিছু নেই|لا شيء هنا بعد|Rien ici pour l'instant|Belum ada apa-apa|یہاں ابھی کچھ نہیں
+You've seen everything here|आपने यहां सब देख लिया|এখানকার সব দেখা শেষ|لقد شاهدت كل شيء هنا|Vous avez tout vu ici|Anda sudah melihat semuanya|آپ یہاں سب دیکھ چکے ہیں
+Movies & series|फ़िल्में और सीरीज़|মুভি ও সিরিজ|أفلام ومسلسلات|Films et séries|Film & serial|فلمیں اور سیریز
+Movies & Series|फ़िल्में और सीरीज़|মুভি ও সিরিজ|أفلام ومسلسلات|Films et séries|Film & Serial|فلمیں اور سیریز
+Movies, series, anime & dramas|फ़िल्में, सीरीज़, एनीमे और ड्रामा|মুভি, সিরিজ, অ্যানিমে ও ড্রামা|أفلام ومسلسلات وأنمي ودراما|Films, séries, anime et dramas|Film, serial, anime & drama|فلمیں، سیریز، اینیمے اور ڈرامے
+Bangla originals and Bangla dubbed, newest first|बांग्ला और बांग्ला डब, सबसे नए पहले|বাংলা ও বাংলা ডাব, নতুনগুলো আগে|بنغالي أصلي ومدبلج، الأحدث أولاً|Bengali original et doublé, du plus récent|Asli dan sulih suara Bengali, terbaru dulu|بنگالی اور بنگالی ڈب، تازہ ترین پہلے
+Movies & series in {s}|{s} में फ़िल्में और सीरीज़|মুভি ও সিরিজ · {s}|أفلام ومسلسلات · {s}|Films et séries · {s}|Film & serial · {s}|فلمیں اور سیریز · {s}
+Movies & series from {s}|{s} की फ़िल्में और सीरीज़|মুভি ও সিরিজ · {s}|أفلام ومسلسلات · {s}|Films et séries · {s}|Film & serial · {s}|فلمیں اور سیریز · {s}
+Top 10 Today|आज के टॉप 10|আজকের সেরা ১০|أفضل 10 اليوم|Top 10 du jour|10 Teratas Hari Ini|آج کے ٹاپ 10
+Trending now|अभी ट्रेंडिंग|এখন ট্রেন্ডিং|الرائج الآن|Tendances|Sedang tren|ابھی ٹرینڈنگ
+Trending Now|अभी ट्रेंडिंग|এখন ট্রেন্ডিং|الرائج الآن|Tendances|Sedang Tren|ابھی ٹرینڈنگ
+Trending|ट्रेंडिंग|ট্রেন্ডিং|الرائج|Tendances|Tren|ٹرینڈنگ
+Most Trending|सबसे ज़्यादा ट्रेंडिंग|সবচেয়ে জনপ্রিয়|الأكثر رواجًا|Les plus populaires|Paling Tren|سب سے زیادہ ٹرینڈنگ
+Trending Movies|ट्रेंडिंग फ़िल्में|ট্রেন্ডিং মুভি|أفلام رائجة|Films tendance|Film Tren|ٹرینڈنگ فلمیں
+Trending TV Series|ट्रेंडिंग टीवी सीरीज़|ট্রেন্ডিং টিভি সিরিজ|مسلسلات رائجة|Séries TV tendance|Serial TV Tren|ٹرینڈنگ ٹی وی سیریز
+Trending Series|ट्रेंडिंग सीरीज़|ট্রেন্ডিং সিরিজ|مسلسلات رائجة|Séries tendance|Serial Tren|ٹرینڈنگ سیریز
+Trending Anime (AniList)|ट्रेंडिंग एनीमे|ট্রেন্ডিং অ্যানিমে|أنمي رائج|Anime tendance|Anime Tren|ٹرینڈنگ اینیمے
+Top Movies|टॉप फ़िल्में|সেরা মুভি|أفضل الأفلام|Meilleurs films|Film Teratas|ٹاپ فلمیں
+TOP Movies|टॉप फ़िल्में|সেরা মুভি|أفضل الأفلام|Meilleurs films|Film Teratas|ٹاپ فلمیں
+Top Series|टॉप सीरीज़|সেরা সিরিজ|أفضل المسلسلات|Meilleures séries|Serial Teratas|ٹاپ سیریز
+Top Anime|टॉप एनीमे|সেরা অ্যানিমে|أفضل الأنمي|Meilleurs anime|Anime Teratas|ٹاپ اینیمے
+Top Dramas|टॉप ड्रामा|সেরা ড্রামা|أفضل الدراما|Meilleurs dramas|Drama Teratas|ٹاپ ڈرامے
+Popular Movie|लोकप्रिय फ़िल्में|জনপ্রিয় মুভি|أفلام شائعة|Films populaires|Film Populer|مقبول فلمیں
+Popular Movies|लोकप्रिय फ़िल्में|জনপ্রিয় মুভি|أفلام شائعة|Films populaires|Film Populer|مقبول فلمیں
+Popular Series|लोकप्रिय सीरीज़|জনপ্রিয় সিরিজ|مسلسلات شائعة|Séries populaires|Serial Populer|مقبول سیریز
+Cinema|सिनेमा|সিনেমা|سينما|Cinéma|Bioskop|سنیما
+New Bengali|नई बांग्ला|নতুন বাংলা|بنغالي جديد|Nouveautés bengalies|Bengali Baru|نئی بنگالی
+Bollywood|बॉलीवुड|বলিউড|بوليوود|Bollywood|Bollywood|بالی ووڈ
+Hollywood|हॉलीवुड|হলিউড|هوليوود|Hollywood|Hollywood|ہالی ووڈ
+South Indian|साउथ इंडियन|দক্ষিণ ভারতীয়|جنوب الهند|Inde du Sud|India Selatan|جنوبی ہندوستانی
+Indian Drama|भारतीय ड्रामा|ভারতীয় ড্রামা|دراما هندية|Drama indien|Drama India|بھارتی ڈرامہ
+Web Series|वेब सीरीज़|ওয়েব সিরিজ|مسلسلات ويب|Web-séries|Serial Web|ویب سیریز
+Latest uploads|नए अपलोड|নতুন আপলোড|أحدث الإضافات|Derniers ajouts|Unggahan terbaru|تازہ اپ لوڈز
+Newly Added|नया जोड़ा गया|নতুন যোগ হয়েছে|أضيف حديثًا|Ajouts récents|Baru Ditambahkan|نیا شامل
+New Added|नया जोड़ा गया|নতুন যোগ হয়েছে|أضيف حديثًا|Ajouts récents|Baru Ditambahkan|نیا شامل
+Recently Added|हाल में जोड़ा गया|সম্প্রতি যোগ হয়েছে|أضيف مؤخرًا|Ajouts récents|Baru Ditambahkan|حال ہی میں شامل
+New Releases|नई रिलीज़|নতুন রিলিজ|إصدارات جديدة|Nouveautés|Rilis Baru|نئی ریلیز
+Latest Bangla & Dubbed|नई बांग्ला और डब|নতুন বাংলা ও ডাবিং|أحدث البنغالي والمدبلج|Bengali récent et doublé|Bengali Terbaru & Sulih Suara|تازہ بنگالی اور ڈب
+Categories|श्रेणियां|ক্যাটাগরি|الفئات|Catégories|Kategori|زمرے
+Browse by category|श्रेणी से देखें|ক্যাটাগরি অনুযায়ী দেখুন|تصفح حسب الفئة|Parcourir par catégorie|Jelajahi kategori|زمرے کے لحاظ سے دیکھیں
+All Movies|सभी फ़िल्में|সব মুভি|كل الأفلام|Tous les films|Semua Film|تمام فلمیں
+All Dramas|सभी ड्रामा|সব ড্রামা|كل الدراما|Tous les dramas|Semua Drama|تمام ڈرامے
+All K-Drama|सभी के-ड्रामा|সব কে-ড্রামা|كل الدراما الكورية|Tous les K-Dramas|Semua K-Drama|تمام کے ڈرامے
+All C-Drama|सभी सी-ड्रामा|সব সি-ড্রামা|كل الدراما الصينية|Tous les C-Dramas|Semua C-Drama|تمام سی ڈرامے
+All Anime|सभी एनीमे|সব অ্যানিমে|كل الأنمي|Tous les anime|Semua Anime|تمام اینیمے
+Platforms|प्लेटफ़ॉर्म|প্ল্যাটফর্ম|المنصات|Plateformes|Platform|پلیٹ فارم
+Cinedor Picks|Cinedor की पसंद|Cinedor-এর পছন্দ|اختيارات Cinedor|Sélection Cinedor|Pilihan Cinedor|Cinedor کی پسند
+Cinedor picks|Cinedor की पसंद|Cinedor-এর পছন্দ|اختيارات Cinedor|Sélection Cinedor|Pilihan Cinedor|Cinedor کی پسند
+Continue Watching|देखना जारी रखें|দেখা চালিয়ে যান|متابعة المشاهدة|Reprendre|Lanjutkan Menonton|دیکھنا جاری رکھیں
+Coming Soon|जल्द आ रहा है|শীঘ্রই আসছে|قريبًا|Bientôt|Segera Hadir|جلد آ رہا ہے
+Coming soon|जल्द आ रहा है|শীঘ্রই আসছে|قريبًا|Bientôt|Segera hadir|جلد آ رہا ہے
+COMING SOON|जल्द आ रहा है|শীঘ্রই আসছে|قريبًا|BIENTÔT|SEGERA HADIR|جلد آ رہا ہے
+Soon|जल्द|শীঘ্রই|قريبًا|Bientôt|Segera|جلد
+Nothing announced yet — check back soon|अभी कुछ घोषित नहीं — जल्द फिर देखें|এখনো কিছু জানানো হয়নি, পরে আবার দেখুন|لا إعلانات بعد، عد قريبًا|Rien d'annoncé, revenez bientôt|Belum ada pengumuman, cek lagi nanti|ابھی کچھ اعلان نہیں، جلد دوبارہ دیکھیں
+No live matches scheduled right now. Check back soon.|अभी कोई लाइव मैच नहीं है। जल्द फिर देखें।|এখন কোনো লাইভ খেলা নেই। পরে আবার দেখুন।|لا مباريات مباشرة الآن. عد قريبًا.|Aucun match en direct. Revenez bientôt.|Belum ada pertandingan langsung. Cek lagi nanti.|ابھی کوئی لائیو میچ نہیں۔ جلد دوبارہ دیکھیں۔
+Watch live|लाइव देखें|লাইভ দেখুন|شاهد مباشرة|Voir en direct|Tonton langsung|لائیو دیکھیں
+Watch now|अभी देखें|এখনই দেখুন|شاهد الآن|Regarder|Tonton sekarang|ابھی دیکھیں
+Notify Me|मुझे बताएं|আমাকে জানান|أعلمني|M'avertir|Beri Tahu Saya|مجھے بتائیں
+Remind me|याद दिलाएं|মনে করিয়ে দিন|ذكّرني|Me rappeler|Ingatkan saya|یاد دلائیں
+Reminded ✓|याद दिलाएंगे ✓|মনে করানো হবে ✓|سيتم التذكير ✓|Rappel activé ✓|Diingatkan ✓|یاد دہانی ✓
+Sponsored|प्रायोजित|স্পনসর করা|إعلان ممول|Sponsorisé|Bersponsor|اسپانسرڈ
+Action|एक्शन|অ্যাকশন|أكشن|Action|Aksi|ایکشن
+Adventure|एडवेंचर|অ্যাডভেঞ্চার|مغامرة|Aventure|Petualangan|ایڈونچر
+Animation|एनिमेशन|অ্যানিমেশন|رسوم متحركة|Animation|Animasi|اینیمیشن
+Comedy|कॉमेडी|কমেডি|كوميديا|Comédie|Komedi|کامیڈی
+Crime|क्राइम|অপরাধ|جريمة|Crime|Kriminal|جرائم
+Documentary|डॉक्यूमेंट्री|তথ্যচিত্র|وثائقي|Documentaire|Dokumenter|دستاویزی
+Family|परिवार|পারিবারিক|عائلي|Famille|Keluarga|خاندانی
+Fantasy|फ़ैंटेसी|ফ্যান্টাসি|خيال|Fantastique|Fantasi|فینٹسی
+History|इतिहास|ইতিহাস|السجل|Historique|Riwayat|تاریخ
+Horror|हॉरर|ভৌতিক|رعب|Horreur|Horor|ہارر
+Mystery|रहस्य|রহস্য|غموض|Mystère|Misteri|پراسرار
+Romance|रोमांस|রোমান্স|رومانسي|Romance|Romantis|رومانس
+Thriller|थ्रिलर|থ্রিলার|إثارة|Thriller|Thriller|تھرلر
+War|युद्ध|যুদ্ধ|حرب|Guerre|Perang|جنگ
+Biography|जीवनी|জীবনী|سيرة ذاتية|Biographie|Biografi|سوانح
+Action Movies|एक्शन फ़िल्में|অ্যাকশন মুভি|أفلام أكشن|Films d'action|Film Aksi|ایکشن فلمیں
+Horror Movies|हॉरर फ़िल्में|ভৌতিক মুভি|أفلام رعب|Films d'horreur|Film Horor|ہارر فلمیں
+Hindi|हिंदी|হিন্দি|الهندية|Hindi|Hindi|ہندی
+English|अंग्रेज़ी|ইংরেজি|الإنجليزية|Anglais|Inggris|انگریزی
+Bangla|बांग्ला|বাংলা|البنغالية|Bengali|Bengali|بنگالی
+Bengali|बांग्ला|বাংলা|البنغالية|Bengali|Bengali|بنگالی
+Tamil|तमिल|তামিল|التاميلية|Tamoul|Tamil|تمل
+Telugu|तेलुगु|তেলুগু|التيلوغوية|Télougou|Telugu|تیلگو
+Urdu|उर्दू|উর্দু|الأردية|Ourdou|Urdu|اردو
+Korean|कोरियाई|কোরিয়ান|الكورية|Coréen|Korea|کوریائی
+Japanese|जापानी|জাপানি|اليابانية|Japonais|Jepang|جاپانی
+Chinese|चीनी|চাইনিজ|الصينية|Chinois|Mandarin|چینی
+Spanish|स्पेनिश|স্প্যানিশ|الإسبانية|Espagnol|Spanyol|ہسپانوی
+French|फ़्रेंच|ফরাসি|الفرنسية|Français|Prancis|فرانسیسی
+Arabic|अरबी|আরবি|العربية|Arabe|Arab|عربی
+Indonesian|इंडोनेशियाई|ইন্দোনেশিয়ান|الإندونيسية|Indonésien|Indonesia|انڈونیشیائی
+Thai|थाई|থাই|التايلاندية|Thaï|Thailand|تھائی
+Turkish|तुर्की|তুর্কি|التركية|Turc|Turki|ترکی
+Original|मूल|আসল|الأصلي|Original|Asli|اصل
+Search|खोजें|খুঁজুন|بحث|Rechercher|Cari|تلاش
+Search titles…|टाइटल खोजें…|মুভি বা সিরিজ খুঁজুন…|ابحث عن العناوين…|Rechercher un titre…|Cari judul…|ٹائٹل تلاش کریں…
+Recent searches|हाल की खोजें|সাম্প্রতিক খোঁজ|عمليات البحث الأخيرة|Recherches récentes|Pencarian terakhir|حالیہ تلاش
+OTT Hubs|OTT हब|OTT প্ল্যাটফর্ম|منصات البث|Plateformes OTT|Platform OTT|OTT ہب
+Genre|शैली|ধরন|النوع|Genre|Genre|صنف
+Year|साल|সাল|السنة|Année|Tahun|سال
+Rating|रेटिंग|রেটিং|التقييم|Note|Peringkat|ریٹنگ
+Latest|नवीनतम|নতুন|الأحدث|Récents|Terbaru|تازہ ترین
+Hottest|सबसे हॉट|জনপ্রিয়|الأكثر رواجًا|Populaires|Terpopuler|مقبول ترین
+Top Rated|टॉप रेटेड|সেরা রেটিং|الأعلى تقييمًا|Mieux notés|Peringkat Tertinggi|ٹاپ ریٹڈ
+Other|अन्य|অন্যান্য|أخرى|Autre|Lainnya|دیگر
+No titles matched|कोई टाइटल नहीं मिला|কিছু মেলেনি|لا نتائج مطابقة|Aucun résultat|Tidak ada judul yang cocok|کوئی ٹائٹل نہیں ملا
+Discover Catalog|कैटलॉग देखें|ক্যাটালগ দেখুন|استكشف الكتالوج|Découvrir le catalogue|Jelajahi Katalog|کیٹلاگ دیکھیں
+Results for "{s}"|"{s}" के नतीजे|"{s}" এর ফলাফল|نتائج "{s}"|Résultats pour « {s} »|Hasil untuk "{s}"|"{s}" کے نتائج
+Actor|अभिनेता|অভিনেতা|ممثل|Acteur|Aktor|اداکار
+Actors|अभिनेता|অভিনেতা|ممثلون|Acteurs|Aktor|اداکار
+Born {s}|जन्म {s}|জন্ম {s}|الميلاد {s}|Né(e) le {s}|Lahir {s}|پیدائش {s}
+Newest first|नए पहले|নতুন আগে|الأحدث أولاً|Plus récents|Terbaru dulu|نئے پہلے
+Oldest first|पुराने पहले|পুরোনো আগে|الأقدم أولاً|Plus anciens|Terlama dulu|پرانے پہلے
+Couldn't load. Tap to try again|लोड नहीं हुआ। फिर कोशिश के लिए टैप करें|লোড হয়নি। আবার চেষ্টা করতে চাপুন|تعذر التحميل. اضغط للمحاولة|Échec du chargement. Touchez pour réessayer|Gagal memuat. Ketuk untuk coba lagi|لوڈ نہیں ہوا۔ دوبارہ کوشش کے لیے ٹیپ کریں
+Looking for it…|खोज रहे हैं…|খোঁজা হচ্ছে…|جارٍ البحث…|Recherche…|Sedang mencari…|تلاش جاری ہے…
+Not available yet|अभी उपलब्ध नहीं|এখনো নেই|غير متاح بعد|Pas encore disponible|Belum tersedia|ابھی دستیاب نہیں
+This series is not on Cinedor right now.|यह सीरीज़ अभी Cinedor पर नहीं है।|এই সিরিজটা এখন Cinedor-এ নেই।|هذا المسلسل غير متوفر على Cinedor الآن.|Cette série n'est pas sur Cinedor pour le moment.|Serial ini belum ada di Cinedor.|یہ سیریز ابھی Cinedor پر نہیں ہے۔
+This movie is not on Cinedor right now.|यह फ़िल्म अभी Cinedor पर नहीं है।|এই মুভিটা এখন Cinedor-এ নেই।|هذا الفيلم غير متوفر على Cinedor الآن.|Ce film n'est pas sur Cinedor pour le moment.|Film ini belum ada di Cinedor.|یہ فلم ابھی Cinedor پر نہیں ہے۔
+Download|डाउनलोड|ডাউনলোড|تنزيل|Télécharger|Unduh|ڈاؤن لوڈ
+Dub|डब|ডাবিং|دبلجة|Doublage|Sulih suara|ڈب
+Dub {n}|डब {n}|ডাবিং {n}|دبلجة {n}|Doublage {n}|Sulih suara {n}|ڈب {n}
+My list|मेरी लिस्ट|আমার লিস্ট|قائمتي|Ma liste|Daftar saya|میری فہرست
+In my list|लिस्ट में है|লিস্টে আছে|في قائمتي|Dans ma liste|Di daftar saya|فہرست میں ہے
+In My List|लिस्ट में है|লিস্টে আছে|في قائمتي|Dans ma liste|Di Daftar Saya|فہرست میں ہے
+Add to My List|लिस्ट में जोड़ें|লিস্টে রাখুন|أضف إلى قائمتي|Ajouter à ma liste|Tambah ke Daftar Saya|فہرست میں شامل کریں
+Add to list|लिस्ट में जोड़ें|লিস্টে রাখুন|أضف للقائمة|Ajouter à la liste|Tambah ke daftar|فہرست میں شامل کریں
+Remove from My List|लिस्ट से हटाएं|লিস্ট থেকে সরান|إزالة من قائمتي|Retirer de ma liste|Hapus dari Daftar Saya|فہرست سے ہٹائیں
+Added|जोड़ा गया|যোগ হয়েছে|تمت الإضافة|Ajouté|Ditambahkan|شامل ہو گیا
+Share|शेयर|শেয়ার|مشاركة|Partager|Bagikan|شیئر
+Details|विवरण|বিস্তারিত|التفاصيل|Détails|Detail|تفصیلات
+Cast|कलाकार|অভিনয়ে|طاقم العمل|Distribution|Pemeran|اداکار
+Season|सीज़न|সিজন|الموسم|Saison|Musim|سیزن
+Season {n}|सीज़न {n}|সিজন {n}|الموسم {n}|Saison {n}|Musim {n}|سیزن {n}
+{n} Season|{n} सीज़न|{n} সিজন|{n} موسم|{n} saison|{n} Musim|{n} سیزن
+{n} Seasons|{n} सीज़न|{n} সিজন|{n} مواسم|{n} saisons|{n} Musim|{n} سیزن
+Episode|एपिसोड|পর্ব|الحلقة|Épisode|Episode|قسط
+Episodes|एपिसोड|পর্ব|الحلقات|Épisodes|Episode|اقساط
+Episode {n}|एपिसोड {n}|পর্ব {n}|الحلقة {n}|Épisode {n}|Episode {n}|قسط {n}
+Next Episode|अगला एपिसोड|পরের পর্ব|الحلقة التالية|Épisode suivant|Episode Berikutnya|اگلی قسط
+Next episode|अगला एपिसोड|পরের পর্ব|الحلقة التالية|Épisode suivant|Episode berikutnya|اگلی قسط
+Show all {n} episodes|सभी {n} एपिसोड दिखाएं|সব {n} পর্ব দেখান|عرض كل الحلقات ({n})|Voir les {n} épisodes|Tampilkan {n} episode|تمام {n} اقساط دکھائیں
+All {n}|सभी {n}|সব {n}|الكل {n}|Tous ({n})|Semua {n}|سب {n}
+More ({n})|और ({n})|আরো ({n})|المزيد ({n})|Plus ({n})|Lainnya ({n})|مزید ({n})
+Load Stream|वीडियो लोड करें|ভিডিও চালু করুন|تحميل الفيديو|Charger la vidéo|Muat Video|ویڈیو لوڈ کریں
+Tap retry to load stream|वीडियो के लिए फिर कोशिश करें|ভিডিও চালু করতে আবার চাপুন|اضغط إعادة المحاولة لتحميل الفيديو|Touchez réessayer pour charger|Ketuk coba lagi untuk memuat|ویڈیو کے لیے دوبارہ کوشش کریں
+No similar titles listed yet.|अभी मिलते-जुलते टाइटल नहीं हैं।|এমন আর কিছু এখনো নেই।|لا عناوين مشابهة بعد.|Aucun titre similaire.|Belum ada judul serupa.|ابھی ملتے جلتے ٹائٹل نہیں۔
+RELEASED ON|रिलीज़ हुई|মুক্তি পেয়েছে|صدر في|SORTI LE|DIRILIS PADA|ریلیز ہوئی
+RELEASES ON|रिलीज़ होगी|মুক্তি পাবে|يصدر في|SORTIE LE|RILIS PADA|ریلیز ہوگی
+Date to be announced|तारीख़ जल्द बताई जाएगी|তারিখ পরে জানানো হবে|يعلن الموعد لاحقًا|Date à venir|Tanggal akan diumumkan|تاریخ جلد بتائی جائے گی
+to go|बाकी|বাকি|متبقية|restants|lagi|باقی
+Play|चलाएं|চালান|تشغيل|Lire|Putar|چلائیں
+Pause|रोकें|থামান|إيقاف مؤقت|Pause|Jeda|روکیں
+Playing|चल रहा है|চলছে|قيد التشغيل|En lecture|Diputar|چل رہا ہے
+Playing now|अभी चल रहा है|এখন চলছে|يعمل الآن|En cours|Sedang diputar|ابھی چل رہا ہے
+Resume|फिर से चलाएं|আবার চালান|استئناف|Reprendre|Lanjutkan|دوبارہ چلائیں
+Start over|शुरू से चलाएं|শুরু থেকে|من البداية|Recommencer|Mulai dari awal|شروع سے
+Resumed from {s}|{s} से शुरू हुआ|{s} থেকে চলছে|تم الاستئناف من {s}|Repris à {s}|Dilanjutkan dari {s}|{s} سے شروع
+Cinedor Loading|Cinedor लोड हो रहा है|Cinedor লোড হচ্ছে|جارٍ تحميل Cinedor|Chargement Cinedor|Cinedor Memuat|Cinedor لوڈ ہو رہا ہے
+Cinedor Loading…|Cinedor लोड हो रहा है…|Cinedor লোড হচ্ছে…|جارٍ تحميل Cinedor…|Chargement Cinedor…|Cinedor Memuat…|Cinedor لوڈ ہو رہا ہے…
+Refresh|रीफ़्रेश|রিফ্রেশ|تحديث|Actualiser|Segarkan|ریفریش
+Refresh Stream|वीडियो रीफ़्रेश करें|ভিডিও রিফ্রেশ করুন|تحديث الفيديو|Actualiser la vidéo|Segarkan Video|ویڈیو ریفریش کریں
+Retry|फिर कोशिश करें|আবার চেষ্টা|إعادة المحاولة|Réessayer|Coba lagi|دوبارہ کوشش
+Try again|फिर कोशिश करें|আবার চেষ্টা করুন|حاول مرة أخرى|Réessayer|Coba lagi|دوبارہ کوشش کریں
+Unable to Load Content|कंटेंट लोड नहीं हुआ|লোড করা যায়নি|تعذر تحميل المحتوى|Chargement impossible|Gagal Memuat Konten|مواد لوڈ نہیں ہو سکا
+Fit|फ़िट|ফিট|ملاءمة|Ajuster|Pas|فٹ
+Zoom|ज़ूम|জুম|تكبير|Zoom|Zoom|زوم
+Crop|क्रॉप|ক্রপ|قص|Rogner|Potong|کراپ
+Full screen|पूरी स्क्रीन|ফুল স্ক্রিন|ملء الشاشة|Plein écran|Layar penuh|پوری اسکرین
+Speed|गति|গতি|السرعة|Vitesse|Kecepatan|رفتار
+Lock|लॉक|লক|قفل|Verrouiller|Kunci|لاک
+Unlock|अनलॉक|আনলক|فتح القفل|Déverrouiller|Buka kunci|ان لاک
+Audio|ऑडियो|অডিও|الصوت|Audio|Audio|آڈیو
+Subtitle|सबटाइटल|সাবটাইটেল|الترجمة|Sous-titres|Subtitle|سب ٹائٹل
+Subtitles|सबटाइटल|সাবটাইটেল|الترجمة|Sous-titres|Subtitle|سب ٹائٹل
+Quality|क्वालिटी|কোয়ালিটি|الجودة|Qualité|Kualitas|کوالٹی
+Video quality|वीडियो क्वालिटी|ভিডিও কোয়ালিটি|جودة الفيديو|Qualité vidéo|Kualitas video|ویڈیو کوالٹی
+Resize|आकार बदलें|সাইজ|تغيير الحجم|Taille|Ukuran|سائز
+Exit|बाहर|বের হোন|خروج|Quitter|Keluar|باہر
+Auto|ऑटो|অটো|تلقائي|Auto|Otomatis|آٹو
+Normal|सामान्य|সাধারণ|عادي|Normal|Normal|عام
+Off|बंद|বন্ধ|إيقاف|Désactivé|Mati|بند
+Best for your internet|आपके इंटरनेट के लिए सबसे अच्छा|আপনার নেটের জন্য সেরা|الأنسب لاتصالك|Idéal pour votre connexion|Terbaik untuk internet Anda|آپ کے انٹرنیٹ کے لیے بہترین
+Available|उपलब्ध|আছে|متاح|Disponible|Tersedia|دستیاب
+Whole picture|पूरी तस्वीर|পুরো ছবি|الصورة كاملة|Image entière|Gambar utuh|پوری تصویر
+Exactly the size of your screen|आपकी स्क्रीन के बराबर|ঠিক আপনার স্ক্রিনের সমান|بحجم شاشتك تمامًا|À la taille de votre écran|Pas seukuran layar Anda|آپ کی اسکرین کے برابر
+Fill the screen · or pinch out|स्क्रीन भरें · या दो उंगलियों से फैलाएं|স্ক্রিন ভরে দেখুন · বা দুই আঙুলে বড় করুন|املأ الشاشة · أو باعد بإصبعين|Remplir l'écran · ou écartez les doigts|Penuhi layar · atau cubit keluar|اسکرین بھریں · یا دو انگلیوں سے پھیلائیں
+Zoom in more, cut the black bars|और ज़ूम करें, काली पट्टी हटाएं|আরো বড় করুন, কালো দাগ বাদ|تكبير أكثر وإزالة الأشرطة السوداء|Zoomer plus, sans bandes noires|Perbesar, hilangkan bilah hitam|مزید زوم، کالی پٹیاں ہٹائیں
+From phone|फ़ोन से|ফোন থেকে|من الهاتف|Depuis le téléphone|Dari ponsel|فون سے
+Built-in|पहले से मौजूद|ভিডিওর সাথে আছে|مدمج|Intégré|Bawaan|پہلے سے شامل
+AI Translate|AI अनुवाद|AI অনুবাদ|ترجمة AI|Traduction IA|Terjemahan AI|AI ترجمہ
+Any language|कोई भी भाषा|যেকোনো ভাষা|أي لغة|Toute langue|Bahasa apa pun|کوئی بھی زبان
++ Add file|+ फ़ाइल जोड़ें|+ ফাইল দিন|+ إضافة ملف|+ Ajouter un fichier|+ Tambah file|+ فائل شامل کریں
+Original audio|मूल ऑडियो|আসল অডিও|الصوت الأصلي|Audio original|Audio asli|اصل آڈیو
+Dubbed|डब किया हुआ|ডাব করা|مدبلج|Doublé|Sulih suara|ڈب شدہ
+Built-in audio|वीडियो का ऑडियो|ভিডিওর অডিও|الصوت المدمج|Audio intégré|Audio bawaan|ویڈیو کی آڈیو
+Only this audio for this video|इस वीडियो में सिर्फ़ यही ऑडियो है|এই ভিডিওতে শুধু এই অডিওটাই আছে|هذا الصوت فقط لهذا الفيديو|Seul cet audio est disponible|Hanya audio ini untuk video ini|اس ویڈیو میں صرف یہی آڈیو ہے
+Selected|चुना गया|বাছা হয়েছে|محدد|Sélectionné|Dipilih|منتخب
+Playing on TV|टीवी पर चल रहा है|টিভিতে চলছে|يعمل على التلفاز|Lecture sur la TV|Diputar di TV|ٹی وی پر چل رہا ہے
+Cast & Screencast to TV|टीवी पर चलाएं|টিভিতে চালান|البث إلى التلفاز|Diffuser sur la TV|Transmisikan ke TV|ٹی وی پر چلائیں
+Stop|बंद करें|বন্ধ করুন|إيقاف|Arrêter|Berhenti|بند کریں
+Searching on this Wi-Fi…|इस Wi-Fi पर खोज रहे हैं…|এই Wi-Fi-তে খোঁজা হচ্ছে…|جارٍ البحث في شبكة Wi-Fi…|Recherche sur ce Wi-Fi…|Mencari di Wi-Fi ini…|اس Wi-Fi پر تلاش…
+Library|लाइब्रेरी|লাইব্রেরি|المكتبة|Bibliothèque|Pustaka|لائبریری
+{n} in My List|लिस्ट में {n}|লিস্টে {n}টি|{n} في قائمتي|{n} dans ma liste|{n} di Daftar Saya|فہرست میں {n}
+{n} watched, {n} in My List|{n} देखे, लिस्ट में {n}|{n}টি দেখা, লিস্টে {n}টি|شاهدت {n}، وفي قائمتي {n}|{n} vus, {n} dans ma liste|{n} ditonton, {n} di Daftar Saya|{n} دیکھی، فہرست میں {n}
+Watch history|देखने का इतिहास|দেখার ইতিহাস|سجل المشاهدة|Historique|Riwayat tontonan|دیکھنے کی تاریخ
+{n} watched|{n} देखे|{n}টি দেখা|شاهدت {n}|{n} vus|{n} ditonton|{n} دیکھی
+Downloads|डाउनलोड|ডাউনলোড|التنزيلات|Téléchargements|Unduhan|ڈاؤن لوڈز
+{n} titles|{n} टाइटल|{n}টি|{n} عنوان|{n} titres|{n} judul|{n} ٹائٹل
+{n} title|{n} टाइटल|{n}টি|{n} عنوان|{n} titre|{n} judul|{n} ٹائٹل
+18+ Zone|18+ ज़ोन|18+ জোন|منطقة 18+|Zone 18+|Zona 18+|18+ زون
+Unlocked|खुला है|খোলা আছে|مفتوح|Déverrouillé|Terbuka|کھلا ہے
+Locked with PIN|PIN से बंद|PIN দিয়ে বন্ধ|مقفل برمز PIN|Verrouillé par PIN|Terkunci dengan PIN|PIN سے بند
+Set a PIN to open|खोलने के लिए PIN सेट करें|খুলতে PIN দিন|عيّن رمز PIN للفتح|Créez un PIN pour ouvrir|Buat PIN untuk membuka|کھولنے کے لیے PIN بنائیں
+Bubble on|बबल चालू|বাবল চালু|الفقاعة مفعّلة|Bulle activée|Gelembung aktif|ببل آن
+Bubble off|बबल बंद|বাবল বন্ধ|الفقاعة متوقفة|Bulle désactivée|Gelembung mati|ببل بند
+Feedback & help|फ़ीडबैक और मदद|মতামত ও সাহায্য|الملاحظات والمساعدة|Avis et aide|Masukan & bantuan|رائے اور مدد
+Report a problem or ask for a title|समस्या बताएं या टाइटल मांगें|সমস্যা জানান বা মুভি চান|أبلغ عن مشكلة أو اطلب عنوانًا|Signaler un problème ou demander un titre|Laporkan masalah atau minta judul|مسئلہ بتائیں یا ٹائٹل مانگیں
+About|ऐप के बारे में|অ্যাপ সম্পর্কে|حول التطبيق|À propos|Tentang|ایپ کے بارے میں
+Version and updates|वर्शन और अपडेट|ভার্সন ও আপডেট|الإصدار والتحديثات|Version et mises à jour|Versi dan pembaruan|ورژن اور اپ ڈیٹس
+Edit|बदलें|বদলান|تعديل|Modifier|Ubah|تبدیل کریں
+Guest User|मेहमान|গেস্ট ইউজার|مستخدم ضيف|Invité|Pengguna Tamu|مہمان
+Go Premium|Premium लें|Premium নিন|اشترك في Premium|Passer à Premium|Beli Premium|Premium لیں
+On. Thank you!|चालू है। धन्यवाद!|চালু আছে। ধন্যবাদ!|مفعّل. شكرًا لك!|Activé. Merci !|Aktif. Terima kasih!|آن ہے۔ شکریہ!
+Watch without ads|बिना विज्ञापन देखें|বিজ্ঞাপন ছাড়া দেখুন|شاهد بلا إعلانات|Regarder sans pub|Tonton tanpa iklan|بغیر اشتہار دیکھیں
+Upgrade|अपग्रेड|আপগ্রেড|ترقية|Améliorer|Tingkatkan|اپ گریڈ
+Your free Fan Card|आपका फ़्री Fan Card|আপনার ফ্রি Fan Card|بطاقة المعجبين المجانية|Votre Fan Card gratuite|Fan Card gratis Anda|آپ کا مفت Fan Card
+Sign in to get it|पाने के लिए साइन इन करें|পেতে সাইন ইন করুন|سجّل الدخول للحصول عليها|Connectez-vous pour l'obtenir|Masuk untuk mendapatkannya|حاصل کرنے کے لیے سائن ان کریں
+Settings|सेटिंग|সেটিংস|الإعدادات|Réglages|Pengaturan|ترتیبات
+Theme|थीम|থিম|السمة|Thème|Tema|تھیم
+Video player|वीडियो प्लेयर|ভিডিও প্লেয়ার|مشغل الفيديو|Lecteur vidéo|Pemutar video|ویڈیو پلیئر
+Internet and DNS|इंटरनेट और DNS|ইন্টারনেট ও DNS|الإنترنت و DNS|Internet et DNS|Internet dan DNS|انٹرنیٹ اور DNS
+Language|भाषा|ভাষা|اللغة|Langue|Bahasa|زبان
+The language of the app|ऐप की भाषा|অ্যাপের ভাষা|لغة التطبيق|La langue de l'application|Bahasa aplikasi|ایپ کی زبان
+Privacy and 18+ PIN|प्राइवेसी और 18+ PIN|প্রাইভেসি ও 18+ PIN|الخصوصية ورمز 18+|Confidentialité et PIN 18+|Privasi dan PIN 18+|پرائیویسی اور 18+ PIN
+Small|छोटा|ছোট|صغير|Petit|Kecil|چھوٹا
+Middle|मध्यम|মাঝারি|متوسط|Moyen|Sedang|درمیانہ
+Large|बड़ा|বড়|كبير|Grand|Besar|بڑا
+Bottom|नीचे|নিচে|أسفل|En bas|Bawah|نیچے
+Raised|थोड़ा ऊपर|একটু উপরে|مرتفع قليلاً|Surélevé|Agak naik|تھوڑا اوپر
+Top|ऊपर|উপরে|أعلى|En haut|Atas|اوپر
+Speed test, data use and DNS|स्पीड टेस्ट, डेटा और DNS|স্পিড টেস্ট, ডেটা ব্যবহার ও DNS|اختبار السرعة والبيانات و DNS|Test de débit, données et DNS|Tes kecepatan, data, dan DNS|اسپیڈ ٹیسٹ، ڈیٹا اور DNS
+{s} used by Cinedor|Cinedor ने {s} इस्तेमाल किया|Cinedor {s} জায়গা নিয়েছে|يستخدم Cinedor {s}|{s} utilisés par Cinedor|{s} dipakai Cinedor|Cinedor نے {s} استعمال کیا
+Download on Wi-Fi only|सिर्फ़ Wi-Fi पर डाउनलोड|শুধু Wi-Fi-তে ডাউনলোড|التنزيل عبر Wi-Fi فقط|Télécharger en Wi-Fi seulement|Unduh hanya lewat Wi-Fi|صرف Wi-Fi پر ڈاؤن لوڈ
+Downloaded files|डाउनलोड की गई फ़ाइलें|ডাউনলোড করা ফাইল|الملفات المنزّلة|Fichiers téléchargés|File terunduh|ڈاؤن لوڈ شدہ فائلیں
+Download folder|डाउनलोड फ़ोल्डर|ডাউনলোড ফোল্ডার|مجلد التنزيل|Dossier de téléchargement|Folder unduhan|ڈاؤن لوڈ فولڈر
+Internal storage|फ़ोन स्टोरेज|ফোনের মেমোরি|التخزين الداخلي|Stockage interne|Penyimpanan internal|اندرونی اسٹوریج
+{s} theme|{s} थीम|{s} থিম|سمة {s}|Thème {s}|Tema {s}|{s} تھیم
+Change theme|थीम बदलें|থিম বদলান|تغيير السمة|Changer de thème|Ganti tema|تھیم بدلیں
+Skip {n}s|{n} सेकंड आगे|{n} সেকেন্ড|تخطي {n} ث|Saut de {n} s|Lewati {n} dtk|{n} سیکنڈ
+PIN on|PIN चालू|PIN চালু|رمز PIN مفعّل|PIN activé|PIN aktif|PIN آن
+Reset settings|सेटिंग रीसेट करें|সেটিংস রিসেট|إعادة ضبط الإعدادات|Réinitialiser les réglages|Atur ulang pengaturan|ترتیبات ری سیٹ
+Reset settings?|सेटिंग रीसेट करें?|সেটিংস রিসেট করবেন?|إعادة ضبط الإعدادات؟|Réinitialiser les réglages ?|Atur ulang pengaturan?|ترتیبات ری سیٹ کریں؟
+Theme, player and download preferences go back to default. History and My List are kept.|थीम, प्लेयर और डाउनलोड की सेटिंग पहले जैसी हो जाएंगी। इतिहास और लिस्ट बनी रहेगी।|থিম, প্লেয়ার আর ডাউনলোডের সেটিংস আগের মতো হবে। ইতিহাস আর লিস্ট থাকবে।|تعود إعدادات السمة والمشغل والتنزيل إلى الأصل. يبقى السجل والقائمة.|Thème, lecteur et téléchargements reviennent par défaut. L'historique et la liste restent.|Tema, pemutar, dan unduhan kembali ke awal. Riwayat dan daftar tetap ada.|تھیم، پلیئر اور ڈاؤن لوڈ کی ترتیبات پہلے جیسی ہو جائیں گی۔ تاریخ اور فہرست رہے گی۔
+Reset|रीसेट|রিসেট|إعادة ضبط|Réinitialiser|Atur ulang|ری سیٹ
+Settings reset|सेटिंग रीसेट हो गई|সেটিংস রিসেট হয়েছে|تمت إعادة الضبط|Réglages réinitialisés|Pengaturan diatur ulang|ترتیبات ری سیٹ ہو گئیں
+Theme {n} of {n}|थीम {n} / {n}|থিম {n} / {n}|السمة {n} من {n}|Thème {n} sur {n}|Tema {n} dari {n}|تھیم {n} / {n}
+Winter snow|सर्दी की बर्फ़|শীতের তুষার|ثلج الشتاء|Neige d'hiver|Salju musim dingin|سردیوں کی برف
+Double tap jumps {n} seconds|दो बार टैप से {n} सेकंड आगे|দুইবার চাপলে {n} সেকেন্ড যাবে|النقر المزدوج يتخطى {n} ثانية|Un double appui saute {n} secondes|Ketuk dua kali melompat {n} detik|دو بار ٹیپ سے {n} سیکنڈ آگے
+Double-tap skip|दो बार टैप से आगे|দুইবার চেপে এগোনো|التخطي بالنقر المزدوج|Saut par double appui|Lompat ketuk dua kali|دو بار ٹیپ سے آگے
+Hold for 2× speed|2× गति के लिए दबाए रखें|2× গতির জন্য চেপে ধরুন|اضغط مطولاً لسرعة 2×|Maintenir pour vitesse 2×|Tahan untuk kecepatan 2×|2× رفتار کے لیے دبائے رکھیں
+Mini player and PiP|मिनी प्लेयर और PiP|ছোট প্লেয়ার ও PiP|المشغل المصغر و PiP|Mini-lecteur et PiP|Pemutar mini dan PiP|منی پلیئر اور PiP
+Quick access notification|क्विक एक्सेस नोटिफ़िकेशन|দ্রুত খোলার নোটিফিকেশন|إشعار الوصول السريع|Notification d'accès rapide|Notifikasi akses cepat|فوری رسائی اطلاع
+Top 10 and Search buttons, no sound|टॉप 10 और सर्च बटन, बिना आवाज़|সেরা ১০ আর খোঁজার বাটন, শব্দ ছাড়া|زرا أفضل 10 والبحث، بلا صوت|Boutons Top 10 et Recherche, sans son|Tombol 10 Teratas dan Cari, tanpa suara|ٹاپ 10 اور تلاش کے بٹن، بغیر آواز
+This is how subtitles look|सबटाइटल ऐसे दिखेंगे|সাবটাইটেল এমন দেখাবে|هكذا تظهر الترجمة|Voici l'aspect des sous-titres|Beginilah tampilan subtitle|سب ٹائٹل ایسے نظر آئیں گے
+See how they look before you play|चलाने से पहले देख लें|চালানোর আগে দেখে নিন|شاهد شكلها قبل التشغيل|Aperçu avant la lecture|Lihat tampilannya sebelum memutar|چلانے سے پہلے دیکھ لیں
+Size|आकार|সাইজ|الحجم|Taille|Ukuran|سائز
+Position|जगह|অবস্থান|الموضع|Position|Posisi|جگہ
+Dark background|गहरा बैकग्राउंड|কালো ব্যাকগ্রাউন্ড|خلفية داكنة|Fond sombre|Latar gelap|گہرا پس منظر
+PIN is on|PIN चालू है|PIN চালু আছে|رمز PIN مفعّل|Le PIN est activé|PIN aktif|PIN آن ہے
+No PIN yet. Open 18+ on the Me page to make one|अभी PIN नहीं है। बनाने के लिए Me पेज पर 18+ खोलें|এখনো PIN নেই। বানাতে "আমি" পেজে 18+ খুলুন|لا يوجد رمز بعد. افتح 18+ في صفحة أنا لإنشائه|Pas encore de PIN. Ouvrez 18+ sur la page Moi|Belum ada PIN. Buka 18+ di halaman Saya|ابھی PIN نہیں۔ بنانے کے لیے "میں" صفحے پر 18+ کھولیں
+Change 18+ PIN|18+ PIN बदलें|18+ PIN বদলান|تغيير رمز 18+|Changer le PIN 18+|Ubah PIN 18+|18+ PIN بدلیں
+Remove 18+ PIN|18+ PIN हटाएं|18+ PIN সরান|إزالة رمز 18+|Supprimer le PIN 18+|Hapus PIN 18+|18+ PIN ہٹائیں
+Clear watch history|देखने का इतिहास मिटाएं|দেখার ইতিহাস মুছুন|مسح سجل المشاهدة|Effacer l'historique|Hapus riwayat tontonan|دیکھنے کی تاریخ مٹائیں
+Clear image cache|तस्वीरों का कैश मिटाएं|ছবির ক্যাশ মুছুন|مسح ذاكرة الصور|Vider le cache d'images|Hapus cache gambar|تصویروں کا کیش مٹائیں
+Current PIN|मौजूदा PIN|এখনকার PIN|الرمز الحالي|PIN actuel|PIN saat ini|موجودہ PIN
+New PIN|नया PIN|নতুন PIN|رمز جديد|Nouveau PIN|PIN baru|نیا PIN
+PIN changed|PIN बदल गया|PIN বদলেছে|تم تغيير الرمز|PIN modifié|PIN diubah|PIN بدل گیا
+Remove PIN|PIN हटाएं|PIN সরান|إزالة الرمز|Supprimer le PIN|Hapus PIN|PIN ہٹائیں
+PIN removed|PIN हटा दिया गया|PIN সরানো হয়েছে|تمت إزالة الرمز|PIN supprimé|PIN dihapus|PIN ہٹا دیا گیا
+Clear image cache?|तस्वीरों का कैश मिटाएं?|ছবির ক্যাশ মুছবেন?|مسح ذاكرة الصور؟|Vider le cache d'images ?|Hapus cache gambar?|تصویروں کا کیش مٹائیں؟
+Saved posters and pictures ({s}) will be removed. They load again when you open a page.|सेव किए पोस्टर और तस्वीरें ({s}) हट जाएंगी। पेज खोलने पर फिर लोड होंगी।|সেভ করা পোস্টার আর ছবি ({s}) মুছে যাবে। পেজ খুললে আবার আসবে।|ستُحذف الملصقات والصور المحفوظة ({s}) وتُحمّل من جديد عند فتح الصفحة.|Les affiches et images ({s}) seront supprimées et rechargées à l'ouverture d'une page.|Poster dan gambar tersimpan ({s}) akan dihapus dan dimuat lagi saat halaman dibuka.|محفوظ پوسٹر اور تصویریں ({s}) ہٹ جائیں گی۔ صفحہ کھولنے پر دوبارہ لوڈ ہوں گی۔
+Image cache cleared|कैश मिटा दिया गया|ছবির ক্যাশ মোছা হয়েছে|تم مسح ذاكرة الصور|Cache d'images vidé|Cache gambar dihapus|کیش مٹا دیا گیا
+Clear|मिटाएं|মুছুন|مسح|Effacer|Hapus|مٹائیں
+Clear all|सब मिटाएं|সব মুছুন|مسح الكل|Tout effacer|Hapus semua|سب مٹائیں
+Clear History|इतिहास मिटाएं|ইতিহাস মুছুন|مسح السجل|Effacer l'historique|Hapus Riwayat|تاریخ مٹائیں
+Clear watch history?|देखने का इतिहास मिटाएं?|দেখার ইতিহাস মুছবেন?|مسح سجل المشاهدة؟|Effacer l'historique ?|Hapus riwayat tontonan?|دیکھنے کی تاریخ مٹائیں؟
+Continue Watching and saved positions will be removed.|जारी वीडियो और सेव की जगह हट जाएगी।|কতদূর দেখেছেন সেই হিসাব মুছে যাবে।|ستُحذف قائمة المتابعة والمواضع المحفوظة.|Les reprises et positions enregistrées seront supprimées.|Lanjutkan Menonton dan posisi tersimpan akan dihapus.|جاری ویڈیوز اور محفوظ جگہیں ہٹ جائیں گی۔
+Your List is Empty|आपकी लिस्ट ख़ाली है|আপনার লিস্ট খালি|قائمتك فارغة|Votre liste est vide|Daftar Anda Kosong|آپ کی فہرست خالی ہے
+Your Watchlist is Empty|आपकी लिस्ट ख़ाली है|আপনার লিস্ট খালি|قائمتك فارغة|Votre liste est vide|Daftar Anda Kosong|آپ کی فہرست خالی ہے
+Tap + My List on any movie or series to save it here.|सेव करने के लिए किसी फ़िल्म या सीरीज़ पर + My List दबाएं।|সেভ করতে যেকোনো মুভি বা সিরিজে "আমার লিস্ট" চাপুন।|اضغط + قائمتي على أي فيلم أو مسلسل لحفظه هنا.|Touchez + Ma liste sur un film ou une série pour l'enregistrer ici.|Ketuk + Daftar Saya pada film atau serial untuk menyimpannya.|محفوظ کرنے کے لیے کسی فلم یا سیریز پر + میری فہرست دبائیں۔
+No Watch History Yet|अभी कोई इतिहास नहीं|এখনো কিছু দেখা হয়নি|لا سجل مشاهدة بعد|Aucun historique|Belum Ada Riwayat Tontonan|ابھی کوئی تاریخ نہیں
+Start playing anything and your progress is saved here.|कुछ भी चलाएं, प्रगति यहां सेव होगी।|কিছু দেখা শুরু করলে এখানে জমা থাকবে।|شغّل أي شيء ويُحفظ تقدمك هنا.|Lancez une vidéo et votre progression s'enregistre ici.|Mulai putar apa saja dan progresnya tersimpan di sini.|کچھ بھی چلائیں، پیش رفت یہاں محفوظ ہوگی۔
+Saved|सेव किए|সেভ করা|المحفوظة|Enregistrés|Tersimpan|محفوظ
+Reminders|रिमाइंडर|রিমাইন্ডার|التذكيرات|Rappels|Pengingat|یاد دہانیاں
+My List ({n})|मेरी लिस्ट ({n})|আমার লিস্ট ({n})|قائمتي ({n})|Ma liste ({n})|Daftar Saya ({n})|میری فہرست ({n})
+History ({n})|इतिहास ({n})|ইতিহাস ({n})|السجل ({n})|Historique ({n})|Riwayat ({n})|تاریخ ({n})
+Reminders ({n})|रिमाइंडर ({n})|রিমাইন্ডার ({n})|التذكيرات ({n})|Rappels ({n})|Pengingat ({n})|یاد دہانیاں ({n})
+Edit profile|प्रोफ़ाइल बदलें|প্রোফাইল বদলান|تعديل الملف الشخصي|Modifier le profil|Ubah profil|پروفائل بدلیں
+Display name|नाम|নাম|الاسم المعروض|Nom affiché|Nama tampilan|نام
+Choose an avatar|अवतार चुनें|অবতার বাছুন|اختر صورة رمزية|Choisir un avatar|Pilih avatar|اوتار چنیں
+Today|आज|আজ|اليوم|Aujourd'hui|Hari ini|آج
+This week|इस हफ़्ते|এই সপ্তাহে|هذا الأسبوع|Cette semaine|Minggu ini|اس ہفتے
+Earlier|पहले|আগে|سابقًا|Plus tôt|Sebelumnya|پہلے
+Version {s}|वर्शन {s}|ভার্সন {s}|الإصدار {s}|Version {s}|Versi {s}|ورژن {s}
+Checking…|जांच रहे हैं…|দেখা হচ্ছে…|جارٍ الفحص…|Vérification…|Memeriksa…|جانچ جاری…
+Check for updates|अपडेट देखें|আপডেট দেখুন|التحقق من التحديثات|Rechercher des mises à jour|Periksa pembaruan|اپ ڈیٹ دیکھیں
+You have the latest version ({s})|आपके पास नया वर्शन है ({s})|আপনার অ্যাপ নতুন আছে ({s})|لديك أحدث إصدار ({s})|Vous avez la dernière version ({s})|Anda memakai versi terbaru ({s})|آپ کے پاس تازہ ورژن ہے ({s})
+Movies, series, anime, dramas and live sports in one place. Download in any quality and watch offline.|फ़िल्में, सीरीज़, एनीमे, ड्रामा और लाइव खेल एक जगह। किसी भी क्वालिटी में डाउनलोड करें और ऑफ़लाइन देखें।|মুভি, সিরিজ, অ্যানিমে, ড্রামা আর লাইভ খেলা এক জায়গায়। যেকোনো কোয়ালিটিতে ডাউনলোড করে নেট ছাড়াই দেখুন।|أفلام ومسلسلات وأنمي ودراما ورياضة مباشرة في مكان واحد. نزّل بأي جودة وشاهد بلا إنترنت.|Films, séries, anime, dramas et sport en direct au même endroit. Téléchargez et regardez hors ligne.|Film, serial, anime, drama, dan olahraga langsung di satu tempat. Unduh dan tonton offline.|فلمیں، سیریز، اینیمے، ڈرامے اور لائیو کھیل ایک جگہ۔ ڈاؤن لوڈ کریں اور آف لائن دیکھیں۔
+Join the Cinedor family|Cinedor परिवार से जुड़ें|Cinedor পরিবারে যোগ দিন|انضم إلى عائلة Cinedor|Rejoignez la famille Cinedor|Gabung keluarga Cinedor|Cinedor خاندان میں شامل ہوں
+Join|जुड़ें|যোগ দিন|انضمام|Rejoindre|Gabung|شامل ہوں
+Feedback|फ़ीडबैक|মতামত|الملاحظات|Avis|Masukan|رائے
+Tell us what's wrong|बताएं क्या समस्या है|কী সমস্যা বলুন|أخبرنا بالمشكلة|Dites-nous ce qui ne va pas|Beri tahu masalahnya|بتائیں کیا مسئلہ ہے
+We read every message. When it's fixed you'll get a notification.|हम हर मैसेज पढ़ते हैं। ठीक होने पर आपको सूचना मिलेगी।|আমরা সব মেসেজ পড়ি। ঠিক হলে নোটিফিকেশন পাবেন।|نقرأ كل رسالة. سيصلك إشعار عند الإصلاح.|Nous lisons chaque message. Vous serez averti une fois corrigé.|Kami membaca semua pesan. Anda akan diberi tahu saat sudah diperbaiki.|ہم ہر پیغام پڑھتے ہیں۔ ٹھیک ہونے پر اطلاع ملے گی۔
+What is it about?|यह किस बारे में है?|কী নিয়ে?|ما الموضوع؟|De quoi s'agit-il ?|Tentang apa?|یہ کس بارے میں ہے؟
+Which movie or series?|कौन सी फ़िल्म या सीरीज़?|কোন মুভি বা সিরিজ?|أي فيلم أو مسلسل؟|Quel film ou série ?|Film atau serial apa?|کون سی فلم یا سیریز؟
+Describe the problem|समस्या बताएं|সমস্যাটা লিখুন|صف المشكلة|Décrivez le problème|Jelaskan masalahnya|مسئلہ بیان کریں
+Email or Telegram (optional)|ईमेल या Telegram (ज़रूरी नहीं)|ইমেইল বা Telegram (না দিলেও চলবে)|البريد أو تيليجرام (اختياري)|E-mail ou Telegram (facultatif)|Email atau Telegram (opsional)|ای میل یا ٹیلیگرام (اختیاری)
+Please write a few words|कृपया कुछ शब्द लिखें|কয়েকটা কথা লিখুন|اكتب بضع كلمات من فضلك|Écrivez quelques mots|Tulis beberapa kata|براہ کرم چند الفاظ لکھیں
+Thanks! We got your message ✓|धन्यवाद! आपका मैसेज मिल गया ✓|ধন্যবাদ! আপনার মেসেজ পেয়েছি ✓|شكرًا! وصلتنا رسالتك ✓|Merci ! Message bien reçu ✓|Terima kasih! Pesan Anda diterima ✓|شکریہ! آپ کا پیغام مل گیا ✓
+Couldn't send. Check the internet and try again.|भेजा नहीं गया। इंटरनेट देखें और फिर कोशिश करें।|পাঠানো যায়নি। নেট দেখে আবার চেষ্টা করুন।|تعذر الإرسال. تحقق من الإنترنت وحاول مجددًا.|Échec de l'envoi. Vérifiez Internet et réessayez.|Gagal mengirim. Periksa internet dan coba lagi.|نہیں بھیجا گیا۔ انٹرنیٹ دیکھیں اور دوبارہ کوشش کریں۔
+Send feedback|फ़ीडबैक भेजें|মতামত পাঠান|إرسال الملاحظات|Envoyer|Kirim masukan|رائے بھیجیں
+My feedback|मेरा फ़ीडबैक|আমার মতামত|ملاحظاتي|Mes messages|Masukan saya|میری رائے
+Nothing sent yet.|अभी कुछ नहीं भेजा।|এখনো কিছু পাঠাননি।|لم ترسل شيئًا بعد.|Rien d'envoyé.|Belum ada yang dikirim.|ابھی کچھ نہیں بھیجا۔
+Fixed|ठीक हो गया|ঠিক হয়েছে|تم الإصلاح|Corrigé|Diperbaiki|ٹھیک ہو گیا
+Received|मिल गया|পাওয়া গেছে|تم الاستلام|Reçu|Diterima|موصول
+Notifications|सूचनाएं|নোটিফিকেশন|الإشعارات|Notifications|Notifikasi|اطلاعات
+You're all caught up|सब देख लिया|সব দেখা শেষ|لا جديد لديك|Vous êtes à jour|Semua sudah dilihat|آپ سب دیکھ چکے
+{n} updates from Cinedor|Cinedor से {n} अपडेट|Cinedor থেকে {n}টি আপডেট|{n} تحديثات من Cinedor|{n} nouvelles de Cinedor|{n} kabar dari Cinedor|Cinedor سے {n} اپ ڈیٹس
+No notifications yet|अभी कोई सूचना नहीं|এখনো নোটিফিকেশন নেই|لا إشعارات بعد|Aucune notification|Belum ada notifikasi|ابھی کوئی اطلاع نہیں
+New movies, episodes and news will show up here.|नई फ़िल्में, एपिसोड और ख़बरें यहां दिखेंगी।|নতুন মুভি, পর্ব আর খবর এখানে আসবে।|ستظهر هنا الأفلام والحلقات والأخبار الجديدة.|Nouveaux films, épisodes et infos apparaîtront ici.|Film, episode, dan kabar baru akan muncul di sini.|نئی فلمیں، اقساط اور خبریں یہاں آئیں گی۔
+Loading…|लोड हो रहा है…|লোড হচ্ছে…|جارٍ التحميل…|Chargement…|Memuat…|لوڈ ہو رہا ہے…
+Active|चालू|চলছে|النشطة|En cours|Aktif|جاری
+Completed|पूरे|শেষ হয়েছে|المكتملة|Terminés|Selesai|مکمل
+Failed|असफल|হয়নি|الفاشلة|Échoués|Gagal|ناکام
+Downloading|डाउनलोड हो रहा है|ডাউনলোড হচ্ছে|جارٍ التنزيل|Téléchargement|Mengunduh|ڈاؤن لوڈ ہو رہا ہے
+Downloading…|डाउनलोड हो रहा है…|ডাউনলোড হচ্ছে…|جارٍ التنزيل…|Téléchargement…|Mengunduh…|ڈاؤن لوڈ ہو رہا ہے…
+Paused|रुका हुआ|থেমে আছে|متوقف مؤقتًا|En pause|Dijeda|رکا ہوا
+Downloaded|डाउनलोड हो गया|ডাউনলোড হয়েছে|تم التنزيل|Téléchargé|Terunduh|ڈاؤن لوڈ ہو گیا
+Waiting…|इंतज़ार…|অপেক্ষা করছে…|في الانتظار…|En attente…|Menunggu…|انتظار…
+Starting…|शुरू हो रहा है…|শুরু হচ্ছে…|جارٍ البدء…|Démarrage…|Memulai…|شروع ہو رہا ہے…
+Offline|ऑफ़लाइन|অফলাইন|بلا إنترنت|Hors ligne|Offline|آف لائن
+No Downloads Yet|अभी कोई डाउनलोड नहीं|এখনো ডাউনলোড নেই|لا تنزيلات بعد|Aucun téléchargement|Belum Ada Unduhan|ابھی کوئی ڈاؤن لوڈ نہیں
+Open any movie or episode, tap Download and pick a quality. It will appear here to watch offline.|कोई फ़िल्म या एपिसोड खोलें, Download दबाएं और क्वालिटी चुनें। वह यहां ऑफ़लाइन देखने को मिलेगा।|যেকোনো মুভি বা পর্ব খুলে ডাউনলোড চেপে কোয়ালিটি বাছুন। এখানে এসে নেট ছাড়াই দেখতে পারবেন।|افتح أي فيلم أو حلقة واضغط تنزيل واختر الجودة، وسيظهر هنا للمشاهدة بلا إنترنت.|Ouvrez un film ou un épisode, touchez Télécharger et choisissez une qualité. Il apparaîtra ici.|Buka film atau episode, ketuk Unduh, lalu pilih kualitas. Hasilnya muncul di sini.|کوئی فلم یا قسط کھولیں، ڈاؤن لوڈ دبائیں اور کوالٹی چنیں۔ وہ یہاں آف لائن دیکھنے کو ملے گی۔
+Nothing downloading. Tap Download on any title.|कुछ डाउनलोड नहीं हो रहा। किसी टाइटल पर Download दबाएं।|কিছু ডাউনলোড হচ্ছে না। যেকোনো মুভিতে ডাউনলোড চাপুন।|لا شيء قيد التنزيل. اضغط تنزيل على أي عنوان.|Rien en cours. Touchez Télécharger sur un titre.|Tidak ada unduhan. Ketuk Unduh pada judul.|کچھ ڈاؤن لوڈ نہیں ہو رہا۔ کسی ٹائٹل پر ڈاؤن لوڈ دبائیں۔
+No completed downloads yet.|अभी कोई पूरा डाउनलोड नहीं।|এখনো কোনো ডাউনলোড শেষ হয়নি।|لا تنزيلات مكتملة بعد.|Aucun téléchargement terminé.|Belum ada unduhan selesai.|ابھی کوئی مکمل ڈاؤن لوڈ نہیں۔
+No failed downloads.|कोई असफल डाउनलोड नहीं।|কোনো ডাউনলোড আটকায়নি।|لا تنزيلات فاشلة.|Aucun échec.|Tidak ada unduhan gagal.|کوئی ناکام ڈاؤن لوڈ نہیں۔
+Delete download?|डाउनलोड हटाएं?|ডাউনলোড মুছবেন?|حذف التنزيل؟|Supprimer le téléchargement ?|Hapus unduhan?|ڈاؤن لوڈ ہٹائیں؟
+Delete|हटाएं|মুছুন|حذف|Supprimer|Hapus|حذف کریں
+Cancel|रद्द करें|বাতিল|إلغاء|Annuler|Batal|منسوخ
+Storage|स्टोरेज|জায়গা|التخزين|Stockage|Penyimpanan|اسٹوریج
+Cinedor uses {s}|Cinedor ने {s} लिया है|Cinedor {s} নিয়েছে|يستخدم Cinedor {s}|Cinedor utilise {s}|Cinedor memakai {s}|Cinedor نے {s} لیا ہے
+Other apps|अन्य ऐप|অন্য অ্যাপ|تطبيقات أخرى|Autres applis|Aplikasi lain|دیگر ایپس
+Free|ख़ाली|খালি|متاح|Libre|Kosong|خالی
+{s} left|{s} बाकी|{s} বাকি|متبقٍ {s}|{s} restantes|Sisa {s}|{s} باقی
+Watched|देखा हुआ|দেখা হয়েছে|تمت مشاهدتها|Vu|Ditonton|دیکھ لیا
+All watched|सब देख लिया|সব দেখা হয়েছে|شوهدت كلها|Tout vu|Semua ditonton|سب دیکھ لیا
+{n} of {n} watched|{n} / {n} देखे|{n} / {n} দেখা|شوهد {n} من {n}|{n} sur {n} vus|{n} dari {n} ditonton|{n} / {n} دیکھے
+Save to Gallery|गैलरी में सेव करें|গ্যালারিতে রাখুন|حفظ في المعرض|Enregistrer dans la galerie|Simpan ke Galeri|گیلری میں محفوظ کریں
+Finding files on all servers…|फ़ाइलें खोज रहे हैं…|ফাইল খোঁজা হচ্ছে…|جارٍ البحث عن الملفات…|Recherche des fichiers…|Mencari file…|فائلیں تلاش ہو رہی ہیں…
+More servers|और सर्वर|আরো সার্ভার|خوادم أخرى|Autres serveurs|Server lain|مزید سرور
+Download Episodes|एपिसोड डाउनलोड करें|পর্ব ডাউনলোড|تنزيل الحلقات|Télécharger des épisodes|Unduh Episode|اقساط ڈاؤن لوڈ کریں
+Every season|सभी सीज़न|সব সিজন|كل المواسم|Toutes les saisons|Semua musim|تمام سیزن
+Pick episodes|एपिसोड चुनें|পর্ব বাছুন|اختر الحلقات|Choisir les épisodes|Pilih episode|اقساط چنیں
+Now|अभी|এখন|الآن|En cours|Kini|ابھی
+Download {n} episode|{n} एपिसोड डाउनलोड करें|{n}টি পর্ব ডাউনলোড|تنزيل {n} حلقة|Télécharger {n} épisode|Unduh {n} episode|{n} قسط ڈاؤن لوڈ
+Download {n} episodes|{n} एपिसोड डाउनलोड करें|{n}টি পর্ব ডাউনলোড|تنزيل {n} حلقات|Télécharger {n} épisodes|Unduh {n} episode|{n} اقساط ڈاؤن لوڈ
+Saved in Me › Downloads|Me › Downloads में सेव होगा|"আমি › ডাউনলোড"-এ থাকবে|يُحفظ في أنا › التنزيلات|Dans Moi › Téléchargements|Tersimpan di Saya › Unduhan|میں › ڈاؤن لوڈز میں محفوظ
+Couldn't start download|डाउनलोड शुरू नहीं हुआ|ডাউনলোড শুরু করা যায়নি|تعذر بدء التنزيل|Téléchargement impossible|Gagal memulai unduhan|ڈاؤن لوڈ شروع نہیں ہوا
+Downloads are off for you|आपके लिए डाउनलोड बंद है|আপনার জন্য ডাউনলোড বন্ধ|التنزيلات متوقفة لديك|Les téléchargements sont désactivés pour vous|Unduhan dimatikan untuk Anda|آپ کے لیے ڈاؤن لوڈ بند ہے
+This account is blocked|यह अकाउंट ब्लॉक है|এই অ্যাকাউন্ট ব্লক করা|هذا الحساب محظور|Ce compte est bloqué|Akun ini diblokir|یہ اکاؤنٹ بلاک ہے
+This account is blocked until {s}|यह अकाउंट {s} तक ब्लॉक है|এই অ্যাকাউন্ট {s} পর্যন্ত ব্লক|هذا الحساب محظور حتى {s}|Ce compte est bloqué jusqu'au {s}|Akun ini diblokir sampai {s}|یہ اکاؤنٹ {s} تک بلاک ہے
+This account is blocked: {s}|यह अकाउंट ब्लॉक है: {s}|এই অ্যাকাউন্ট ব্লক করা: {s}|هذا الحساب محظور: {s}|Ce compte est bloqué : {s}|Akun ini diblokir: {s}|یہ اکاؤنٹ بلاک ہے: {s}
+No video files yet. Wait for the video to load, then try again.|अभी वीडियो फ़ाइल नहीं है। वीडियो लोड होने दें, फिर कोशिश करें।|এখনো ফাইল আসেনি। ভিডিও লোড হলে আবার চেষ্টা করুন।|لا ملفات فيديو بعد. انتظر تحميل الفيديو ثم حاول.|Pas encore de fichier. Attendez le chargement puis réessayez.|Belum ada file. Tunggu video dimuat, lalu coba lagi.|ابھی ویڈیو فائل نہیں۔ ویڈیو لوڈ ہونے دیں، پھر کوشش کریں۔
+You're offline|आप ऑफ़लाइन हैं|আপনার নেট নেই|أنت غير متصل|Vous êtes hors ligne|Anda offline|آپ آف لائن ہیں
+Connect to the internet to browse and stream. Your downloads still play.|देखने के लिए इंटरनेट चालू करें। डाउनलोड किए वीडियो चलेंगे।|দেখতে নেট চালু করুন। ডাউনলোড করা ভিডিও চলবে।|اتصل بالإنترنت للتصفح والمشاهدة. تنزيلاتك ما زالت تعمل.|Connectez-vous pour naviguer et regarder. Vos téléchargements restent lisibles.|Sambungkan internet untuk menonton. Unduhan Anda tetap bisa diputar.|دیکھنے کے لیے انٹرنیٹ چلائیں۔ ڈاؤن لوڈ شدہ ویڈیوز چلیں گی۔
+Account|अकाउंट|অ্যাকাউন্ট|الحساب|Compte|Akun|اکاؤنٹ
+Sign in|साइन इन|সাইন ইন|تسجيل الدخول|Se connecter|Masuk|سائن ان
+Sign out|साइन आउट|সাইন আউট|تسجيل الخروج|Se déconnecter|Keluar|سائن آؤٹ
+Your list,\non every phone.|आपकी लिस्ट,\nहर फ़ोन पर।|আপনার লিস্ট,\nসব ফোনে।|قائمتك،\nعلى كل هاتف.|Votre liste,\nsur tous vos téléphones.|Daftar Anda,\ndi semua ponsel.|آپ کی فہرست،\nہر فون پر۔
+Sign in to keep My List and your watch progress safe, even if you change phones.|फ़ोन बदलने पर भी लिस्ट और प्रगति सुरक्षित रखने के लिए साइन इन करें।|ফোন বদলালেও লিস্ট আর দেখার হিসাব ঠিক রাখতে সাইন ইন করুন।|سجّل الدخول لحفظ قائمتك وتقدمك حتى لو غيّرت هاتفك.|Connectez-vous pour garder votre liste et votre progression, même en changeant de téléphone.|Masuk agar daftar dan progres Anda aman walau ganti ponsel.|فون بدلنے پر بھی فہرست اور پیش رفت محفوظ رکھنے کے لیے سائن ان کریں۔
+Continue with email|ईमेल से जारी रखें|ইমেইল দিয়ে ঢুকুন|المتابعة بالبريد|Continuer par e-mail|Lanjut dengan email|ای میل سے جاری رکھیں
+Continue with Google|Google से जारी रखें|Google দিয়ে ঢুকুন|المتابعة عبر Google|Continuer avec Google|Lanjut dengan Google|Google سے جاری رکھیں
+Continue as Guest|मेहमान के रूप में जारी रखें|গেস্ট হিসেবে ঢুকুন|المتابعة كضيف|Continuer en invité|Lanjut sebagai Tamu|مہمان کے طور پر جاری رکھیں
+A guest's list stays on this phone only.|मेहमान की लिस्ट सिर्फ़ इसी फ़ोन पर रहती है।|গেস্টের লিস্ট শুধু এই ফোনেই থাকে।|قائمة الضيف تبقى على هذا الهاتف فقط.|La liste d'un invité reste sur ce téléphone.|Daftar tamu hanya ada di ponsel ini.|مہمان کی فہرست صرف اسی فون پر رہتی ہے۔
+Make your account|अपना अकाउंट बनाएं|অ্যাকাউন্ট বানান|أنشئ حسابك|Créez votre compte|Buat akun Anda|اپنا اکاؤنٹ بنائیں
+Welcome back|फिर से स्वागत है|আবার স্বাগতম|مرحبًا بعودتك|Bon retour|Selamat datang kembali|خوش آمدید
+It takes one minute.|एक मिनट लगेगा।|এক মিনিট লাগবে।|يستغرق دقيقة واحدة.|Cela prend une minute.|Hanya satu menit.|ایک منٹ لگے گا۔
+Sign in to pick up where you stopped.|जहां छोड़ा था वहीं से देखने के लिए साइन इन करें।|যেখানে থেমেছিলেন সেখান থেকে দেখতে সাইন ইন করুন।|سجّل الدخول للمتابعة من حيث توقفت.|Connectez-vous pour reprendre où vous étiez.|Masuk untuk melanjutkan dari terakhir kali.|جہاں چھوڑا تھا وہیں سے دیکھنے کے لیے سائن ان کریں۔
+New account|नया अकाउंट|নতুন অ্যাকাউন্ট|حساب جديد|Nouveau compte|Akun baru|نیا اکاؤنٹ
+Your name|आपका नाम|আপনার নাম|اسمك|Votre nom|Nama Anda|آپ کا نام
+Name|नाम|নাম|الاسم|Nom|Nama|نام
+Email|ईमेल|ইমেইল|البريد الإلكتروني|E-mail|Email|ای میل
+Password|पासवर्ड|পাসওয়ার্ড|كلمة المرور|Mot de passe|Kata sandi|پاس ورڈ
+Forgot password?|पासवर्ड भूल गए?|পাসওয়ার্ড ভুলে গেছেন?|نسيت كلمة المرور؟|Mot de passe oublié ?|Lupa kata sandi?|پاس ورڈ بھول گئے؟
+Change password|पासवर्ड बदलें|পাসওয়ার্ড বদলান|تغيير كلمة المرور|Changer le mot de passe|Ubah kata sandi|پاس ورڈ بدلیں
+Wrong email or password|ईमेल या पासवर्ड ग़लत है|ইমেইল বা পাসওয়ার্ড ভুল|البريد أو كلمة المرور غير صحيحة|E-mail ou mot de passe incorrect|Email atau kata sandi salah|ای میل یا پاس ورڈ غلط ہے
+This email already has an account. Use Sign in.|इस ईमेल का अकाउंट पहले से है। साइन इन करें।|এই ইমেইলে আগেই অ্যাকাউন্ট আছে। সাইন ইন করুন।|هذا البريد لديه حساب. استخدم تسجيل الدخول.|Cet e-mail a déjà un compte. Connectez-vous.|Email ini sudah punya akun. Silakan masuk.|اس ای میل کا اکاؤنٹ پہلے سے ہے۔ سائن ان کریں۔
+Check the email address|ईमेल पता जांचें|ইমেইলটা ঠিক আছে কিনা দেখুন|تحقق من البريد الإلكتروني|Vérifiez l'adresse e-mail|Periksa alamat email|ای میل پتہ چیک کریں
+Use at least 6 characters for the password|पासवर्ड में कम से कम 6 अक्षर रखें|পাসওয়ার্ডে কমপক্ষে ৬টা অক্ষর দিন|استخدم 6 أحرف على الأقل|Au moins 6 caractères pour le mot de passe|Gunakan minimal 6 karakter|پاس ورڈ میں کم از کم 6 حروف رکھیں
+Check the internet and try again|इंटरनेट देखें और फिर कोशिश करें|নেট দেখে আবার চেষ্টা করুন|تحقق من الإنترنت وحاول مجددًا|Vérifiez Internet et réessayez|Periksa internet dan coba lagi|انٹرنیٹ دیکھیں اور دوبارہ کوشش کریں
+Couldn't sign in. Try again.|साइन इन नहीं हुआ। फिर कोशिश करें।|সাইন ইন হয়নি। আবার চেষ্টা করুন।|تعذر تسجيل الدخول. حاول مجددًا.|Connexion impossible. Réessayez.|Gagal masuk. Coba lagi.|سائن ان نہیں ہوا۔ دوبارہ کوشش کریں۔
+Signed in|साइन इन हो गया|সাইন ইন হয়েছে|تم تسجيل الدخول|Connecté|Berhasil masuk|سائن ان ہو گیا
+Everything is saved|सब सेव है|সব সেভ আছে|كل شيء محفوظ|Tout est enregistré|Semua tersimpan|سب محفوظ ہے
+Save now|अभी सेव करें|এখনই সেভ করুন|احفظ الآن|Enregistrer maintenant|Simpan sekarang|ابھی محفوظ کریں
+Save|सेव करें|সেভ করুন|حفظ|Enregistrer|Simpan|محفوظ کریں
+Your phones|आपके फ़ोन|আপনার ফোনগুলো|هواتفك|Vos téléphones|Ponsel Anda|آپ کے فون
+This phone|यह फ़ोन|এই ফোন|هذا الهاتف|Ce téléphone|Ponsel ini|یہ فون
+Active now|अभी चालू|এখন চালু|نشط الآن|Actif|Aktif sekarang|ابھی فعال
+Delete account|अकाउंट हटाएं|অ্যাকাউন্ট মুছুন|حذف الحساب|Supprimer le compte|Hapus akun|اکاؤنٹ حذف کریں
+Not now|अभी नहीं|এখন না|ليس الآن|Pas maintenant|Nanti saja|ابھی نہیں
+Profile photo|प्रोफ़ाइल फ़ोटो|প্রোফাইল ছবি|صورة الملف|Photo de profil|Foto profil|پروفائل تصویر
+Choose from gallery|गैलरी से चुनें|গ্যালারি থেকে নিন|اختر من المعرض|Choisir dans la galerie|Pilih dari galeri|گیلری سے چنیں
+Remove photo|फ़ोटो हटाएं|ছবি সরান|إزالة الصورة|Retirer la photo|Hapus foto|تصویر ہٹائیں
+Copy|कॉपी|কপি|نسخ|Copier|Salin|کاپی
+ID copied|ID कॉपी हो गई|ID কপি হয়েছে|تم نسخ المعرّف|ID copié|ID disalin|ID کاپی ہو گئی
+Get Premium|Premium लें|Premium নিন|احصل على Premium|Obtenir Premium|Dapatkan Premium|Premium حاصل کریں
+Have a code?|कोड है?|কোড আছে?|لديك رمز؟|Vous avez un code ?|Punya kode?|کوڈ ہے؟
+I have a code|मेरे पास कोड है|আমার কোড আছে|لدي رمز|J'ai un code|Saya punya kode|میرے پاس کوڈ ہے
+I have my code|मेरे पास कोड है|আমার কোড আছে|لدي رمزي|J'ai mon code|Saya punya kodenya|میرے پاس کوڈ ہے
+Enter your code|अपना कोड डालें|আপনার কোড দিন|أدخل رمزك|Entrez votre code|Masukkan kode|اپنا کوڈ ڈالیں
+Enter the full code|पूरा कोड डालें|পুরো কোড দিন|أدخل الرمز كاملاً|Entrez le code complet|Masukkan kode lengkap|پورا کوڈ ڈالیں
+Turn it on|चालू करें|চালু করুন|تفعيل|Activer|Aktifkan|آن کریں
+Invite a friend|दोस्त को बुलाएं|বন্ধুকে আমন্ত্রণ দিন|ادعُ صديقًا|Inviter un ami|Undang teman|دوست کو بلائیں
+Your plan|आपका प्लान|আপনার প্ল্যান|خطتك|Votre formule|Paket Anda|آپ کا پلان
+See the plans|प्लान देखें|প্ল্যান দেখুন|عرض الخطط|Voir les formules|Lihat paket|پلان دیکھیں
+where available|जहां उपलब्ध हो|যেখানে আছে|حيثما توفر|si disponible|jika tersedia|جہاں دستیاب ہو
+downloads at once|एक साथ डाउनलोड|একসাথে ডাউনলোড|تنزيلات معًا|téléchargements à la fois|unduhan sekaligus|ایک ساتھ ڈاؤن لوڈ
+{n} months|{n} महीने|{n} মাস|{n} أشهر|{n} mois|{n} bulan|{n} مہینے
+Maybe later|बाद में|পরে দেখব|لاحقًا|Plus tard|Nanti saja|بعد میں
+Later|बाद में|পরে|لاحقًا|Plus tard|Nanti|بعد میں
+OK|ठीक है|ঠিক আছে|حسنًا|OK|OK|ٹھیک ہے
+Close|बंद करें|বন্ধ করুন|إغلاق|Fermer|Tutup|بند کریں
+Ad|विज्ञापन|বিজ্ঞাপন|إعلان|Pub|Iklan|اشتہار
+Skip|छोड़ें|বাদ দিন|تخطي|Passer|Lewati|چھوڑیں
+Skip in {n}|{n} में छोड़ें|{n} সেকেন্ড পরে বাদ|تخطي بعد {n}|Passer dans {n}|Lewati dalam {n}|{n} میں چھوڑیں
+Remove ads with Premium|Premium से विज्ञापन हटाएं|Premium নিলে বিজ্ঞাপন থাকবে না|أزل الإعلانات مع Premium|Sans pub avec Premium|Hapus iklan dengan Premium|Premium سے اشتہار ہٹائیں
+Update required|अपडेट ज़रूरी है|আপডেট করতেই হবে|التحديث مطلوب|Mise à jour requise|Perlu pembaruan|اپ ڈیٹ ضروری ہے
+New update available|नया अपडेट आया है|নতুন আপডেট এসেছে|يتوفر تحديث جديد|Nouvelle mise à jour|Pembaruan tersedia|نئی اپ ڈیٹ دستیاب
+What's new|नया क्या है|নতুন কী আছে|ما الجديد|Nouveautés|Yang baru|نیا کیا ہے
+Your downloads, My List and settings are kept.|आपके डाउनलोड, लिस्ट और सेटिंग बनी रहेंगी।|ডাউনলোড, লিস্ট আর সেটিংস সব থাকবে।|تبقى تنزيلاتك وقائمتك وإعداداتك.|Vos téléchargements, liste et réglages sont conservés.|Unduhan, daftar, dan pengaturan tetap ada.|آپ کے ڈاؤن لوڈ، فہرست اور ترتیبات رہیں گی۔
+Update now|अभी अपडेट करें|এখনই আপডেট করুন|حدّث الآن|Mettre à jour|Perbarui sekarang|ابھی اپ ڈیٹ کریں
+Update in browser|ब्राउज़र से अपडेट करें|ব্রাউজার দিয়ে আপডেট|التحديث من المتصفح|Mettre à jour via le navigateur|Perbarui di browser|براؤزر سے اپ ڈیٹ
+Forgot PIN?|PIN भूल गए?|PIN ভুলে গেছেন?|نسيت الرمز؟|PIN oublié ?|Lupa PIN?|PIN بھول گئے؟
+Enter your PIN|अपना PIN डालें|আপনার PIN দিন|أدخل رمزك|Entrez votre PIN|Masukkan PIN|اپنا PIN ڈالیں
+Create a 4-digit PIN to lock 18+ content|18+ लॉक करने के लिए 4 अंकों का PIN बनाएं|18+ বন্ধ রাখতে ৪ সংখ্যার PIN বানান|أنشئ رمزًا من 4 أرقام لقفل محتوى 18+|Créez un PIN à 4 chiffres pour verrouiller le 18+|Buat PIN 4 digit untuk mengunci konten 18+|18+ لاک کرنے کے لیے 4 ہندسوں کا PIN بنائیں
+Enter the same PIN again to confirm|पक्का करने के लिए वही PIN फिर डालें|একই PIN আবার দিন|أدخل الرمز نفسه للتأكيد|Entrez à nouveau le même PIN|Masukkan PIN yang sama lagi|تصدیق کے لیے وہی PIN دوبارہ ڈالیں
+Wrong PIN|ग़लत PIN|PIN ভুল|رمز خاطئ|PIN incorrect|PIN salah|غلط PIN
+PINs didn't match. Start again.|PIN मेल नहीं खाए। फिर से करें।|PIN মেলেনি। আবার শুরু করুন।|الرمزان غير متطابقين. ابدأ من جديد.|Les PIN ne correspondent pas. Recommencez.|PIN tidak cocok. Ulangi.|PIN میل نہیں کھائے۔ دوبارہ شروع کریں۔
+Run speed test|स्पीड टेस्ट करें|স্পিড টেস্ট করুন|اختبر السرعة|Tester le débit|Tes kecepatan|اسپیڈ ٹیسٹ کریں
+Test again|फिर टेस्ट करें|আবার টেস্ট করুন|اختبر مجددًا|Retester|Tes lagi|دوبارہ ٹیسٹ کریں
+Data used by Cinedor|Cinedor का डेटा इस्तेमाल|Cinedor কত ডেটা নিয়েছে|البيانات التي استخدمها Cinedor|Données utilisées par Cinedor|Data yang dipakai Cinedor|Cinedor کا استعمال کردہ ڈیٹا
+Upload|अपलोड|আপলোড|رفع|Envoi|Unggah|اپ لوڈ
+Wi-Fi|Wi-Fi|Wi-Fi|Wi-Fi|Wi-Fi|Wi-Fi|Wi-Fi
+Mobile data|मोबाइल डेटा|মোবাইল ডেটা|بيانات الهاتف|Données mobiles|Data seluler|موبائل ڈیٹا
+Connected|कनेक्टेड|সংযুক্ত|متصل|Connecté|Terhubung|منسلک
+No Reels Available|अभी कोई शॉर्ट नहीं|এখন কোনো শর্টস নেই|لا مقاطع متاحة|Aucun short|Tidak Ada Reels|کوئی شارٹ نہیں
+Watch Full|पूरा देखें|পুরোটা দেখুন|شاهد كاملاً|Voir en entier|Tonton Penuh|پورا دیکھیں
+Free songs · search · favourites|फ़्री गाने · खोज · पसंदीदा|ফ্রি গান · খোঁজ · পছন্দ|أغانٍ مجانية · بحث · مفضلة|Chansons gratuites · recherche · favoris|Lagu gratis · cari · favorit|مفت گانے · تلاش · پسندیدہ
+Favourites|पसंदीदा|পছন্দের|المفضلة|Favoris|Favorit|پسندیدہ
+Recent|हाल के|সাম্প্রতিক|الأخيرة|Récents|Terakhir|حالیہ
+Search songs or artists|गाने या कलाकार खोजें|গান বা শিল্পী খুঁজুন|ابحث عن أغانٍ أو فنانين|Chansons ou artistes|Cari lagu atau artis|گانے یا فنکار تلاش کریں
+Free songs|फ़्री गाने|ফ্রি গান|أغانٍ مجانية|Chansons gratuites|Lagu gratis|مفت گانے
+Top songs|टॉप गाने|সেরা গান|أفضل الأغاني|Top chansons|Lagu teratas|ٹاپ گانے
+Trending this week|इस हफ़्ते ट्रेंडिंग|এই সপ্তাহের ট্রেন্ডিং|رائج هذا الأسبوع|Tendances de la semaine|Tren minggu ini|اس ہفتے ٹرینڈنگ
+Play all|सब चलाएं|সব চালান|تشغيل الكل|Tout lire|Putar semua|سب چلائیں
+{n} songs|{n} गाने|{n}টি গান|{n} أغنية|{n} chansons|{n} lagu|{n} گانے
+Up next|आगे|এরপর|التالي|À suivre|Berikutnya|اگلا
+Searching…|खोज रहे हैं…|খোঁজা হচ্ছে…|جارٍ البحث…|Recherche…|Mencari…|تلاش جاری…
+Added "{s}" to My List|"{s}" लिस्ट में जोड़ा गया|"{s}" লিস্টে রাখা হয়েছে|أُضيف "{s}" إلى قائمتي|« {s} » ajouté à ma liste|"{s}" ditambahkan ke Daftar Saya|"{s}" فہرست میں شامل ہو گئی
+Removed from My List|लिस्ट से हटाया गया|লিস্ট থেকে সরানো হয়েছে|أُزيل من قائمتي|Retiré de ma liste|Dihapus dari Daftar Saya|فہرست سے ہٹا دیا گیا
+Watch history cleared|इतिहास मिटा दिया गया|দেখার ইতিহাস মোছা হয়েছে|تم مسح السجل|Historique effacé|Riwayat dihapus|تاریخ مٹا دی گئی
+Reminder set for {s}|{s} का रिमाइंडर लगा|{s}: মনে করিয়ে দেওয়া হবে|تم ضبط تذكير: {s}|Rappel activé : {s}|Pengingat dipasang: {s}|{s} کی یاد دہانی لگ گئی
+Reminder removed|रिमाइंडर हटाया गया|রিমাইন্ডার সরানো হয়েছে|أُزيل التذكير|Rappel retiré|Pengingat dihapus|یاد دہانی ہٹا دی گئی
+This movie has no video on Cinedor right now. Please try again later.|इस फ़िल्म का वीडियो अभी नहीं है। बाद में कोशिश करें।|এই মুভির ভিডিও এখন নেই। পরে আবার চেষ্টা করুন।|لا فيديو لهذا الفيلم الآن. حاول لاحقًا.|Pas de vidéo pour ce film pour le moment. Réessayez plus tard.|Film ini belum ada videonya. Coba lagi nanti.|اس فلم کی ویڈیو ابھی نہیں ہے۔ بعد میں کوشش کریں۔
+S{n} E{n} has no video on Cinedor right now. Try another episode.|S{n} E{n} का वीडियो अभी नहीं है। दूसरा एपिसोड देखें।|S{n} E{n}-এর ভিডিও এখন নেই। অন্য পর্ব দেখুন।|لا فيديو لـ S{n} E{n} الآن. جرّب حلقة أخرى.|Pas de vidéo pour S{n} E{n}. Essayez un autre épisode.|S{n} E{n} belum ada videonya. Coba episode lain.|S{n} E{n} کی ویڈیو ابھی نہیں۔ دوسری قسط دیکھیں۔
+This language isn't available right now|यह भाषा अभी उपलब्ध नहीं है|এই ভাষাটা এখন নেই|هذه اللغة غير متاحة الآن|Cette langue n'est pas disponible|Bahasa ini belum tersedia|یہ زبان ابھی دستیاب نہیں
+Switching server to {s}…|सर्वर बदल रहे हैं: {s}…|সার্ভার বদলানো হচ্ছে: {s}…|جارٍ التبديل إلى {s}…|Changement de serveur : {s}…|Beralih ke {s}…|سرور بدل رہا ہے: {s}…
+Under maintenance|मरम्मत चल रही है|কাজ চলছে|تحت الصيانة|En maintenance|Sedang pemeliharaan|مرمت جاری ہے
+Please come back in a little while.|कृपया थोड़ी देर बाद आएं।|একটু পরে আবার আসুন।|يرجى العودة بعد قليل.|Revenez dans un moment.|Silakan kembali sebentar lagi.|براہ کرم تھوڑی دیر بعد آئیں۔
+Allow|अनुमति दें|অনুমতি দিন|سماح|Autoriser|Izinkan|اجازت دیں
+New chat|नई चैट|নতুন চ্যাট|محادثة جديدة|Nouvelle discussion|Obrolan baru|نئی چیٹ
+{s} • {n} titles|{s} • {n} टाइटल|{s} • {n}টি|{s} • {n}|{s} • {n} titres|{s} • {n} judul|{s} • {n} ٹائٹل
+Korean dramas|कोरियाई ड्रामा|কোরিয়ান ড্রামা|دراما كورية|Dramas coréens|Drama Korea|کوریائی ڈرامے
+Chinese dramas|चीनी ड्रामा|চাইনিজ ড্রামা|دراما صينية|Dramas chinois|Drama Tiongkok|چینی ڈرامے
+Bangladesh|बांग्लादेश|বাংলাদেশ|بنغلاديش|Bangladesh|Bangladesh|بنگلہ دیش
+News|समाचार|খবর|أخبار|Infos|Berita|خبریں
+Entertainment|मनोरंजन|বিনোদন|ترفيه|Divertissement|Hiburan|تفریح
+Kids|बच्चे|ছোটদের|أطفال|Enfants|Anak|بچے
+Sci-Fi|साइंस फ़िक्शन|কল্পবিজ্ঞান|خيال علمي|Science-fiction|Fiksi ilmiah|سائنس فکشن
+Teen Romance|टीन रोमांस|কিশোর প্রেম|رومانسية شبابية|Romance ado|Romansa Remaja|نوجوان رومانس
+Superhero Series|सुपरहीरो सीरीज़|সুপারহিরো সিরিজ|مسلسلات الأبطال الخارقين|Séries de super-héros|Serial Superhero|سپر ہیرو سیریز
+Epic Fantasy|महान फ़ैंटेसी|মহাকাব্যিক ফ্যান্টাসি|خيال ملحمي|Fantasy épique|Fantasi Epik|عظیم فینٹسی
+Every quality is open right now|अभी सभी क्वालिटी खुली हैं|এখন সব কোয়ালিটি খোলা আছে|كل الجودات مفتوحة الآن|Toutes les qualités sont ouvertes|Semua kualitas terbuka sekarang|ابھی تمام کوالٹی کھلی ہیں
+Yours for good|हमेशा के लिए आपका|সারা জীবনের জন্য আপনার|لك إلى الأبد|À vous pour toujours|Milik Anda selamanya|ہمیشہ کے لیے آپ کا
+Yours until {s}|{s} तक आपका|{s} পর্যন্ত আপনার|لك حتى {s}|À vous jusqu'au {s}|Berlaku sampai {s}|{s} تک آپ کا
+৳{n}, paid once|৳{n}, सिर्फ़ एक बार|৳{n}, একবারই দিতে হবে|৳{n}، دفعة واحدة|৳{n}, paiement unique|৳{n}, sekali bayar|৳{n}، صرف ایک بار
+৳{n} a month|৳{n} महीना|মাসে ৳{n}|৳{n} شهريًا|৳{n} par mois|৳{n} per bulan|৳{n} ماہانہ
+No ads, and a Fan Card in its own colour|बिना विज्ञापन, और अपने रंग का Fan Card|বিজ্ঞাপন নেই, আর আলাদা রঙের Fan Card|بلا إعلانات، مع بطاقة بلون خاص|Sans pub, avec une Fan Card à sa couleur|Tanpa iklan, dan Fan Card berwarna khusus|بغیر اشتہار، اور اپنے رنگ کا Fan Card
+Add more days|और दिन जोड़ें|আরো দিন বাড়ান|أضف أيامًا|Ajouter des jours|Tambah hari|مزید دن شامل کریں
+Get {s}|{s} लें|{s} নিন|احصل على {s}|Obtenir {s}|Dapatkan {s}|{s} لیں
+Invite a friend, both get {n} days|दोस्त को बुलाएं, दोनों को {n} दिन|বন্ধুকে ডাকুন, দুজনেই {n} দিন পাবেন|ادعُ صديقًا، ولكل منكما {n} أيام|Invitez un ami, {n} jours chacun|Undang teman, sama-sama dapat {n} hari|دوست کو بلائیں، دونوں کو {n} دن
+Use it here|यहां इस्तेमाल करें|এই ফোনে চালান|استخدمه هنا|L'utiliser ici|Pakai di sini|یہاں استعمال کریں
+Paid once. It works for as long as Cinedor does.|एक बार दें। जब तक Cinedor है, चलेगा।|একবার দিলেই হবে। যতদিন Cinedor আছে, চলবে।|دفعة واحدة، ويعمل ما دام Cinedor يعمل.|Payé une fois. Valable tant que Cinedor existe.|Sekali bayar. Berlaku selama Cinedor ada.|ایک بار دیں۔ جب تک Cinedor ہے، چلے گا۔
+Paid once for the time you choose. It never renews by itself.|चुने समय के लिए एक बार दें। अपने आप दोबारा नहीं कटेगा।|যত মাস বাছবেন তার জন্য একবার দেবেন। নিজে থেকে আর টাকা কাটবে না।|دفعة واحدة للمدة التي تختارها، ولا يتجدد تلقائيًا.|Payé une fois pour la durée choisie. Aucun renouvellement automatique.|Sekali bayar untuk masa yang dipilih. Tidak diperpanjang otomatis.|منتخب مدت کے لیے ایک بار دیں۔ خود بخود تجدید نہیں ہوگی۔
+1. Send ৳{n} with Send Money|1. Send Money से ৳{n} भेजें|১. Send Money করে ৳{n} পাঠান|1. أرسل ৳{n} عبر Send Money|1. Envoyez ৳{n} avec Send Money|1. Kirim ৳{n} lewat Send Money|1. Send Money سے ৳{n} بھیجیں
+2. Send us the payment screenshot|2. पेमेंट का स्क्रीनशॉट भेजें|২. টাকা পাঠানোর স্ক্রিনশট আমাদের দিন|2. أرسل لنا صورة الدفع|2. Envoyez-nous la capture du paiement|2. Kirim tangkapan layar pembayaran|2. ادائیگی کا اسکرین شاٹ بھیجیں
+2. Send us the payment screenshot and your card number|2. पेमेंट का स्क्रीनशॉट और कार्ड नंबर भेजें|২. টাকা পাঠানোর স্ক্রিনশট আর কার্ড নাম্বার দিন|2. أرسل صورة الدفع ورقم بطاقتك|2. Envoyez la capture du paiement et votre numéro de carte|2. Kirim tangkapan layar pembayaran dan nomor kartu|2. ادائیگی کا اسکرین شاٹ اور کارڈ نمبر بھیجیں
+Card number|कार्ड नंबर|কার্ড নাম্বার|رقم البطاقة|Numéro de carte|Nomor kartu|کارڈ نمبر
+Send it now|अभी भेजें|এখনই পাঠান|أرسل الآن|Envoyer|Kirim sekarang|ابھی بھیجیں
+3. We send you a code. Enter it here.|3. हम कोड भेजेंगे। उसे यहां डालें।|৩. আমরা একটা কোড দেব। এখানে লিখুন।|3. نرسل لك رمزًا. أدخله هنا.|3. Nous vous envoyons un code. Entrez-le ici.|3. Kami kirim kode. Masukkan di sini.|3. ہم کوڈ بھیجیں گے۔ اسے یہاں ڈالیں۔
+Yes, change my plan|हां, प्लान बदलें|হ্যাঁ, প্ল্যান বদলান|نعم، غيّر خطتي|Oui, changer ma formule|Ya, ganti paket|جی، پلان بدلیں
+4K comes with Pro|4K Pro के साथ आता है|4K পেতে Pro লাগবে|دقة 4K مع Pro|La 4K est incluse avec Pro|4K tersedia di Pro|4K Pro کے ساتھ آتا ہے
+2K and 4K come with a plan|2K और 4K प्लान के साथ आते हैं|2K আর 4K পেতে প্ল্যান লাগবে|2K و 4K مع خطة|2K et 4K avec une formule|2K dan 4K tersedia dengan paket|2K اور 4K پلان کے ساتھ آتے ہیں
+{n} options · tap one to switch|{n} विकल्प · बदलने के लिए टैप करें|{n}টা আছে · বদলাতে চাপুন|{n} خيارات · اضغط للتبديل|{n} options · touchez pour changer|{n} pilihan · ketuk untuk ganti|{n} اختیارات · بدلنے کے لیے ٹیپ کریں
+Share Cinedor|Cinedor शेयर करें|Cinedor শেয়ার করুন|شارك Cinedor|Partager Cinedor|Bagikan Cinedor|Cinedor شیئر کریں
+Join our Telegram channel|हमारे Telegram चैनल से जुड़ें|আমাদের Telegram চ্যানেলে যোগ দিন|انضم إلى قناتنا على تيليجرام|Rejoignez notre chaîne Telegram|Gabung kanal Telegram kami|ہمارے ٹیلیگرام چینل میں شامل ہوں
+Visit our Facebook page|हमारा Facebook पेज देखें|আমাদের Facebook পেজ দেখুন|زر صفحتنا على فيسبوك|Voir notre page Facebook|Kunjungi halaman Facebook kami|ہمارا فیس بک پیج دیکھیں
+This video can only be streamed, it has no file to save.|यह वीडियो सिर्फ़ देखा जा सकता है, सेव नहीं हो सकता।|এই ভিডিও শুধু দেখা যায়, ডাউনলোডের ফাইল নেই।|هذا الفيديو للمشاهدة فقط ولا ملف للحفظ.|Cette vidéo se regarde en ligne, sans fichier à enregistrer.|Video ini hanya bisa ditonton, tidak ada filenya.|یہ ویڈیو صرف دیکھی جا سکتی ہے، محفوظ نہیں ہو سکتی۔
+Style|स्टाइल|স্টাইল|النمط|Style|Gaya|انداز
+Source|सोर्स|সোর্স|المصدر|Source|Sumber|سورس
+Web player|वेब प्लेयर|ওয়েব প্লেয়ার|مشغل ويب|Lecteur web|Pemutar web|ویب پلیئر
+Language not given|भाषा नहीं लिखी|ভাষা লেখা নেই|اللغة غير مذكورة|Langue non précisée|Bahasa tidak disebut|زبان نہیں لکھی
+{n} files|{n} फ़ाइलें|{n}টি ফাইল|{n} ملفات|{n} fichiers|{n} file|{n} فائلیں
+1 file|1 फ़ाइल|১টি ফাইল|ملف واحد|1 fichier|1 file|1 فائل
+{n} of {n} selected|{n} / {n} चुने गए|{n} / {n} বাছা হয়েছে|{n} / {n} محدد|{n} / {n} choisis|{n} / {n} dipilih|{n} / {n} منتخب
+Saved from its own page|अपने पेज से सेव होती है|নিজের পেজ থেকে সেভ হয়|يُحفظ من صفحته|Enregistré depuis sa page|Disimpan dari halamannya|اپنے پیج سے محفوظ ہوتی ہے
+Auto · {s}|ऑटो · {s}|অটো · {s}|تلقائي · {s}|Auto · {s}|Otomatis · {s}|آٹو · {s}
+{n} downloading · No {s} for {s}|{n} डाउनलोड हो रहे हैं · {s} नहीं है: {s}|{n}টি ডাউনলোড হচ্ছে · {s} নেই: {s}|يجري تنزيل {n} · لا يوجد {s}: {s}|{n} en téléchargement · Pas de {s} : {s}|{n} diunduh · Tidak ada {s}: {s}|{n} ڈاؤن لوڈ ہو رہے ہیں · {s} نہیں: {s}
+No {s} for {s}|{s} नहीं है: {s}|{s} নেই: {s}|لا يوجد {s}: {s}|Pas de {s} : {s}|Tidak ada {s}: {s}|{s} نہیں: {s}
+App guide|ऐप गाइड|অ্যাপ গাইড|دليل التطبيق|Guide de l’app|Panduan aplikasi|ایپ گائیڈ
+The guide shows again on every page|गाइड हर पेज पर फिर दिखेगी|গাইড সব পেইজে আবার আসবে|سيظهر الدليل مجددًا في كل صفحة|Le guide s’affichera à nouveau sur chaque page|Panduan muncul lagi di setiap halaman|گائیڈ ہر صفحے پر دوبارہ آئے گی
+of {n}|{n} में से|{n}টার মধ্যে|من {n}|sur {n}|dari {n}|{n} میں سے
+Next one|अगला|পরেরটা|التالي|Suivant|Lanjut|اگلا
+Got it|समझ गया|বুঝছি|فهمت|Compris|Mengerti|سمجھ گیا
+Type the name of a film, a series or an actor.|फ़िल्म, सीरीज़ या कलाकार का नाम लिखें।|মুভি, সিরিজ বা নায়কের নাম লেখো।|اكتب اسم فيلم أو مسلسل أو ممثل.|Écrivez le nom d’un film, d’une série ou d’un acteur.|Ketik nama film, serial, atau aktor.|فلم، سیریز یا اداکار کا نام لکھیں۔
+Pick what you like|अपनी पसंद चुनें|যেটা দেখতে চাও|اختر ما تحب|Choisissez ce que vous aimez|Pilih yang kamu suka|اپنی پسند چنیں
+Movies, series, anime: each has its own page. Swipe sideways for more.|मूवी, सीरीज़, एनीमे: सबका अलग पेज है। और देखने के लिए किनारे खिसकाएँ।|মুভি, সিরিজ, অ্যানিমে, সব আলাদা করা আছে। পাশে টানলে আরো পাবা।|أفلام ومسلسلات وأنمي: لكل منها صفحة. اسحب جانبًا للمزيد.|Films, séries, anime : chacun a sa page. Glissez sur le côté pour en voir plus.|Film, serial, anime: masing-masing punya halaman. Geser ke samping untuk lainnya.|فلمیں، سیریز، اینیمے: سب کا الگ صفحہ ہے۔ مزید کے لیے سائیڈ پر کھسکائیں۔
+Channels for sports, news and drama.|खेल, ख़बर और नाटक के चैनल।|খেলা, খবর আর নাটকের চ্যানেল।|قنوات للرياضة والأخبار والدراما.|Des chaînes de sport, d’info et de séries.|Saluran olahraga, berita, dan drama.|کھیل، خبر اور ڈرامے کے چینل۔
+Your page|आपका पेज|তোমার পেইজ|صفحتك|Votre page|Halamanmu|آپ کا صفحہ
+Your list, downloads and settings are here.|आपकी लिस्ट, डाउनलोड और सेटिंग यहाँ हैं।|তোমার লিস্ট, ডাউনলোড আর সেটিংস সব এখানে।|قائمتك وتنزيلاتك وإعداداتك هنا.|Votre liste, vos téléchargements et vos réglages sont ici.|Daftar, unduhan, dan pengaturanmu ada di sini.|آپ کی فہرست، ڈاؤن لوڈز اور ترتیبات یہاں ہیں۔
+Pick the language and quality and keep it on your phone. Watch it without internet.|भाषा और क्वालिटी चुनकर फ़ोन में रखें। बिना इंटरनेट देखें।|ভাষা আর কোয়ালিটি বেছে ফোনে রাখো। ইন্টারনেট ছাড়াই দেখবা।|اختر اللغة والجودة واحفظه على هاتفك. شاهده دون إنترنت.|Choisissez la langue et la qualité, gardez-le sur votre téléphone et regardez sans internet.|Pilih bahasa dan kualitas, simpan di ponselmu. Tonton tanpa internet.|زبان اور کوالٹی چن کر فون میں رکھیں۔ انٹرنیٹ کے بغیر دیکھیں۔
+See the other languages of this title and pick yours.|इसकी दूसरी भाषाएँ देखें और अपनी चुनें।|আর কোন কোন ভাষায় আছে দেখো, নিজেরটা বেছে নাও।|شاهد اللغات الأخرى لهذا العنوان واختر لغتك.|Voyez les autres langues de ce titre et choisissez la vôtre.|Lihat bahasa lain untuk judul ini dan pilih milikmu.|اس کی دوسری زبانیں دیکھیں اور اپنی چنیں۔
+Keep it here to find it again later.|यहाँ रखें, बाद में आसानी से मिलेगा।|এখানে রাখলে পরে সহজে খুঁজে পাবা।|احفظه هنا لتجده لاحقًا.|Gardez-le ici pour le retrouver plus tard.|Simpan di sini agar mudah ditemukan nanti.|یہاں رکھیں، بعد میں آسانی سے ملے گا۔
+Find a channel|चैनल खोजें|চ্যানেল খোঁজো|ابحث عن قناة|Trouver une chaîne|Cari saluran|چینل تلاش کریں
+Type the name of a channel.|चैनल का नाम लिखें।|চ্যানেলের নাম লেখো।|اكتب اسم القناة.|Écrivez le nom d’une chaîne.|Ketik nama saluran.|چینل کا نام لکھیں۔
+Favourite channels|पसंद के चैनल|পছন্দের চ্যানেল|القنوات المفضلة|Chaînes préférées|Saluran favorit|پسند کے چینل
+Tap the heart and the channel stays on top.|दिल दबाएँ, चैनल सबसे ऊपर रहेगा।|হার্টে চাপ দিলে চ্যানেলটা সবার উপরে থাকবে।|اضغط على القلب لتبقى القناة في الأعلى.|Touchez le cœur et la chaîne reste en haut.|Ketuk hati dan saluran tetap di atas.|دل دبائیں، چینل سب سے اوپر رہے گا۔
+Everything you kept is here.|आपने जो रखा, सब यहाँ है।|যা যা রাখসো সব এখানে।|كل ما حفظته هنا.|Tout ce que vous avez gardé est ici.|Semua yang kamu simpan ada di sini.|آپ نے جو رکھا سب یہاں ہے۔
+All the films and episodes you downloaded are here.|डाउनलोड की हुई सारी फ़िल्में और एपिसोड यहाँ हैं।|নামানো সব মুভি আর এপিসোড এখানে পাবা।|كل الأفلام والحلقات التي نزّلتها هنا.|Tous les films et épisodes téléchargés sont ici.|Semua film dan episode yang kamu unduh ada di sini.|ڈاؤن لوڈ کی ہوئی سب فلمیں اور اقساط یہاں ہیں۔
+Change the theme, language and player here.|थीम, भाषा और प्लेयर यहाँ बदलें।|রং, ভাষা আর প্লেয়ার এখান থেকে বদলাও।|غيّر المظهر واللغة والمشغل هنا.|Changez ici le thème, la langue et le lecteur.|Ubah tema, bahasa, dan pemutar di sini.|تھیم، زبان اور پلیئر یہاں بدلیں۔
+Use your fingers|उँगलियों से चलाएँ|হাত দিয়েই সব হয়|استخدم أصابعك|Tout se fait au doigt|Pakai jarimu|انگلیوں سے چلائیں
+Brightness|रोशनी|আলো|السطوع|Luminosité|Kecerahan|روشنی
+Sound|आवाज़|সাউন্ড|الصوت|Son|Suara|آواز
+Slide up or down|ऊपर या नीचे खिसकाएँ|উপরে নিচে টানো|اسحب لأعلى أو لأسفل|Glissez vers le haut ou le bas|Geser ke atas atau bawah|اوپر یا نیچے کھسکائیں
+Back {n} seconds|{n} सेकंड पीछे|{n} সেকেন্ড পিছে|{n} ثوانٍ للخلف|Reculer de {n} s|Mundur {n} detik|{n} سیکنڈ پیچھے
+Forward {n} seconds|{n} सेकंड आगे|{n} সেকেন্ড আগে|{n} ثوانٍ للأمام|Avancer de {n} s|Maju {n} detik|{n} سیکنڈ آگے
+Tap twice|दो बार दबाएँ|দুইবার চাপ দাও|اضغط مرتين|Touchez deux fois|Ketuk dua kali|دو بار دبائیں
+Faster|तेज़|তাড়াতাড়ি|أسرع|Plus vite|Lebih cepat|تیز
+Press and hold|दबाकर रखें|চেপে ধরে রাখো|اضغط مطولًا|Appui long|Tekan dan tahan|دبا کر رکھیں
+Search films|फ़िल्म खोजें|সার্চ|ابحث عن فيلم|Rechercher un film|Cari film|فلم تلاش کریں
+Skip it|छोड़ें|বাদ দাও|تخطي|Passer|Lewati|چھوڑیں
+Only cartoons here. A child can't come out without your PIN.|यहाँ सिर्फ़ कार्टून हैं। आपके PIN के बिना बच्चा बाहर नहीं आ सकता।|এখানে শুধু কার্টুন। তোমার PIN ছাড়া বাচ্চা বাইর হইতে পারবে না।|هنا رسوم متحركة فقط. لا يخرج الطفل من دون رمز PIN الخاص بك.|Ici, que des dessins animés. Un enfant ne peut pas sortir sans votre code PIN.|Di sini hanya kartun. Anak tidak bisa keluar tanpa PIN Anda.|یہاں صرف کارٹون ہیں۔ آپ کے PIN کے بغیر بچہ باہر نہیں آ سکتا۔
+Tap a window|किसी खिड़की पर दबाएँ|জানালায় চাপ দাও|المس نافذة|Touchez une fenêtre|Ketuk jendela|کسی کھڑکی پر دبائیں
+A cartoon lives in every window. Tap one and it plays. More floors are further down.|हर खिड़की में एक कार्टून रहता है। दबाते ही चलता है। नीचे और मंज़िलें हैं।|একেক জানালায় একেক কার্টুন। চাপ দিলেই চলে। নিচে নামলে আরো তলা।|في كل نافذة رسوم متحركة. المس واحدة لتعمل. وفي الأسفل طوابق أخرى.|Un dessin animé habite chaque fenêtre. Touchez-en une et il démarre. D'autres étages sont plus bas.|Di setiap jendela ada kartun. Ketuk dan kartun diputar. Lantai lain ada di bawah.|ہر کھڑکی میں ایک کارٹون رہتا ہے۔ دباتے ہی چلتا ہے۔ نیچے اور منزلیں ہیں۔
+TV on the roof|छत पर टीवी|ছাদের টিভি|تلفاز على السطح|La télé sur le toit|TV di atap|چھت پر ٹی وی
+Cartoon channels, live all day.|कार्टून चैनल, पूरे दिन लाइव।|কার্টুনের চ্যানেল, সারাদিন লাইভ।|قنوات رسوم متحركة مباشرة طوال اليوم.|Des chaînes de dessins animés, en direct toute la journée.|Saluran kartun, langsung sepanjang hari.|کارٹون چینل، سارا دن لائیو۔
+Cinema hall|सिनेमा हॉल|মুভি হল|قاعة السينما|Cinéma|Bioskop|سینما ہال
+Cartoon films. Swipe sideways for more.|कार्टून फ़िल्में। और देखने के लिए बगल में खिसकाएँ।|কার্টুন মুভি। পাশে টানলে আরো আসে।|أفلام رسوم متحركة. اسحب جانبًا للمزيد.|Des films d'animation. Glissez sur le côté pour en voir plus.|Film kartun. Geser ke samping untuk lainnya.|کارٹون فلمیں۔ مزید کے لیے ایک طرف کھسکائیں۔
+The sun is the clock|सूरज ही घड़ी है|সূর্যটাই ঘড়ি|الشمس هي الساعة|Le soleil est l'horloge|Matahari adalah jam|سورج ہی گھڑی ہے
+It goes down as the time runs out. At night everybody sleeps and the videos stop.|समय कम होने पर यह ढलता है। रात होते ही सब सो जाते हैं और वीडियो रुक जाते हैं।|সময় কমলে সূর্য নামে। রাত হইলে সবাই ঘুমায়, ভিডিও বন্ধ হয়।|تغرب كلما نقص الوقت. وفي الليل ينام الجميع وتتوقف الفيديوهات.|Il descend quand le temps s'écoule. La nuit, tout le monde dort et les vidéos s'arrêtent.|Turun saat waktu habis. Malam hari semua tidur dan video berhenti.|وقت کم ہونے پر یہ ڈھلتا ہے۔ رات کو سب سو جاتے ہیں اور ویڈیو رک جاتی ہیں۔
+Find a cartoon|कार्टून खोजें|কার্টুন খোঁজো|ابحث عن رسوم متحركة|Trouver un dessin animé|Cari kartun|کارٹون تلاش کریں
+Type the name of a cartoon or a film.|कार्टून या फ़िल्म का नाम लिखें।|কার্টুন বা মুভির নাম লেখো।|اكتب اسم رسوم متحركة أو فيلم.|Tapez le nom d'un dessin animé ou d'un film.|Ketik nama kartun atau film.|کارٹون یا فلم کا نام لکھیں۔
+For parents|माता-पिता के लिए|মা-বাবার জন্য|للوالدين|Pour les parents|Untuk orang tua|والدین کے لیے
+With your PIN: set the time and the age, or leave Kids.|अपने PIN से: समय और उम्र चुनें, या Kids से बाहर आएँ।|PIN দিয়ে ঢুকলে সময় আর বয়স ঠিক করা যায়, Kids থেকে বাইরও হওয়া যায়।|برمز PIN: حدد الوقت والعمر، أو اخرج من Kids.|Avec votre PIN : réglez le temps et l'âge, ou quittez Kids.|Dengan PIN: atur waktu dan usia, atau keluar dari Kids.|اپنے PIN سے: وقت اور عمر چنیں، یا Kids سے باہر آئیں۔
+Big picture|बड़ी तस्वीर|বড় করে দেখো|صورة كبيرة|En grand|Layar besar|بڑی تصویر
+Tap the TV or turn the phone sideways.|टीवी पर दबाएँ या फ़ोन को आड़ा करें।|টিভিতে চাপ দাও, নাইলে ফোন কাত করো।|المس التلفاز أو أدر الهاتف جانبًا.|Touchez la télé ou tournez le téléphone.|Ketuk TV atau miringkan ponsel.|ٹی وی پر دبائیں یا فون کو آڑا کریں۔
+The remote|रिमोट|রিমোট|جهاز التحكم|La télécommande|Remote|ریموٹ
+Tap a face and that cartoon plays. Slide up for more.|किसी चेहरे पर दबाएँ, वही कार्टून चलेगा। और के लिए ऊपर खिसकाएँ।|মুখে চাপ দিলে ওই কার্টুন চলে। উপরে টানলে আরো আসে।|المس وجهًا لتشغيل رسومه. اسحب لأعلى للمزيد.|Touchez un visage et son dessin animé démarre. Glissez vers le haut pour en voir plus.|Ketuk wajah dan kartunnya diputar. Geser ke atas untuk lainnya.|کسی چہرے پر دبائیں، وہی کارٹون چلے گا۔ مزید کے لیے اوپر کھسکائیں۔
+Before, pause, next|पिछला, रोकें, अगला|আগেরটা, থামাও, পরেরটা|السابق، إيقاف، التالي|Avant, pause, après|Sebelumnya, jeda, berikutnya|پچھلا، روکیں، اگلا
+Next plays the following episode.|अगला दबाने पर अगला एपिसोड चलता है।|পরেরটায় চাপ দিলে পরের পর্ব চলে।|زر التالي يشغل الحلقة التالية.|« Après » lance l'épisode suivant.|Berikutnya memutar episode selanjutnya.|اگلا دبانے پر اگلی قسط چلتی ہے۔
+More films|और फ़िल्में|আরো মুভি|أفلام أخرى|Plus de films|Film lainnya|مزید فلمیں
+Everybody is asleep|सब सो रहे हैं|সবাই ঘুমাইতেসে|الجميع نائمون|Tout le monde dort|Semua sedang tidur|سب سو رہے ہیں
+Come back tomorrow|कल फिर आना|কালকে আবার আসো|عُد غدًا|Reviens demain|Datang lagi besok|کل پھر آنا
+Give more time|और समय दें|আরো সময় দাও|أعط وقتًا إضافيًا|Donner plus de temps|Beri waktu lagi|مزید وقت دیں
+How much more?|और कितना?|আর কতক্ষণ?|كم من الوقت؟|Combien de plus ?|Berapa lama lagi?|اور کتنا؟
+This one isn't playing now. Pick another one.|यह अभी नहीं चल रहा। कोई और चुनें।|এইটা এখন চলতেসে না। আরেকটায় চাপ দাও।|لا يعمل هذا الآن. اختر غيره.|Celui-ci ne marche pas maintenant. Choisis-en un autre.|Yang ini sedang tidak bisa diputar. Pilih yang lain.|یہ ابھی نہیں چل رہا۔ کوئی اور چنیں۔
+Back to the house|घर पर वापस|বাড়িতে ফিরো|العودة إلى البيت|Retour à la maison|Kembali ke rumah|گھر واپس
+Create a PIN for parents. A child can't leave Kids without it.|माता-पिता के लिए PIN बनाएँ। इसके बिना बच्चा Kids से बाहर नहीं आ सकता।|মা-বাবার একটা PIN বানাও। এইটা ছাড়া বাচ্চা Kids থেকে বাইর হইতে পারবে না।|أنشئ رمز PIN للوالدين. لا يخرج الطفل من Kids من دونه.|Créez un code PIN pour les parents. Sans lui, un enfant ne peut pas quitter Kids.|Buat PIN untuk orang tua. Tanpa PIN, anak tidak bisa keluar dari Kids.|والدین کے لیے PIN بنائیں۔ اس کے بغیر بچہ Kids سے باہر نہیں آ سکتا۔
+Time a day|रोज़ का समय|দিনে কতক্ষণ|الوقت في اليوم|Temps par jour|Waktu per hari|روز کا وقت
+{n} min watched today|आज {n} मिनट देखा|আজকে {n} মিনিট দেখসে|شوهد {n} دقيقة اليوم|{n} min regardées aujourd'hui|{n} menit ditonton hari ini|آج {n} منٹ دیکھا
+At the end it becomes night and the videos stop|समय पूरा होने पर रात हो जाती है और वीडियो रुक जाते हैं|সময় শেষ হইলে রাত হয়, ভিডিও বন্ধ হয়|في النهاية يحل الليل وتتوقف الفيديوهات|À la fin, la nuit tombe et les vidéos s'arrêtent|Di akhir, malam tiba dan video berhenti|وقت ختم ہونے پر رات ہو جاتی ہے اور ویڈیو رک جاتی ہیں
+Age|उम्र|বয়স|العمر|Âge|Usia|عمر
+{n} cartoons for this age|इस उम्र के लिए {n} कार्टून|এই বয়সের {n}টা কার্টুন|{n} من الرسوم لهذا العمر|{n} dessins animés pour cet âge|{n} kartun untuk usia ini|اس عمر کے لیے {n} کارٹون
+{n} to {n}|{n} से {n}|{n} থেকে {n}|من {n} إلى {n}|{n} à {n}|{n} sampai {n}|{n} سے {n}
+If a cartoon doesn't have it, it plays in another one|जिस कार्टून में यह नहीं है, वह दूसरी भाषा में चलेगा|যেই কার্টুনে এই ভাষা নাই, ওইটা অন্য ভাষায় চলবে|إن لم تتوفر، تعمل بلغة أخرى|S'il ne l'a pas, il passe dans une autre langue|Jika tidak ada, kartun diputar dalam bahasa lain|جس کارٹون میں یہ نہیں، وہ دوسری زبان میں چلے گا
+Show the guide|गाइड दिखाएँ|গাইড দেখাও|عرض الدليل|Voir le guide|Tampilkan panduan|گائیڈ دکھائیں
+The phone's Home button still works. Whoever opens Cinedor again comes back to Kids.|फ़ोन का Home बटन फिर भी काम करता है। Cinedor दोबारा खोलने पर Kids ही खुलेगा।|ফোনের Home বাটন কাজ করবেই। Cinedor আবার খুললে Kids-ই আসবে।|زر الصفحة الرئيسية في الهاتف يظل يعمل. ومن يفتح Cinedor مجددًا يعود إلى Kids.|Le bouton d'accueil du téléphone marche toujours. Si l'on rouvre Cinedor, on revient dans Kids.|Tombol Home ponsel tetap berfungsi. Siapa pun yang membuka Cinedor lagi akan kembali ke Kids.|فون کا Home بٹن پھر بھی کام کرتا ہے۔ Cinedor دوبارہ کھولنے پر Kids ہی آئے گا۔
+Back to Kids|Kids में वापस|Kids-এ ফিরে যাও|العودة إلى Kids|Retour à Kids|Kembali ke Kids|Kids میں واپس
+Open Kids|Kids खोलें|Kids খোলো|افتح Kids|Ouvrir Kids|Buka Kids|Kids کھولیں
+Leave Kids|Kids से बाहर आएँ|Kids থেকে বাইর হও|الخروج من Kids|Quitter Kids|Keluar dari Kids|Kids سے باہر آئیں
+Kids channels|बच्चों के चैनल|বাচ্চাদের চ্যানেল|قنوات الأطفال|Chaînes pour enfants|Saluran anak|بچوں کے چینل
+Not found. Try another name.|नहीं मिला। दूसरा नाम लिखें।|পাওয়া গেল না। আরেকটা নাম লেখো।|لم يُعثر عليه. جرّب اسمًا آخر.|Introuvable. Essayez un autre nom.|Tidak ditemukan. Coba nama lain.|نہیں ملا۔ دوسرا نام لکھیں۔
+No limit|कोई सीमा नहीं|যতক্ষণ খুশি|بلا حد|Sans limite|Tanpa batas|کوئی حد نہیں
+{n} min|{n} मिनट|{n} মিনিট|{n} دقيقة|{n} min|{n} menit|{n} منٹ
+1 hour|1 घंटा|1 ঘণ্টা|ساعة|1 heure|1 jam|1 گھنٹہ
+{n} hours|{n} घंटे|{n} ঘণ্টা|{n} ساعات|{n} heures|{n} jam|{n} گھنٹے
+Change PIN|PIN बदलें|PIN বদলাও|تغيير PIN|Changer le code|Ubah PIN|PIN بدلیں
+No internet|इंटरनेट नहीं है|ইন্টারনেট নাই|لا يوجد إنترنت|Pas d'internet|Tidak ada internet|انٹرنیٹ نہیں ہے
+Previous|पिछला|আগেরটা|السابق|Précédent|Sebelumnya|پچھلا
+Next|अगला|পরেরটা|التالي|Suivant|Berikutnya|اگلا
+Back|वापस|ফিরে যাও|رجوع|Retour|Kembali|واپس
+Songs|गाने|গান|الأغاني|Chansons|Lagu|گانے
+New|नए|নতুন|جديد|Nouveau|Baru|نئے
+Artists|कलाकार|শিল্পী|الفنانون|Artistes|Artis|فنکار
+Playlists|प्लेलिस्ट|প্লেলিস্ট|قوائم التشغيل|Playlists|Playlist|پلے لسٹ
+Songs are not loading|गाने लोड नहीं हो रहे|গান আসছে না|الأغاني لا تُحمّل|Les chansons ne se chargent pas|Lagu tidak dapat dimuat|گانے لوڈ نہیں ہو رہے
+Check your internet and try again.|इंटरनेट देखकर फिर कोशिश करें।|নেট দেখে আবার চেষ্টা করুন।|تحقق من الإنترنت وحاول مرة أخرى.|Vérifiez Internet et réessayez.|Periksa internet lalu coba lagi.|انٹرنیٹ دیکھ کر دوبارہ کوشش کریں۔
+No favourites yet|अभी कोई पसंदीदा नहीं|এখনো পছন্দের গান নেই|لا مفضلة بعد|Pas encore de favoris|Belum ada favorit|ابھی کوئی پسندیدہ نہیں
+Tap the heart on any song to keep it here.|किसी गाने का दिल दबाएँ, वह यहाँ रहेगा।|গানের হার্টে চাপ দিলে এখানে থাকবে।|اضغط القلب على أي أغنية لتبقى هنا.|Touchez le cœur d'une chanson pour la garder ici.|Ketuk hati pada lagu untuk menyimpannya di sini.|کسی گانے کا دل دبائیں، وہ یہاں رہے گا۔
+No songs found|कोई गाना नहीं मिला|গান পাওয়া যায়নি|لا توجد أغانٍ|Aucune chanson trouvée|Lagu tidak ditemukan|کوئی گانا نہیں ملا
+Try another name, or check your internet.|दूसरा नाम लिखें या इंटरनेट देखें।|অন্য নাম লিখুন, বা নেট দেখুন।|جرّب اسمًا آخر أو تحقق من الإنترنت.|Essayez un autre nom ou vérifiez Internet.|Coba nama lain, atau periksa internet.|دوسرا نام لکھیں یا انٹرنیٹ دیکھیں۔
+This song only plays on YouTube. Trying the next one…|यह गाना सिर्फ़ YouTube पर चलता है। अगला चला रहे हैं…|এই গান শুধু YouTube-এ চলে। পরেরটা চালানো হচ্ছে…|هذه الأغنية تعمل على YouTube فقط. جارٍ تشغيل التالية…|Cette chanson ne se lit que sur YouTube. Essai de la suivante…|Lagu ini hanya bisa di YouTube. Mencoba berikutnya…|یہ گانا صرف YouTube پر چلتا ہے۔ اگلا چلا رہے ہیں…
+This song does not play here right now.|यह गाना अभी यहाँ नहीं चल रहा।|এই গান এখন এখানে চলছে না।|هذه الأغنية لا تعمل هنا الآن.|Cette chanson ne se lit pas ici pour le moment.|Lagu ini belum bisa diputar di sini.|یہ گانا ابھی یہاں نہیں چل رہا۔
+If a song stops when the screen is off, set the battery to No restrictions.|स्क्रीन बंद होने पर गाना रुके तो बैटरी को No restrictions करें।|স্ক্রিন বন্ধ করলে গান থামলে ব্যাটারি No restrictions করে দিন।|إذا توقفت الأغنية عند إطفاء الشاشة، اجعل البطارية بلا قيود.|Si la chanson s'arrête écran éteint, réglez la batterie sur Sans restriction.|Jika lagu berhenti saat layar mati, atur baterai ke Tanpa batasan.|سکرین بند ہونے پر گانا رکے تو بیٹری کو No restrictions کریں۔
+Shuffle|शफ़ल|এলোমেলো|عشوائي|Aléatoire|Acak|شفل
+Repeat|दोहराएं|বারবার|تكرار|Répéter|Ulangi|دہرائیں

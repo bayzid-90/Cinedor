@@ -138,7 +138,7 @@ fun BoxScope.FloatingAiBubble(areaWidthPx: Float, areaHeightPx: Float, onOpen: (
                         dragging = false
                         if (overTarget()) {
                             AiBubbleState.set(context, true)
-                            android.widget.Toast.makeText(context, "Cinedor Ai bubble hidden · turn it on again from Me", android.widget.Toast.LENGTH_LONG).show()
+                            com.example.i18n.Toast.makeText(context, "Cinedor Ai bubble hidden · turn it on again from Me", com.example.i18n.Toast.LENGTH_LONG).show()
                             return@detectDragGestures
                         }
                         y = y.coerceIn(minY, maxY)

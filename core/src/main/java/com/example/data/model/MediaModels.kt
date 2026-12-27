@@ -27,6 +27,12 @@ enum class ContentLanguage(val code: String, val label: String) {
     ID("id", "Indonesian"),
     UR("ur", "Urdu");
 
+    /**
+     * What the servers are asked in, whatever language the app speaks: in another one they also translate the
+     * genres and countries, and then K-dramas, anime and 18+ titles can't be told apart any more.
+     */
+    val forServers: String get() = EN.code
+
     companion object {
         fun fromCode(code: String?): ContentLanguage =
             entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: EN

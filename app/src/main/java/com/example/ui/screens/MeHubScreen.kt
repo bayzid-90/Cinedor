@@ -3,7 +3,7 @@ package com.example.ui.screens
 import com.example.ui.components.glassBubble
 import com.example.ui.components.glassBackground
 import android.text.format.DateUtils
-import android.widget.Toast
+import com.example.i18n.Toast
 import androidx.activity.compose.BackHandler
 import com.example.ui.components.AdultLock
 import com.example.ui.components.AdultPinDialog
@@ -18,6 +18,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,7 +70,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -289,13 +292,20 @@ fun MeHubScreen(
         return
     }
 
+    // Every page below refreshes the same way: the Admin's settings, Premium and the account's lists.
+    val again = com.example.ui.components.rememberRefresher { com.example.ui.components.refreshMine(context) }
+    val barTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
     if (page == MePage.PREMIUM) {
-        com.example.ui.card.PremiumScreen(posters, onBack = { page = MePage.HUB }, bottom = 104.dp)
+        com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = barTop) {
+            com.example.ui.card.PremiumScreen(posters, onBack = { page = MePage.HUB }, bottom = 104.dp)
+        }
         return
     }
 
     // Settings has its own pages, with a film picture on top.
     if (page == MePage.SETTINGS) {
+        com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = barTop) {
         SettingsScreen(
             preferences = preferences,
             onBack = { page = MePage.HUB },
@@ -306,6 +316,7 @@ fun MeHubScreen(
             wide = wideArt,
             tall = posters
         )
+        }
         return
     }
 
@@ -328,7 +339,8 @@ fun MeHubScreen(
                 premium = { page = MePage.PREMIUM }, resume = onResumeHistory, tab = onOpenTab, music = { page = MePage.MUSIC },
                 library = { page = MePage.LIBRARY }, history = { page = MePage.HISTORY }, downloads = { page = MePage.DOWNLOADS },
                 adult = openAdult, ai = { page = MePage.AI }, settings = { page = MePage.SETTINGS },
-                feedback = { page = MePage.FEEDBACK }, about = { page = MePage.ABOUT }, console = { page = MePage.ADMIN }
+                feedback = { page = MePage.FEEDBACK }, about = { page = MePage.ABOUT }, console = { page = MePage.ADMIN },
+                kids = { com.example.kids.KidsMode.enter(context) }
             ),
             modifier = modifier
         )
@@ -336,6 +348,8 @@ fun MeHubScreen(
         return
     }
 
+    // The Console is left alone: a refresh there would throw away what is being typed.
+    com.example.ui.components.PullRefresh(again.on, { if (page != MePage.ADMIN) again.start() }, Modifier.fillMaxSize(), top = barTop) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -440,6 +454,7 @@ fun MeHubScreen(
             MePage.ACCOUNT -> com.example.ui.account.AccountPage(onSignedOut = { page = MePage.HUB })
             MePage.SIGN_IN -> Unit
         }
+    }
     }
 }
 
@@ -630,7 +645,7 @@ private fun HistoryRow(entry: WatchHistoryItem, onResume: (WatchHistoryItem) -> 
         }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
+            androidx.compose.material3.Text(
                 text = entry.title,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
                 color = TextPrimary,

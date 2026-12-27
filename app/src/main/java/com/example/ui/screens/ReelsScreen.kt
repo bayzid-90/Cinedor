@@ -4,6 +4,9 @@ import android.net.Uri
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -102,17 +105,21 @@ fun ReelsScreen(
     onOpenFullMedia: (CineMediaItem) -> Unit,
     onToggleWatchlist: (CineMediaItem) -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRefresh: suspend () -> Unit = { onRetry() }
 ) {
     LaunchedEffect(Unit) {
         onEnsureLoaded()
     }
+    val again = com.example.ui.components.rememberRefresher { onRefresh() }
+    val markTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 48.dp
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
     ) {
+        com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = markTop) {
         when (val reelsState = state.reelsState) {
             is UiState.Loading -> {
                 CircularProgressIndicator(
@@ -126,7 +133,9 @@ fun ReelsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(ObsidianBackground)
-                        .statusBarsPadding(),
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                        .statusBarsPadding()
+                        .padding(vertical = 160.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     ApiErrorOrKeyCard(
@@ -143,7 +152,9 @@ fun ReelsScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(ObsidianBackground),
+                            .background(ObsidianBackground)
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(vertical = 160.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         EmptyLibraryCard(
@@ -198,6 +209,8 @@ fun ReelsScreen(
                     }
                 }
             }
+        }
+
         }
 
         // Top subtle title badge
@@ -485,7 +498,7 @@ private fun ReelVideoPage(
         ) {
             GlassBadge(text = reel.category.uppercase(), accent = CrimsonPrimary)
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
+            androidx.compose.material3.Text(
                 text = reel.title,
                 style = MaterialTheme.typography.titleLarge,
                 color = TextPrimary,
@@ -494,7 +507,7 @@ private fun ReelVideoPage(
             )
             if (reel.description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
+                androidx.compose.material3.Text(
                     text = reel.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,

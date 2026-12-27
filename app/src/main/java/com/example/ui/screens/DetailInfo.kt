@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.guideSpot
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,7 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -121,7 +122,7 @@ private fun TitleName(name: String) = BoxWithConstraints {
                 measurer.measure(name, style, constraints = Constraints(maxWidth = width)).lineCount <= (if (s >= 22) 3 else 4)
         } ?: 13
     }
-    Text(
+    androidx.compose.material3.Text(
         name, color = TextPrimary, maxLines = 4, overflow = TextOverflow.Ellipsis,
         fontFamily = PosterFont, fontSize = size.sp, lineHeight = (size * 1.2f).sp, modifier = Modifier.testTag("detail_title")
     )
@@ -150,18 +151,20 @@ internal fun TitleActions(
     onDownload: () -> Unit, onDub: () -> Unit, onList: () -> Unit, onShare: () -> Unit, modifier: Modifier = Modifier
 ) {
     Row(modifier.fillMaxWidth()) {
-        if (showDownload) RingAction(LineDownload, "Download", "detail_download_button", onClick = onDownload)
-        RingAction(LineDub, if (dubCount > 1) "Dub $dubCount" else "Dub", "detail_dub_button", onClick = onDub)
-        RingAction(if (inList) LineCheck else LineAdd, if (inList) "In my list" else "My list", "detail_watchlist_button", inList, onList)
+        if (showDownload) RingAction(LineDownload, "Download", "detail_download_button", onClick = onDownload, spot = "title_download")
+        RingAction(LineDub, if (dubCount > 1) "Dub $dubCount" else "Dub", "detail_dub_button", onClick = onDub, spot = "title_dub")
+        RingAction(if (inList) LineCheck else LineAdd, if (inList) "In my list" else "My list", "detail_watchlist_button", inList, onList, spot = "title_list")
         RingAction(LineShare, "Share", "detail_share_button", onClick = onShare)
     }
 }
 
 /** [filled]: the ring is full of the theme's colour (the title is in the list). */
 @Composable
-private fun RowScope.RingAction(icon: ImageVector, label: String, tag: String, filled: Boolean = false, onClick: () -> Unit) {
+private fun RowScope.RingAction(icon: ImageVector, label: String, tag: String, filled: Boolean = false, onClick: () -> Unit, spot: String = "") {
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp).testTag(tag),
+        Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp).testTag(tag)
+            // Only as wide as the ring and its name.
+            .wrapContentWidth().then(if (spot.isEmpty()) Modifier else Modifier.guideSpot(spot)).widthIn(min = 72.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         val inside = when {
@@ -340,14 +343,14 @@ private fun Person(m: CastMember, onPerson: (CastMember) -> Unit) {
     ) {
         Box(Modifier.size(64.dp).glassBubble(CircleShape), contentAlignment = Alignment.Center) {
             // The initials stay underneath, so a missing photo never leaves an empty circle.
-            Text(
+            androidx.compose.material3.Text(
                 m.name.split(' ').filter { it.isNotBlank() }.let { w -> listOfNotNull(w.firstOrNull(), w.drop(1).lastOrNull()) }.joinToString("") { it.take(1).uppercase() },
                 color = TextPrimary, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 19.sp)
             )
             if (m.avatarUrl.isNotBlank()) AsyncImage(m.avatarUrl, m.name, Modifier.fillMaxSize().padding(2.dp).clip(CircleShape), contentScale = ContentScale.Crop)
         }
         Spacer(Modifier.height(7.dp))
-        Text(m.name, color = TextPrimary, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        androidx.compose.material3.Text(m.name, color = TextPrimary, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold))
         if (m.role.isNotBlank()) Text(m.role, color = TextSecondary, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp))

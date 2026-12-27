@@ -55,7 +55,7 @@ object QualityLadder {
 
     /** Which server a link is from ("… • Server 2"), or null when it isn't marked. */
     fun serverOf(option: StreamOption): Int? =
-        Regex("Server\\s*(\\d)", RegexOption.IGNORE_CASE).find(option.label)?.groupValues?.get(1)?.toIntOrNull()
+        Regex("Server\\s*(\\d{1,2})", RegexOption.IGNORE_CASE).find(option.label)?.groupValues?.get(1)?.toIntOrNull()
 
     /** "HEVC" for x265 / HEVC files (smaller files of the same quality), else "". */
     fun variantOf(option: StreamOption): String =

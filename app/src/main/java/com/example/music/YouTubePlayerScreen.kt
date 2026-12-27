@@ -8,200 +8,143 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
-import coil.compose.AsyncImage
-
-private val YtRed = Color(0xFFFF0033)
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.example.ui.screens.MusicPlayerPage
 
 /**
- * YouTube songs played with YouTube's own embedded player (as YouTube allows). [queue] is the
- * list to play from [start]; with an empty queue and a [playlistId] the player plays that
- * playlist by itself. YouTube songs play while this screen is open (YouTube's rule).
+ * YouTube songs in YouTube's own embedded player, with our buttons beside it (never over it).
+ * [queue] is played from [start]; with an empty queue the [playlistId] plays by itself. The song
+ * plays while this page is open: YouTube does not allow it with the screen off.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun YouTubePlayerScreen(queue: List<YtVideo>, start: Int, playlistId: String?, playlistTitle: String = "", onClose: () -> Unit) {
+fun YouTubePlayerScreen(queue: List<Track>, start: Int, playlistId: String?, playlistTitle: String = "", onClose: () -> Unit) {
+    val context = LocalContext.current
     var index by remember { mutableIntStateOf(start.coerceIn(0, (queue.size - 1).coerceAtLeast(0))) }
     var webView by remember { mutableStateOf<WebView?>(null) }
-    var errorText by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var state by remember { mutableIntStateOf(-1) }
+    var at by remember { mutableLongStateOf(0L) }
+    var length by remember { mutableLongStateOf(0L) }
+    var failed by remember { mutableIntStateOf(0) }
     val main = remember { Handler(Looper.getMainLooper()) }
     val current = queue.getOrNull(index)
 
     BackHandler(onBack = onClose)
     LaunchedEffect(Unit) { MusicPlayer.pauseForVideo() }
+    LaunchedEffect(current?.id) { current?.let { MusicLibrary.played(context, it) } }
 
+    fun js(code: String) { webView?.evaluateJavascript(code, null) }
     fun playAt(i: Int) {
         if (queue.isEmpty()) return
         index = i.mod(queue.size)
-        errorText = null
-        webView?.evaluateJavascript("loadVid('${queue[index].id}')", null)
+        note = null; at = 0; length = 0; state = 3
+        js("loadVid('${queue[index].youTubeId}')")
     }
 
     val bridge = remember {
         object {
             @JavascriptInterface
             fun state(s: Int) {
-                // 0 = ended: next song in our list (playlists move on by themselves).
-                if (s == 0 && queue.isNotEmpty()) main.post { playAt(index + 1) }
+                main.post {
+                    state = s
+                    if (s == 1) { failed = 0; note = null }
+                    // 0 = ended: next song in our list (playlists move on by themselves).
+                    if (s == 0 && queue.isNotEmpty()) playAt(index + 1)
+                }
             }
+
+            @JavascriptInterface
+            fun time(now: Double, all: Double) { main.post { at = (now * 1000).toLong(); length = (all * 1000).toLong() } }
 
             @JavascriptInterface
             fun error(code: Int) {
                 main.post {
-                    errorText = "এই গানটা YouTube অ্যাপের বাইরে চালানো যায় না, পরেরটা চলছে…"
-                    if (queue.size > 1) main.postDelayed({ playAt(index + 1) }, 1500)
+                    failed++
+                    // Not every song may be played outside YouTube: go on, but never round and round.
+                    if (queue.size > 1 && failed < minOf(6, queue.size)) { note = "This song only plays on YouTube. Trying the next one…"; main.postDelayed({ if (webView != null) playAt(index + 1) }, 1200) }
+                    else { note = "This song does not play here right now."; state = 2 }
                 }
             }
         }
     }
 
-    val html = remember {
-        val first = current?.id.orEmpty()
-        val listVars = if (queue.isEmpty() && !playlistId.isNullOrBlank()) "listType:'playlist',list:'$playlistId'," else ""
-        """
-        <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-        <style>html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style></head>
-        <body><div id="p"></div>
-        <script src="https://www.youtube.com/iframe_api"></script>
-        <script>
-        var player;
-        function onYouTubeIframeAPIReady(){
-          player = new YT.Player('p', {
-            width:'100%', height:'100%', ${if (first.isNotBlank()) "videoId:'$first'," else ""}
-            playerVars:{autoplay:1, playsinline:1, rel:0, modestbranding:1, $listVars},
-            events:{
-              onReady:function(e){ e.target.playVideo(); },
-              onStateChange:function(e){ Cinedor.state(e.data); },
-              onError:function(e){ Cinedor.error(e.data); }
-            }
-          });
-        }
-        function loadVid(id){ if(player && player.loadVideoById){ player.loadVideoById(id); } }
-        </script></body></html>
-        """.trimIndent()
-    }
-
-    DisposableEffect(Unit) {
+    val html = remember { youTubePage(current?.youTubeId.orEmpty(), playlistId.takeIf { queue.isEmpty() }) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) js("pauseVid()") }
+        owner.lifecycle.addObserver(o)
         onDispose {
+            owner.lifecycle.removeObserver(o)
+            main.removeCallbacksAndMessages(null)
             webView?.apply { stopLoading(); loadUrl("about:blank"); destroy() }
             webView = null
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF050505))) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(30.dp)) }
-                Text(
-                    playlistTitle.ifBlank { "YouTube Music" },
-                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp,
-                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "YouTube", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(YtRed).padding(horizontal = 7.dp, vertical = 3.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-            }
-            AndroidView(
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.mediaPlaybackRequiresUserGesture = false
-                        setBackgroundColor(android.graphics.Color.BLACK)
-                        webChromeClient = WebChromeClient()
-                        webViewClient = WebViewClient()
-                        addJavascriptInterface(bridge, "Cinedor")
-                        // An https origin, so YouTube allows the embedded player.
-                        loadDataWithBaseURL("https://cinedor.vercel.app/", html, "text/html", "utf-8", null)
-                        webView = this
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-            )
-            if (current != null) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(current.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(current.channel, color = Color(0xFFAAAAAA), fontSize = 13.sp, maxLines = 1)
-                    }
-                    IconButton(onClick = { playAt(index - 1) }) { Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(32.dp)) }
-                    IconButton(onClick = { playAt(index + 1) }) { Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(32.dp)) }
+    MusicPlayerPage(
+        track = current ?: Track("", playlistTitle.ifBlank { "YouTube" }, "YouTube", "", ""), wide = true,
+        playing = state == 1 || state == 3, busy = state == 3 && at == 0L, positionMs = at, durationMs = length,
+        onSeek = { at = it; js("seekVid(${it / 1000})") }, onToggle = { js(if (state == 1 || state == 3) "pauseVid()" else "playVid()") },
+        onPrevious = { if (queue.isEmpty()) js("prevVid()") else playAt(index - 1) }, onNext = { if (queue.isEmpty()) js("nextVid()") else playAt(index + 1) },
+        onClose = onClose, next = queue.getOrNull(index + 1), note = note
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    webChromeClient = WebChromeClient()
+                    webViewClient = WebViewClient()
+                    addJavascriptInterface(bridge, "Cinedor")
+                    // An https origin, so YouTube allows the embedded player.
+                    loadDataWithBaseURL("https://cinedor.vercel.app/", html, "text/html", "utf-8", null)
+                    webView = this
                 }
-            }
-            errorText?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
-            if (queue.isEmpty()) {
-                Text(
-                    "Playlist চলছে। পরের গানে যেতে ভিডিওর ভেতরের বাটন ব্যবহার করুন।",
-                    color = Color(0xFFAAAAAA), fontSize = 12.sp, modifier = Modifier.padding(16.dp)
-                )
-            } else {
-                Text("Up next", color = Color(0xFFAAAAAA), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                    itemsIndexed(queue, key = { i, v -> "yq_${i}_${v.id}" }) { i, v ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { playAt(i) }
-                                .background(if (i == index) YtRed.copy(alpha = 0.14f) else Color.Transparent)
-                                .padding(horizontal = 16.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            AsyncImage(
-                                model = v.thumb, contentDescription = null, contentScale = ContentScale.Crop,
-                                modifier = Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A1A1A))
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text(v.title, color = if (i == index) YtRed else Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(v.channel, color = Color(0xFFAAAAAA), fontSize = 11.5.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
     }
+}
+
+internal fun youTubePage(first: String, playlist: String?): String {
+    val id = first.takeIf { it.matches(Regex("[A-Za-z0-9_-]{6,20}")) }
+    val list = playlist?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{6,60}")) }
+    return """
+    <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style></head>
+    <body><div id="p"></div>
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <script>
+    var player, want = null;
+    function ok(){ return player && player.loadVideoById; }
+    function onYouTubeIframeAPIReady(){
+      player = new YT.Player('p', {
+        width:'100%', height:'100%', ${if (id != null) "videoId:'$id'," else ""}
+        playerVars:{autoplay:1, playsinline:1, rel:0, fs:0${if (list != null) ", listType:'playlist', list:'$list'" else ""}},
+        events:{
+          onReady:function(e){ if(want){ e.target.loadVideoById(want); want = null; } else e.target.playVideo(); },
+          onStateChange:function(e){ Cinedor.state(e.data); },
+          onError:function(e){ Cinedor.error(e.data); }
+        }
+      });
+    }
+    setInterval(function(){ if(ok() && player.getDuration) Cinedor.time(player.getCurrentTime() || 0, player.getDuration() || 0); }, 500);
+    function loadVid(id){ if(ok()) player.loadVideoById(id); else want = id; }
+    function playVid(){ if(ok()) player.playVideo(); }
+    function pauseVid(){ if(ok()) player.pauseVideo(); }
+    function seekVid(s){ if(ok()) player.seekTo(s, true); }
+    function nextVid(){ if(ok()) player.nextVideo(); }
+    function prevVid(){ if(ok()) player.previousVideo(); }
+    </script></body></html>
+    """.trimIndent()
 }

@@ -123,7 +123,9 @@ object CinedorCloud {
             val last = p.getLong("reported_at", 0L)
             // Every 6 hours, and right away after an update (so the admin sees the new version at once).
             val sameVersion = p.getString("reported_version", "") == com.example.BuildConfig.VERSION_NAME
-            if (sameVersion && System.currentTimeMillis() - last < 6 * 3600_000L) return@runCatching
+            // The account on this phone, so the admin sees which phones a user has.
+            val account = com.example.ui.account.Account.user?.uid.orEmpty()
+            if (sameVersion && account == p.getString("reported_account", "") && System.currentTimeMillis() - last < 6 * 3600_000L) return@runCatching
             val tok = token(context) ?: return@runCatching
             val uid = uid(context)
             val cc = countryCode(context)
@@ -134,12 +136,13 @@ object CinedorCloud {
                 .put("model", str(Build.MODEL))
                 .put("android", str(Build.VERSION.RELEASE ?: ""))
                 .put("appVersion", str(com.example.BuildConfig.VERSION_NAME))
+                .put("account", str(account))
                 .put("lastSeen", JSONObject().put("timestampValue", nowIso()))
-            val mask = listOf("country", "countryName", "brand", "model", "android", "appVersion", "lastSeen")
+            val mask = listOf("country", "countryName", "brand", "model", "android", "appVersion", "account", "lastSeen")
                 .joinToString("&") { "updateMask.fieldPaths=$it" }
             val r = http("$DOCS/devices/$uid?$mask", "PATCH", JSONObject().put("fields", fields).toString(), tok)
             if (r.code in 200..299) p.edit().putLong("reported_at", System.currentTimeMillis())
-                .putString("reported_version", com.example.BuildConfig.VERSION_NAME).apply()
+                .putString("reported_version", com.example.BuildConfig.VERSION_NAME).putString("reported_account", account).apply()
             else Log.w(TAG, "Device report failed ${r.code}: ${r.body.take(200)}")
             // Personal topic so the admin can tell this phone when its feedback is fixed.
             runCatching { com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("u_$uid") }
@@ -331,6 +334,9 @@ object CinedorCloud {
                 prefs(context).edit().putString("premium_plan", f.optJSONObject("plan")?.optString("stringValue"))
                     .putString("premium_code", f.optJSONObject("code")?.optString("stringValue")).apply()
             }
+            // What the admin set for whoever uses this code (with an account it comes with the account).
+            if ((until > System.currentTimeMillis() || com.example.ui.account.MyControls.mine != null) && com.example.ui.account.Account.user == null)
+                http("$DOCS/userControls/${uid(context)}", bearer = tok).let { com.example.ui.account.MyControls.take(context, uid(context), it.code, it.body) }
             com.example.ui.account.Plans.show(context)
             until
         }.getOrDefault(cachedPremiumUntil(context))

@@ -110,7 +110,7 @@ object CinedorWidgets {
 
     /** Never an 18+ title or one the Admin hid, whatever was saved. */
     internal fun allowed(items: List<MediaItem>): List<MediaItem> =
-        items.filter { it.posterUrl.isNotBlank() && "Adult" !in it.genres && !CinePulseJsonParser.isAdult(it) }.mapNotNull { TitleEdits.apply(it) }
+        items.filter { it.posterUrl.isNotBlank() && "Adult" !in it.genres && !CinePulseJsonParser.isAdult(it) && com.example.data.remote.Waiting.visible(it) }.mapNotNull { TitleEdits.apply(it) }
 
     private suspend fun top(context: Context, download: Boolean): List<MediaItem> {
         val old = System.currentTimeMillis() - prefs(context).getLong("topAt", 0L) > TOP_AGE
@@ -122,7 +122,7 @@ object CinedorWidgets {
     }
 
     private suspend fun watching(context: Context): WatchHistoryItem? = runCatching {
-        continueFilm(CinePulseDatabase.getInstance(context).libraryDao().allHistory().filter { it.source != "tv" && it.source != "sports" && allowed(listOf(it.toMediaItem())).isNotEmpty() })
+        continueFilm(com.example.data.local.WatchedTitles.latest(CinePulseDatabase.getInstance(context).libraryDao().allHistory()).filter { it.source != "tv" && it.source != "sports" && allowed(listOf(it.toMediaItem())).isNotEmpty() })
     }.getOrNull()
 
     internal fun minutesLeft(h: WatchHistoryItem): Int = if (h.durationMs <= 0L) -1 else ((h.durationMs - h.positionMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
