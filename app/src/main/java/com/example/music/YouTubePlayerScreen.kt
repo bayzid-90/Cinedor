@@ -11,10 +11,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,8 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.example.ui.screens.MusicCapsule
-import com.example.ui.screens.MusicFloatingVideo
+import com.example.ui.screens.MusicFloating
 import com.example.ui.screens.MusicPlayerPage
 import kotlin.math.roundToInt
 
@@ -54,6 +49,8 @@ object MusicStage {
         private set
     /** The big page starts with the sound: the video small in the petals. The choice stays until the music is closed. */
     var video by mutableStateOf(false)
+    /** Where the person pulled the small song to. */
+    var spot by mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)
     private var turns = 0
     var shuffle by mutableStateOf(false)
         private set
@@ -100,6 +97,7 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
     var state by remember { mutableIntStateOf(-1) }
     var at by remember { mutableLongStateOf(0L) }
     var length by remember { mutableLongStateOf(0L) }
+    var loaded by remember { mutableFloatStateOf(0f) }
     var failed by remember { mutableIntStateOf(0) }
     val main = remember { Handler(Looper.getMainLooper()) }
     var turn by remember { mutableIntStateOf(open.turn) }
@@ -115,7 +113,7 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
     fun playAt(i: Int) {
         val q = songs(); if (q.isEmpty()) return
         index = i.mod(q.size)
-        note = null; at = 0; length = 0; state = 3
+        note = null; at = 0; length = 0; loaded = 0f; state = 3
         js("loadVid('${q[index].youTubeId}')")
     }
     // A song picked while the small one plays: the same song goes on, another one takes its place.
@@ -140,7 +138,7 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
             }
 
             @JavascriptInterface
-            fun time(now: Double, all: Double) { main.post { at = (now * 1000).toLong(); length = (all * 1000).toLong() } }
+            fun time(now: Double, all: Double, part: Double) { main.post { loaded = part.toFloat(); at = (now * 1000).toLong(); length = (all * 1000).toLong() } }
 
             @JavascriptInterface
             fun error(code: Int) {
@@ -181,7 +179,7 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
     val spot = Modifier.fillMaxSize().onGloballyPositioned { c -> stage?.takeIf { it.isAttached }?.let { place = it.localBoundingBoxOf(c, false) } }
     Box(Modifier.fillMaxSize().onPlaced { stage = it }) {
         if (big) MusicPlayerPage(
-            track = track, wide = MusicStage.video, onVideo = { MusicStage.video = it }, playing = playing, busy = busy, positionMs = at, durationMs = length,
+            track = track, wide = MusicStage.video, onVideo = { MusicStage.video = it }, bufferedMs = (loaded * length).toLong(), playing = playing, busy = busy, positionMs = at, durationMs = length,
             onSeek = { at = it; js("seekVid(${it / 1000})") }, onToggle = toggle,
             onPrevious = { if (queue.isEmpty()) js("prevVid()") else playAt(index - 1) }, onNext = next,
             onClose = { MusicStage.shrink() }, note = note, onSmall = { MusicStage.shrink() },
@@ -193,15 +191,7 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
             },
             repeat = if (queue.isEmpty()) null else if (MusicStage.repeatOne) 1 else 0, onRepeat = { MusicStage.toggleRepeat() }
         ) { Box(spot) }
-        else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-            val bars = WindowInsets.systemBars.asPaddingValues()
-            val head = bars.calculateTopPadding(); val foot = bars.calculateBottomPadding()
-            MusicFloatingVideo(if (atTop) head + 136.dp else head + 6.dp, if (atTop) foot + 6.dp else foot + bottom + 72.dp, atTop) { Box(spot) }
-            MusicCapsule(
-                track, playing, busy, at, length, note, toggle, { MusicStage.grow() }, { MusicStage.close() },
-                Modifier.align(if (atTop) Alignment.TopCenter else Alignment.BottomCenter).padding(top = if (atTop) head + 64.dp else 0.dp, bottom = if (atTop) 0.dp else foot + bottom)
-            )
-        }
+        else MusicFloating(track, playing, busy, at, length, note, toggle, { MusicStage.grow() }, { MusicStage.close() }, bottom, atTop) { Box(spot) }
         if (place.width > 1f && place.height > 1f) Box(
             Modifier.layout { m, _ ->
                 val p = m.measure(Constraints.fixed(place.width.roundToInt(), place.height.roundToInt()))
@@ -253,7 +243,7 @@ internal fun youTubePage(first: String, playlist: String?): String {
         }
       });
     }
-    setInterval(function(){ if(ok() && player.getDuration) Cinedor.time(player.getCurrentTime() || 0, player.getDuration() || 0); }, 500);
+    setInterval(function(){ if(ok() && player.getDuration) Cinedor.time(player.getCurrentTime() || 0, player.getDuration() || 0, (player.getVideoLoadedFraction && player.getVideoLoadedFraction()) || 0); }, 500);
     function loadVid(id){ if(ok()) player.loadVideoById(id); else want = id; }
     function playVid(){ if(ok()) player.playVideo(); }
     function pauseVid(){ if(ok()) player.pauseVideo(); }

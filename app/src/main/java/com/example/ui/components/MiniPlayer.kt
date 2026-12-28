@@ -83,8 +83,6 @@ internal fun Modifier.capsule(on: Boolean, tag: String, onClose: () -> Unit): Mo
         if (on) rise.animateTo(0f, tween(220)) else rise.snapTo(1f)
     }
     val riseBy = with(LocalDensity.current) { 90.dp.toPx() }
-    val shape = RoundedCornerShape(30.dp)
-    val p = ThemeState.current
     return if (!on) this.fillMaxSize() else this
         .widthIn(max = 430.dp).fillMaxWidth().height(64.dp)
         .onSizeChanged { width = it.width.coerceAtLeast(1) }
@@ -93,9 +91,7 @@ internal fun Modifier.capsule(on: Boolean, tag: String, onClose: () -> Unit): Mo
             translationY = rise.value * riseBy
             alpha = (1f - abs(slide.value) / width * 0.8f).coerceIn(0f, 1f)
         }
-        .shadow(16.dp, shape).clip(shape)
-        .background(Brush.horizontalGradient(listOf(lerp(p.surface, p.accent, 0.42f), lerp(p.surface, p.accent, 0.20f))))
-        .border(0.8.dp, Color.White.copy(alpha = 0.16f), shape)
+        .capsuleLook()
         .draggable(
             rememberDraggableState { d -> scope.launch { slide.snapTo(slide.value + d) } }, Orientation.Horizontal,
             onDragStopped = { speed ->
@@ -106,6 +102,14 @@ internal fun Modifier.capsule(on: Boolean, tag: String, onClose: () -> Unit): Mo
             }
         )
         .testTag(tag)
+}
+
+/** The capsule's own colours and edge. */
+internal fun Modifier.capsuleLook(): Modifier {
+    val shape = RoundedCornerShape(30.dp); val p = ThemeState.current
+    return shadow(16.dp, shape).clip(shape)
+        .background(Brush.horizontalGradient(listOf(lerp(p.surface, p.accent, 0.42f), lerp(p.surface, p.accent, 0.20f))))
+        .border(0.8.dp, Color.White.copy(alpha = 0.16f), shape)
 }
 
 /** The place of the picture at the left end of the capsule. */
@@ -154,11 +158,11 @@ private fun Bar(title: String, episode: String, live: Boolean, onExpand: () -> U
 
 /** What the capsule says and its two buttons; [done] of the video or song runs round the play button. */
 @Composable
-internal fun CapsuleRow(title: String, line: String, done: Float, playing: Boolean, busy: Boolean, onToggle: () -> Unit, onExpand: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+internal fun CapsuleRow(title: String, line: String, done: Float, playing: Boolean, busy: Boolean, onToggle: () -> Unit, onExpand: () -> Unit, onClose: () -> Unit, modifier: Modifier, picture: Boolean = true) {
     Row(modifier.clickable(onClickLabel = "Open the video", onClick = onExpand), verticalAlignment = Alignment.CenterVertically) {
         // The video lies here, under this row.
-        Spacer(Modifier.padding(6.dp).fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true))
-        Column(Modifier.weight(1f).padding(start = 6.dp, end = 4.dp)) {
+        if (picture) Spacer(Modifier.padding(6.dp).fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true))
+        Column(Modifier.weight(1f).padding(start = if (picture) 6.dp else 18.dp, end = 4.dp)) {
             androidx.compose.material3.Text(title, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (line.isNotBlank()) Text(line, color = TextPrimary.copy(alpha = 0.68f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
         }

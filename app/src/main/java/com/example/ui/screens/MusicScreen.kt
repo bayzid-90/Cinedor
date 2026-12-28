@@ -286,9 +286,9 @@ fun MusicScreen(onBack: () -> Unit) {
             }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (MusicStage.open == null) MusicPlayer.current?.let { SmallPlayer(it) { playerOpen = true } }
             if (!searching) MusicWaveMenu(menu, tab) { artist = null; shelf = null; if (tab == it && it < 2) scope.launch { again.start() }; tab = it }
         }
+        if (MusicStage.open == null && !playerOpen) MusicPlayer.current?.let { SmallPlayer(it) { playerOpen = true } }
         if (playerOpen) MusicPlayer.current?.let { BackHandler { playerOpen = false }; FreeSongPage(it) { playerOpen = false } }
     }
 }
@@ -532,7 +532,7 @@ private fun BatteryTip() {
 /** The free song that is playing, over the menu. */
 @Composable
 private fun SmallPlayer(t: Track, onOpen: () -> Unit) {
-    MusicCapsule(t, MusicPlayer.isPlaying, MusicPlayer.isBuffering, MusicPlayer.positionMs, MusicPlayer.durationMs, MusicPlayer.error, { MusicPlayer.toggle() }, onOpen, { MusicPlayer.stop() }, Modifier.padding(bottom = 8.dp), "music_small")
+    MusicFloating(t, MusicPlayer.isPlaying, MusicPlayer.isBuffering, MusicPlayer.positionMs, MusicPlayer.durationMs, MusicPlayer.error, { MusicPlayer.toggle() }, onOpen, { MusicPlayer.stop() }, 112.dp, tag = "music_small")
 }
 
 @Composable

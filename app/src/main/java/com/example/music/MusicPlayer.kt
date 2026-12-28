@@ -36,6 +36,9 @@ object MusicPlayer {
         private set
     var isBuffering by mutableStateOf(false)
         private set
+    /** How far the song is loaded. */
+    var bufferedMs by mutableLongStateOf(0L)
+        private set
     var positionMs by mutableLongStateOf(0L)
     var durationMs by mutableLongStateOf(0L)
         private set
@@ -149,7 +152,7 @@ object MusicPlayer {
     }
 
     /** Called often by the screen to move the progress bar. */
-    fun tick() { player?.let { positionMs = it.currentPosition.coerceAtLeast(0L); if (it.duration > 0) durationMs = it.duration } }
+    fun tick() { player?.let { positionMs = it.currentPosition.coerceAtLeast(0L); bufferedMs = it.bufferedPosition.coerceAtLeast(0L); if (it.duration > 0) durationMs = it.duration } }
 
     /** A movie started: stop the music so both don't play at once. */
     fun pauseForVideo() { MusicStage.close(); pauseFree() }
