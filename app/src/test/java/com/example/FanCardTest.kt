@@ -45,7 +45,7 @@ class FanCardTest {
     private fun plan(p: Plan) { PremiumState.bought = p; PremiumState.until = if (p == Plan.FREE) 0 else java.time.Instant.parse("2027-01-25T10:00:00Z").toEpochMilli()
         ctx.getSharedPreferences("cinedor_cloud", 0).edit().putLong("premium_until", PremiumState.until).putString("premium_plan", p.wire).commit() }
 
-    @Before @After fun clean() { AppSettings.load(ctx); AppSettings.reset(ctx); set(RemoteConsole, "config", null); set(Account, "user", null); plan(Plan.FREE) }
+    @Before @After fun clean() { ctx.getSharedPreferences(Account.PREFS, 0).edit().clear().commit(); AppSettings.load(ctx); AppSettings.reset(ctx); set(RemoteConsole, "config", null); set(Account, "user", null); plan(Plan.FREE) }
 
     private fun qr(b: Bitmap): String {
         val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
@@ -65,7 +65,24 @@ class FanCardTest {
 
     @Test fun adultIsNeverCountedOrShown() {
         val x = seen("x", 99, title = "Hot xxx porn video").copy(posterUrl = "https://x/adult.jpg"); val a = seen("a", 5).copy(posterUrl = "https://x/a.jpg")
-        assertEquals("a", cardFilm(listOf(a, x))!!.id); assertEquals(1, Plans.watched(ctx, listOf(a, x)))
+        assertEquals("a", cardFilm(listOf(a, x))!!.id); assertEquals(1, Plans.watched(ctx, listOf(a, x).map { it.copy(positionMs = 950) }))
+    }
+
+    /** Only what was watched to its end is counted: once per title, for good. */
+    @Test fun onlyFinishedTitlesAreCounted() {
+        fun film(id: String, title: String, source: String = "moviebox") = com.example.data.model.MediaItem(id = id, title = title, source = source)
+        val h = 3_600_000L; fun n() = Plans.watched(ctx, emptyList())
+        assertEquals(0, Plans.watched(ctx, listOf(seen("a", 1), seen("b", 2).copy(positionMs = 890))))
+        Plans.played(ctx, film("1", "Hope [Hindi]"), 3_000, 2 * h); Plans.played(ctx, film("1", "Hope [Hindi]"), h, 2 * h); Plans.played(ctx, film("1", "Hope [Hindi]"), 5_000, 0); assertEquals(0, n())
+        Plans.played(ctx, film("1", "Hope [Hindi]"), 2 * h - 60_000, 2 * h); assertEquals(1, n())
+        // Another dub, again from the start, and the row of the history: still the one film.
+        Plans.played(ctx, film("2", "Hope [Tamil]"), 2 * h, 2 * h); Plans.played(ctx, film("1", "Hope [Hindi]"), 9_000, 2 * h); assertEquals(1, Plans.watched(ctx, listOf(seen("3", 3, title = "Hope").copy(positionMs = 1000))))
+        // Two seasons of a show are one; channels and 18+ are none.
+        Plans.played(ctx, film("4", "Dark S01"), h, h); Plans.played(ctx, film("5", "Dark S02 [Hindi]"), h, h); assertEquals(2, n())
+        Plans.played(ctx, film("6", "BTV", "tv"), h, h); Plans.played(ctx, film("7", "Hot xxx porn video"), h, h); assertEquals(2, n())
+        // It goes with the account; the old list of opened titles is not read.
+        val back = AccountData.unpack(AccountData(done = Plans.done(ctx)).pack())!!; assertEquals(Plans.done(ctx), back.done)
+        ctx.getSharedPreferences(Account.PREFS, 0).edit().putStringSet("seen", (1..75).map { "$it" }.toSet()).commit(); assertEquals(2, n())
     }
 
     @Test fun savedAndShared() {

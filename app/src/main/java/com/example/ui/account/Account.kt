@@ -425,11 +425,11 @@ object Account {
             mine != settingsBase -> mine                      // changed here since the last save
             else -> account.settings
         }
-        val seen = Plans.seen(c) + account.seen + history.keys.map(AccountData::mark)
+        val done = Plans.done(c) + account.done + AccountData.finished(history.values)
         val merged = AccountData(
             AccountData.merge(list, account.list, base.filter { it.startsWith("l:") }.map { it.drop(2) }.toSet(), lastSync) { it.updatedAtMillis },
             AccountData.merge(history, account.history, base.filter { it.startsWith("h:") }.map { it.drop(2) }.toSet(), lastSync) { it.updatedAtMillis },
-            settings, seen
+            settings, done
         )
         val out = merged.capped()
 
@@ -466,7 +466,7 @@ object Account {
 
         p.edit().putBoolean("joined", true).putLong("synced_at", now).putLong("saved_at", now)
             .putStringSet("base", out.list.keys.map { "l:$it" }.toSet() + out.history.keys.map { "h:$it" })
-            .putString("settings_base", AppSettings.forAccount().toString()).putStringSet("seen", out.seen).apply()
+            .putString("settings_base", AppSettings.forAccount().toString()).remove("seen").putStringSet("done", Plans.done(c) + out.done).apply()
         savedAt = now
         remember(c, nowUser)
         Plans.show(c)

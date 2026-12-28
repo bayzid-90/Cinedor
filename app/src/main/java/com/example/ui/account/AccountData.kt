@@ -14,14 +14,14 @@ data class AccountData(
     val list: Map<String, WatchlistItem> = emptyMap(),
     val history: Map<String, WatchHistoryItem> = emptyMap(),
     val settings: String = "",
-    /** One short mark per title ever watched: the number on the Fan Card, which clearing the history doesn't lower. */
-    val seen: Set<String> = emptySet()
+    /** One short mark per title watched to its end: the number on the Fan Card, which clearing the history doesn't lower. */
+    val done: Set<String> = emptySet()
 ) {
     /** The newest titles only, so one account always fits in one Firebase document. */
     fun capped() = copy(
         list = list.values.sortedByDescending { it.updatedAtMillis }.take(MAX_LIST).associateBy { it.id },
         history = history.values.sortedByDescending { it.updatedAtMillis }.take(MAX_HISTORY).associateBy { it.id },
-        seen = if (seen.size <= MAX_SEEN) seen else seen.sorted().take(MAX_SEEN).toSet()
+        done = if (done.size <= MAX_DONE) done else done.sorted().take(MAX_DONE).toSet()
     )
 
     /** Compact text for Firebase: short JSON, zipped. */
@@ -37,7 +37,7 @@ data class AccountData(
                 put(JSONArray(listOf(it.id, it.contentId, it.title, it.posterUrl, it.mediaType, it.source, it.season, it.episode, it.positionMs, it.durationMs, it.updatedAtMillis)))
             }
         })
-        o.put("w", seen.sorted().joinToString(" "))
+        o.put("f", done.sorted().joinToString(" "))
         val out = ByteArrayOutputStream()
         GZIPOutputStream(out).use { it.write(o.toString().toByteArray()) }
         return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
@@ -46,9 +46,22 @@ data class AccountData(
     companion object {
         const val MAX_LIST = 1000
         const val MAX_HISTORY = 200
-        const val MAX_SEEN = 5000
+        const val MAX_DONE = 5000
 
-        fun mark(id: String): String = Integer.toString(id.hashCode(), 36)
+        /** From here on only the credits run. */
+        private const val DONE_AT = 0.9
+
+        fun finished(positionMs: Long, durationMs: Long) = durationMs > 0L && positionMs >= durationMs * DONE_AT
+
+        /** One mark for a title, whichever dub, server or season it was. */
+        fun mark(title: String): String = Integer.toString(com.example.data.remote.TitleVersions.key(title).ifBlank { title }.hashCode(), 36)
+
+        /** Channels are never finished; 18+ is never counted. */
+        fun counts(m: com.example.data.model.MediaItem): Boolean = m.title.isNotBlank() && m.source !in setOf("tv", "sports") &&
+            !com.example.data.remote.CinePulseJsonParser.isAdult(m) && !com.example.data.local.AdultTitles.contains(m)
+
+        fun finished(rows: Collection<WatchHistoryItem>): Set<String> =
+            rows.filter { finished(it.positionMs, it.durationMs) && counts(it.toMediaItem()) }.map { mark(it.title) }.toSet()
 
         /** Unzipped size nobody reaches honestly; stops a damaged document from filling the memory. */
         private const val MAX_BYTES = 4_000_000
@@ -77,7 +90,8 @@ data class AccountData(
                         it.getInt(6), it.getInt(7), it.getLong(8), it.getLong(9), it.getLong(10))
                 }.associateBy { it.id },
                 settings = o.optString("s"),
-                seen = o.optString("w").split(' ').filter { it.isNotBlank() }.toSet()
+                // "w" of older versions held every title that was only opened: not read any more.
+                done = o.optString("f").split(' ').filter { it.isNotBlank() }.toSet()
             )
         }.getOrNull()
 

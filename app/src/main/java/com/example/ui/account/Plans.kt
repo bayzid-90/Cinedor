@@ -6,7 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.data.local.WatchHistoryItem
-import com.example.data.remote.CinePulseJsonParser
+import com.example.data.model.MediaItem
 import com.example.ui.account.Account.num
 import com.example.ui.account.Account.text
 import com.example.ui.components.CinedorCloud
@@ -189,11 +189,17 @@ object Plans {
 
     // ------------------------------------------------------------------ the Fan Card
 
-    internal fun seen(c: Context): Set<String> = prefs(c).getStringSet("seen", null).orEmpty()
+    internal fun done(c: Context): Set<String> = prefs(c).getStringSet("done", null).orEmpty()
 
-    /** Titles this account ever watched. 18+ is never counted. */
-    fun watched(c: Context, history: List<WatchHistoryItem>): Int =
-        (seen(c) + history.filter { !CinePulseJsonParser.isAdult(it.toMediaItem()) }.map { AccountData.mark(it.id) }).size
+    /** The player tells where the video is. Only a title watched to its end is marked; opening it or a short look is not enough. */
+    fun played(c: Context, item: MediaItem, positionMs: Long, durationMs: Long) {
+        if (!AccountData.finished(positionMs, durationMs) || !AccountData.counts(item)) return
+        val had = done(c); val mark = AccountData.mark(item.title)
+        if (mark !in had) prefs(c).edit().putStringSet("done", had + mark).apply()
+    }
+
+    /** Titles this account watched to their end. */
+    fun watched(c: Context, history: List<WatchHistoryItem>): Int = (done(c) + AccountData.finished(history)).size
 
     // ------------------------------------------------------------------ time
 

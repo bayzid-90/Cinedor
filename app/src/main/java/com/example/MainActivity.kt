@@ -1240,7 +1240,7 @@ fun CinedorMainShell() {
                     onRetryDetail = { viewModel.openMediaDetail(selectedDetail) },
                     onOpenRelated = openPoster,
                     onOpenStaff = { actorOnTop = true; actorOpen = it },
-                    onProgressUpdate = { pos, dur -> viewModel.onPlaybackProgress(pos, dur) },
+                    onProgressUpdate = { pos, dur -> com.example.ui.account.Plans.played(appContext, selectedDetail, pos, dur); viewModel.onPlaybackProgress(pos, dur) },
                     onStreamExhausted = { failed, httpCode -> viewModel.fallbackToNextStream(failed, httpCode) },
                     onFetchEpisodeStreams = { it, se, ep -> viewModel.streamsForEpisode(it, se, ep) },
                     onFetchCopyFiles = { it, copies, se, ep -> viewModel.filesOfCopies(it, copies, se, ep) },
