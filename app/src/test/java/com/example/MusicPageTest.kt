@@ -154,7 +154,7 @@ rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b =
         rule.onNodeWithContentDescription("Next").performClick(); rule.waitForIdle(); val now = MusicStage.open!!.queue[1]; assertEquals(now, MusicLibrary.recent.first())
         rule.onNodeWithContentDescription("Shuffle").performClick(); rule.waitForIdle(); assertEquals(q, MusicStage.open!!.queue); val after = q[(q.indexOf(now) + 1) % 12].title; assertTrue(next().contains(after))
         // A song of the list is picked; it goes into the same player.
-        rule.onNodeWithText(after).performClick(); rule.waitForIdle(); assertEquals(after, MusicLibrary.recent.first().title); assertSame(web, web())
+        rule.onNodeWithText(after).performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .15f, height / 2f)) }; rule.waitForIdle(); assertEquals(after, MusicLibrary.recent.first().title); assertSame(web, web())
         rule.onNodeWithContentDescription("Repeat").performClick(); assertTrue(MusicStage.repeatOne)
         rule.onNodeWithContentDescription("Sleep timer").performClick(); rule.waitForIdle(); rule.onNodeWithTag("music_timer").assertExists(); rule.onNodeWithText("15 min").performClick(); rule.waitForIdle()
         assertEquals(15, SleepTimer.picked); rule.onNodeWithTag("music_timer").assertDoesNotExist()
@@ -215,6 +215,14 @@ rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b =
             MusicPlayerPage(t, wide, on, false, at, 370_000L, { at = it }, { on = !on }, { go-- }, { go++ }, {}, upNext = next, onSmall = {}, shuffle = true, repeat = 0, onVideo = if (switch) ({ }) else null, bufferedMs = 190_000L) { remember { made++ }; SongPicture(t.cover, Modifier.fillMaxSize().testTag("v")) }
         } }
         rule.waitForIdle(); shot(name)
+        // The small video starts under the buttons and is pulled anywhere, never off the page.
+        if (rule.onAllNodesWithTag("music_pulled").fetchSemanticsNodes().isNotEmpty()) {
+            val all = rule.onRoot().fetchSemanticsNode().boundsInRoot
+            fun pull(x: Float, y: Float) { rule.onNodeWithTag("music_grip").performTouchInput { down(center); repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(x / 12, y / 12)) }; up() }; rule.waitForIdle(); box("music_pulled").let { assertTrue("$it", it.left >= 0 && it.top >= 0 && it.right <= all.right && it.bottom <= all.bottom) } }
+            val a = box("music_pulled"); assertTrue("$a", a.top >= box("music_play").bottom - 1)
+            pull(-90f, -1150f); assertTrue(box("music_pulled").top < a.top - 900); shot(name + "_moved")
+            for ((x, y) in listOf(-5000f to 0f, 0f to -5000f, 0f to 5000f, 5000f to 0f)) pull(x, y); assertEquals(a, box("music_pulled"))
+        }
         // Small phones have only the line.
         if (rule.onAllNodesWithTag("music_seek").fetchSemanticsNodes().isNotEmpty()) {
         // Pulled along the ring from the start to three quarters.
