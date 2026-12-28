@@ -49,34 +49,46 @@ class FileListScreensTest {
     /** With the clock held still, so by the finger. */
     private fun scrollUntil(m: SemanticsMatcher) { var i = 0; while (rule.onAllNodes(m).fetchSemanticsNodes().isEmpty() && i++ < 12) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.35f, durationMillis = 300) }; settle() }; assertTrue("not reached", rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()) }
 
+    private fun badges() = texts().filter { it.matches(Regex("\\d+p")) }
+
     @Test fun film() {
         show { MovieDownloadBody("Spider-Man: Brand New Day", fifteen, emptyList(), "", {}) }; shot("movie")
-        rule.onNodeWithText("15 files").assertExists(); rule.onNodeWithText("Cinedor 1").assertExists(); rule.onNodeWithText("6 files").assertExists(); rule.onNodeWithText("Download · 2160p · 14.2 GB").assertExists()
-        scrollTo("Cinedor 4"); scrollTo("860 MB"); assertFalse(texts().any { it == "Cinedor 6" || it == "Cinedor 7" })
+        // 15 files of 4 servers: each quality once in a language, the biggest file of it, no server names.
+        rule.onNodeWithText("9 files").assertExists(); rule.onNodeWithText("Download · 2160p · 14.2 GB").assertExists(); rule.onNodeWithText("2.8 GB").assertExists(); rule.onNodeWithText("1.6 GB").assertDoesNotExist()
+        scrollTo("430 MB"); assertFalse(texts().any { it.startsWith("Cinedor ") }); shot("movie_end")
+    }
+
+    @Test fun doubledSizesAreOneRow() {
+        val l = listOf("2160p" to "18.2 GB", "2160p" to "18.2 GB", "1080p" to "2.4 GB", "1080p" to "2.4 GB", "720p" to "1.5 GB", "720p" to "1.5 GB", "480p" to "428 MB", "480p" to "428 MB").mapIndexed { i, (q, z) -> f(q, 1 + i % 2, "Hindi", z, "MP4") } + f("Best", 7, "Hindi", "")
+        show { MovieDownloadBody("AOT: Aakasamlo Oka Tara", l, emptyList(), "", {}) }; shot("once")
+        rule.onNodeWithText("4 files").assertExists(); assertEquals(listOf("2160p", "1080p", "720p", "480p"), badges())
     }
 
     @Test fun oneLanguage() {
         show { MovieDownloadBody("Spider-Man: Brand New Day", fifteen, emptyList(), "", {}) }
         rule.onAllNodesWithText("Bangla").onFirst().performClick(); settle(); shot("bangla")
-        rule.onNodeWithText("4 files").assertExists(); assertEquals("Names go on without a gap", listOf("Cinedor 1", "Cinedor 2"), texts().filter { it.startsWith("Cinedor ") })
+        rule.onNodeWithText("3 files").assertExists(); assertEquals(listOf("1080p", "720p", "480p"), badges())
         assertEquals("Only the chip", 1, texts().count { it == "Hindi" }); rule.onNodeWithText("Download · 1080p · 2.2 GB").assertExists()
         rule.onNodeWithText("430 MB").performClick(); settle(); rule.onNodeWithText("Download · 480p · 430 MB").assertExists()
     }
 
-    @Test fun theHindiCopyOpensOnHindi() { show { MovieDownloadBody("Spider-Man [Hindi]", fifteen, emptyList(), "", {}) }; rule.onNodeWithText("10 files").assertExists(); rule.onNodeWithText("15 files").assertDoesNotExist() }
+    @Test fun theHindiCopyOpensOnHindi() { show { MovieDownloadBody("Spider-Man [Hindi]", fifteen, emptyList(), "", {}) }; rule.onNodeWithText("5 files").assertExists(); rule.onNodeWithText("9 files").assertDoesNotExist() }
 
     @Test fun whatIsPickedStaysWhileMoreCome() {
         val st = androidx.compose.runtime.mutableStateOf(fifteen.take(2))
         show { MovieDownloadBody("Spider-Man", st.value, emptyList(), "", {}, loading = st.value.size < 15) }
         rule.onNodeWithText("Finding files on all servers…").assertExists(); rule.onNodeWithText("860 MB").performClick(); settle()
-        rule.runOnUiThread { st.value = fifteen }; settle(); rule.onNodeWithText("Download · 720p · 860 MB").assertExists(); rule.onNodeWithText("15 files").assertExists()
+        // 720p stays picked; the better 720p file stands for it now.
+        rule.runOnUiThread { st.value = fifteen }; settle(); rule.onNodeWithText("Download · 720p · 1.2 GB").assertExists(); rule.onNodeWithText("9 files").assertExists()
     }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun smallPhone() { show { MovieDownloadBody("Spider-Man: Brand New Day", fifteen + f("1080p", 2, "", "900 MB"), emptyList(), "", {}) }; scrollTo("Language not given"); shot("small") }
 
     @Test fun series() {
         val eps = (1..10).map { EpisodeInfo(season = 1, episode = it, title = "Episode $it") }
         show { EpisodeDownloadBody("Ray Gunn", "", listOf(SeasonInfo(1, "Season 1", eps)), 1, 1, fifteen.take(3), emptyList(), { _, _ -> fifteen to emptyList() }, onDismiss = {}) }
         rule.onNodeWithText("All S1 (10)").performClick(); settle(); shot("series")
-        rule.onNodeWithText("10 of 10 selected").assertExists(); rule.onNodeWithText("15 files").assertExists(); rule.onNodeWithText("Cinedor 1").assertExists(); rule.onNodeWithTag("dl_ep_1_3").assertDoesNotExist()
+        rule.onNodeWithText("10 of 10 selected").assertExists(); rule.onNodeWithText("9 files").assertExists(); rule.onNodeWithTag("dl_ep_1_3").assertDoesNotExist()
         rule.onNodeWithTag("dl_episodes").performClick(); settle(); rule.onNodeWithTag("dl_ep_1_3").performClick(); settle(); rule.onNodeWithText("9 of 10 selected").assertExists(); rule.onNodeWithText("Download 9 episodes").assertExists()
     }
 

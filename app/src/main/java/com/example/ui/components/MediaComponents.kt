@@ -279,7 +279,9 @@ fun HeroBannerCarousel(
     modifier: Modifier = Modifier,
     onTint: (Color?) -> Unit = {},
     sponsored: List<com.example.data.remote.AdItem> = emptyList(),
-    startAt: Pair<Int, Float> = 0 to 0f
+    startAt: Pair<Int, Float> = 0 to 0f,
+    /** The title whose slide has been looked at for two seconds. */
+    onLookedAt: (MediaItem) -> Unit = {}
 ) {
     // Sponsored posters go in after the 2nd title, then after every 5 titles.
     val ads = sponsored.filter { it.id !in SponsoredClosed.ids }
@@ -301,6 +303,10 @@ fun HeroBannerCarousel(
     }
     val context = androidx.compose.ui.platform.LocalContext.current
     val pagerState = rememberPagerState(startAt.first, startAt.second) { slides.size }
+    LaunchedEffect(pagerState.settledPage, slides) {
+        val m = slides.getOrNull(pagerState.settledPage) as? MediaItem ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(2_000L); onLookedAt(m)
+    }
     val current = slides[pagerState.currentPage.coerceIn(0, slides.lastIndex)]
 
     // Colours of the current poster and its neighbours.

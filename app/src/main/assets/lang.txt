@@ -343,7 +343,6 @@ Version {s}|वर्शन {s}|ভার্সন {s}|الإصدار {s}|Versio
 Checking…|जांच रहे हैं…|দেখা হচ্ছে…|جارٍ الفحص…|Vérification…|Memeriksa…|جانچ جاری…
 Check for updates|अपडेट देखें|আপডেট দেখুন|التحقق من التحديثات|Rechercher des mises à jour|Periksa pembaruan|اپ ڈیٹ دیکھیں
 You have the latest version ({s})|आपके पास नया वर्शन है ({s})|আপনার অ্যাপ নতুন আছে ({s})|لديك أحدث إصدار ({s})|Vous avez la dernière version ({s})|Anda memakai versi terbaru ({s})|آپ کے پاس تازہ ورژن ہے ({s})
-Movies, series, anime, dramas and live sports in one place. Download in any quality and watch offline.|फ़िल्में, सीरीज़, एनीमे, ड्रामा और लाइव खेल एक जगह। किसी भी क्वालिटी में डाउनलोड करें और ऑफ़लाइन देखें।|মুভি, সিরিজ, অ্যানিমে, ড্রামা আর লাইভ খেলা এক জায়গায়। যেকোনো কোয়ালিটিতে ডাউনলোড করে নেট ছাড়াই দেখুন।|أفلام ومسلسلات وأنمي ودراما ورياضة مباشرة في مكان واحد. نزّل بأي جودة وشاهد بلا إنترنت.|Films, séries, anime, dramas et sport en direct au même endroit. Téléchargez et regardez hors ligne.|Film, serial, anime, drama, dan olahraga langsung di satu tempat. Unduh dan tonton offline.|فلمیں، سیریز، اینیمے، ڈرامے اور لائیو کھیل ایک جگہ۔ ڈاؤن لوڈ کریں اور آف لائن دیکھیں۔
 Join the Cinedor family|Cinedor परिवार से जुड़ें|Cinedor পরিবারে যোগ দিন|انضم إلى عائلة Cinedor|Rejoignez la famille Cinedor|Gabung keluarga Cinedor|Cinedor خاندان میں شامل ہوں
 Join|जुड़ें|যোগ দিন|انضمام|Rejoindre|Gabung|شامل ہوں
 Feedback|फ़ीडबैक|মতামত|الملاحظات|Avis|Masukan|رائے
@@ -493,11 +492,10 @@ Mobile data|मोबाइल डेटा|মোবাইল ডেটা|بي
 Connected|कनेक्टेड|সংযুক্ত|متصل|Connecté|Terhubung|منسلک
 No Reels Available|अभी कोई शॉर्ट नहीं|এখন কোনো শর্টস নেই|لا مقاطع متاحة|Aucun short|Tidak Ada Reels|کوئی شارٹ نہیں
 Watch Full|पूरा देखें|পুরোটা দেখুন|شاهد كاملاً|Voir en entier|Tonton Penuh|پورا دیکھیں
-Free songs · search · favourites|फ़्री गाने · खोज · पसंदीदा|ফ্রি গান · খোঁজ · পছন্দ|أغانٍ مجانية · بحث · مفضلة|Chansons gratuites · recherche · favoris|Lagu gratis · cari · favorit|مفت گانے · تلاش · پسندیدہ
+Songs · search · favourites|गाने · खोज · पसंदीदा|গান · খোঁজ · পছন্দ|أغانٍ · بحث · مفضلة|Chansons · recherche · favoris|Lagu · cari · favorit|گانے · تلاش · پسندیدہ
 Favourites|पसंदीदा|পছন্দের|المفضلة|Favoris|Favorit|پسندیدہ
 Recent|हाल के|সাম্প্রতিক|الأخيرة|Récents|Terakhir|حالیہ
 Search songs or artists|गाने या कलाकार खोजें|গান বা শিল্পী খুঁজুন|ابحث عن أغانٍ أو فنانين|Chansons ou artistes|Cari lagu atau artis|گانے یا فنکار تلاش کریں
-Free songs|फ़्री गाने|ফ্রি গান|أغانٍ مجانية|Chansons gratuites|Lagu gratis|مفت گانے
 Top songs|टॉप गाने|সেরা গান|أفضل الأغاني|Top chansons|Lagu teratas|ٹاپ گانے
 Trending this week|इस हफ़्ते ट्रेंडिंग|এই সপ্তাহের ট্রেন্ডিং|رائج هذا الأسبوع|Tendances de la semaine|Tren minggu ini|اس ہفتے ٹرینڈنگ
 Play all|सब चलाएं|সব চালান|تشغيل الكل|Tout lire|Putar semua|سب چلائیں
@@ -678,3 +676,80 @@ Sleep timer|स्लीप टाइमर|ঘুমের টাইমার|�
 End of this song|इस गाने के बाद|এই গান শেষ হলে|نهاية هذه الأغنية|Fin de cette chanson|Setelah lagu ini|اس گانے کے بعد
 Small window|छोटी विंडो|ছোট জানালা|نافذة صغيرة|Petite fenêtre|Jendela kecil|چھوٹی ونڈو
 This audio|यह ऑडियो|এই অডিও|هذا الصوت|Cet audio|Audio ini|یہ آڈیو
+Channels|चैनल|চ্যানেল|القنوات|Chaînes|Kanal|چینلز
+Natok|नाटक|নাটক|مسلسلات بنغالية|Natok|Natok|ناٹک
+Gaming|गेमिंग|গেমিং|ألعاب|Jeux vidéo|Game|گیمنگ
+Cartoon|कार्टून|কার্টুন|كرتون|Dessins animés|Kartun|کارٹون
+Trailers|ट्रेलर|ট্রেলার|إعلانات الأفلام|Bandes-annonces|Trailer|ٹریلر
+Science|विज्ञान|বিজ্ঞান|علوم|Science|Sains|سائنس
+Popular now|अभी लोकप्रिय|এখন জনপ্রিয়|الأكثر رواجًا الآن|Populaire en ce moment|Populer sekarang|ابھی مقبول
+More videos|और वीडियो|আরো ভিডিও|مزيد من الفيديوهات|Plus de vidéos|Video lainnya|مزید ویڈیوز
+Videos are not loading|वीडियो लोड नहीं हो रहे|ভিডিও আসছে না|الفيديوهات لا تُحمَّل|Les vidéos ne se chargent pas|Video tidak dimuat|ویڈیوز لوڈ نہیں ہو رہیں
+Videos|वीडियो|ভিডিও|فيديوهات|Vidéos|Video|ویڈیوز
+Playlist|प्लेलिस्ट|প্লেলিস্ট|قائمة تشغيل|Playlist|Daftar putar|پلے لسٹ
+Channel|चैनल|চ্যানেল|قناة|Chaîne|Kanal|چینل
+Follow|फ़ॉलो|ফলো|متابعة|Suivre|Ikuti|فالو
+Following|फ़ॉलो किया|ফলো করা|تتابعه|Suivi|Diikuti|فالو کیا
+Like|पसंद|লাইক|إعجاب|J’aime|Suka|پسند
+You follow no channel yet|अभी कोई चैनल फ़ॉलो नहीं किया|এখনো কোনো চ্যানেল ফলো করেননি|لا تتابع أي قناة بعد|Vous ne suivez aucune chaîne|Belum mengikuti kanal|ابھی کوئی چینل فالو نہیں کیا
+Tap Follow under a video to keep its channel here.|वीडियो के नीचे फ़ॉलो दबाएं, चैनल यहां रहेगा।|ভিডিওর নিচে ফলো চাপলে চ্যানেলটা এখানে থাকবে।|اضغط متابعة أسفل الفيديو لتبقى قناته هنا.|Touchez Suivre sous une vidéo pour garder sa chaîne ici.|Ketuk Ikuti di bawah video agar kanalnya ada di sini.|ویڈیو کے نیچے فالو دبائیں، چینل یہاں رہے گا۔
+Popular channels|लोकप्रिय चैनल|জনপ্রিয় চ্যানেল|قنوات رائجة|Chaînes populaires|Kanal populer|مقبول چینلز
+Videos you save, like or watch stay here, on this phone.|सेव, पसंद या देखे वीडियो इसी फ़ोन पर यहां रहेंगे।|সেভ, লাইক বা দেখা ভিডিও এই ফোনেই এখানে থাকবে।|تبقى هنا على هذا الهاتف الفيديوهات التي تحفظها أو تعجبك أو تشاهدها.|Les vidéos enregistrées, aimées ou vues restent ici, sur ce téléphone.|Video yang disimpan, disukai, atau ditonton ada di sini, di ponsel ini.|محفوظ، پسند یا دیکھی ویڈیوز اسی فون پر یہاں رہیں گی۔
+Watch later|बाद में देखें|পরে দেখবেন|المشاهدة لاحقًا|À regarder plus tard|Tonton nanti|بعد میں دیکھیں
+Liked videos|पसंद किए वीडियो|লাইক করা ভিডিও|فيديوهات أعجبتك|Vidéos aimées|Video yang disukai|پسند کی ویڈیوز
+New videos|नए वीडियो|নতুন ভিডিও|فيديوهات جديدة|Nouvelles vidéos|Video baru|نئی ویڈیوز
+Search YouTube|YouTube में खोजें|YouTube-এ খুঁজুন|ابحث في YouTube|Rechercher sur YouTube|Cari di YouTube|YouTube پر تلاش کریں
+Nothing found|कुछ नहीं मिला|কিছু পাওয়া যায়নি|لم يُعثر على شيء|Aucun résultat|Tidak ditemukan|کچھ نہیں ملا
+Try other words, or try again a little later.|दूसरे शब्द लिखें या थोड़ी देर बाद कोशिश करें।|অন্য কথা লিখে দেখুন, বা একটু পরে চেষ্টা করুন।|جرّب كلمات أخرى أو حاول بعد قليل.|Essayez d’autres mots ou réessayez plus tard.|Coba kata lain atau coba lagi nanti.|دوسرے الفاظ لکھیں یا تھوڑی دیر بعد کوشش کریں۔
+Open in YouTube|YouTube में खोलें|YouTube-এ খুলুন|افتح في YouTube|Ouvrir dans YouTube|Buka di YouTube|YouTube میں کھولیں
+This video only plays on YouTube.|यह वीडियो सिर्फ़ YouTube पर चलता है।|এই ভিডিও শুধু YouTube-এ চলে।|هذا الفيديو يعمل على YouTube فقط.|Cette vidéo ne se lit que sur YouTube.|Video ini hanya diputar di YouTube.|یہ ویڈیو صرف YouTube پر چلتی ہے۔
+{s} views|{s} व्यू|{s} ভিউ|{s} مشاهدة|{s} vues|{s} kali ditonton|{s} ویوز
+{s} followers|{s} फ़ॉलोअर|{s} ফলোয়ার|{s} متابع|{s} abonnés|{s} pengikut|{s} فالوورز
+Just now|अभी|এইমাত্র|الآن|À l’instant|Baru saja|ابھی
+{n} hour ago|{n} घंटे पहले|{n} ঘণ্টা আগে|قبل {n} ساعة|il y a {n} h|{n} jam lalu|{n} گھنٹے پہلے
+{n} hours ago|{n} घंटे पहले|{n} ঘণ্টা আগে|قبل {n} ساعة|il y a {n} h|{n} jam lalu|{n} گھنٹے پہلے
+{n} day ago|{n} दिन पहले|{n} দিন আগে|قبل {n} يوم|il y a {n} j|{n} hari lalu|{n} دن پہلے
+{n} days ago|{n} दिन पहले|{n} দিন আগে|قبل {n} يوم|il y a {n} j|{n} hari lalu|{n} دن پہلے
+{n} week ago|{n} हफ़्ते पहले|{n} সপ্তাহ আগে|قبل {n} أسبوع|il y a {n} sem.|{n} minggu lalu|{n} ہفتے پہلے
+{n} weeks ago|{n} हफ़्ते पहले|{n} সপ্তাহ আগে|قبل {n} أسبوع|il y a {n} sem.|{n} minggu lalu|{n} ہفتے پہلے
+{n} month ago|{n} महीने पहले|{n} মাস আগে|قبل {n} شهر|il y a {n} mois|{n} bulan lalu|{n} مہینے پہلے
+{n} months ago|{n} महीने पहले|{n} মাস আগে|قبل {n} شهر|il y a {n} mois|{n} bulan lalu|{n} مہینے پہلے
+{n} year ago|{n} साल पहले|{n} বছর আগে|قبل {n} سنة|il y a {n} an(s)|{n} tahun lalu|{n} سال پہلے
+{n} years ago|{n} साल पहले|{n} বছর আগে|قبل {n} سنة|il y a {n} an(s)|{n} tahun lalu|{n} سال پہلے
+Groups, channels and website|ग्रुप, चैनल और वेबसाइट|গ্রুপ, চ্যানেল ও ওয়েবসাইট|مجموعات وقنوات وموقع|Groupes, chaînes et site|Grup, kanal, dan situs web|گروپس، چینلز اور ویب سائٹ
+Join us and never miss an update|हमसे जुड़ें, कोई अपडेट न छूटे|আমাদের সাথে থাকুন, সব খবর আগে পান|انضم إلينا ولا يفوتك أي جديد|Rejoignez-nous et ne ratez rien|Gabung dan jangan lewatkan kabar baru|ہمارے ساتھ جڑیں، کوئی خبر نہ چھوٹے
+Telegram Channel|Telegram चैनल|Telegram চ্যানেল|قناة Telegram|Chaîne Telegram|Kanal Telegram|Telegram چینل
+Telegram Group|Telegram ग्रुप|Telegram গ্রুপ|مجموعة Telegram|Groupe Telegram|Grup Telegram|Telegram گروپ
+Facebook Page|Facebook पेज|Facebook পেইজ|صفحة Facebook|Page Facebook|Halaman Facebook|Facebook پیج
+Facebook Group|Facebook ग्रुप|Facebook গ্রুপ|مجموعة Facebook|Groupe Facebook|Grup Facebook|Facebook گروپ
+Updates and new uploads|अपडेट और नए अपलोड|নতুন খবর ও নতুন আপলোড|التحديثات والجديد|Nouveautés et ajouts|Kabar dan unggahan baru|اپڈیٹس اور نئے اپلوڈ
+Chat, requests and help|चैट, अनुरोध और मदद|চ্যাট, রিকোয়েস্ট ও সাহায্য|دردشة وطلبات ومساعدة|Discussion, demandes et aide|Obrolan, permintaan, dan bantuan|چیٹ، درخواستیں اور مدد
+Follow Cinedor|Cinedor को फ़ॉलो करें|Cinedor ফলো করুন|تابع Cinedor|Suivre Cinedor|Ikuti Cinedor|Cinedor کو فالو کریں
+Talk with other viewers|दूसरे दर्शकों से बात करें|অন্য দর্শকদের সাথে কথা বলুন|تحدث مع مشاهدين آخرين|Échangez avec d’autres spectateurs|Ngobrol dengan penonton lain|دوسرے ناظرین سے بات کریں
+Website|वेबसाइट|ওয়েবসাইট|الموقع|Site web|Situs web|ویب سائٹ
+Open|खोलें|খুলুন|فتح|Ouvrir|Buka|کھولیں
+Nothing on this phone can open the link|इस फ़ोन में लिंक खोलने वाला कोई ऐप नहीं|এই ফোনে লিংকটা খোলার কিছু নেই|لا يوجد ما يفتح الرابط على هذا الهاتف|Rien sur ce téléphone ne peut ouvrir le lien|Tidak ada yang bisa membuka tautan di ponsel ini|اس فون پر لنک کھولنے والا کچھ نہیں
+Movies, series, dramas and live TV in one place|फ़िल्में, सीरीज़, ड्रामा और लाइव टीवी एक जगह|মুভি, সিরিজ, ড্রামা আর লাইভ টিভি এক জায়গায়|أفلام ومسلسلات ودراما وبث مباشر في مكان واحد|Films, séries, dramas et TV en direct au même endroit|Film, serial, drama, dan TV langsung di satu tempat|فلمیں، سیریز، ڈرامے اور لائیو ٹی وی ایک جگہ
+About Cinedor|Cinedor के बारे में|Cinedor সম্পর্কে|حول Cinedor|À propos de Cinedor|Tentang Cinedor|Cinedor کے بارے میں
+Cinedor brings movies, web series, anime, K-Drama, C-Drama and live TV together in one simple app. Watch in many languages, pick the quality you like, and save titles to watch offline.|Cinedor फ़िल्में, वेब सीरीज़, एनीमे, K-Drama, C-Drama और लाइव टीवी को एक आसान ऐप में लाता है। कई भाषाओं में देखें, अपनी पसंद की क्वालिटी चुनें और ऑफ़लाइन देखने के लिए सेव करें।|Cinedor মুভি, ওয়েব সিরিজ, অ্যানিমে, K-Drama, C-Drama আর লাইভ টিভিকে একটা সহজ অ্যাপে নিয়ে আসে। অনেক ভাষায় দেখুন, পছন্দের কোয়ালিটি বেছে নিন, আর নেট ছাড়া দেখতে সেভ করে রাখুন।|يجمع Cinedor الأفلام والمسلسلات والأنمي والدراما الكورية والصينية والبث المباشر في تطبيق واحد بسيط. شاهد بلغات كثيرة، واختر الجودة التي تحبها، واحفظ العناوين لمشاهدتها بلا إنترنت.|Cinedor réunit films, séries, anime, K-Drama, C-Drama et TV en direct dans une seule application simple. Regardez dans de nombreuses langues, choisissez la qualité et enregistrez des titres pour les voir hors ligne.|Cinedor menyatukan film, serial web, anime, K-Drama, C-Drama, dan TV langsung dalam satu aplikasi sederhana. Tonton dalam banyak bahasa, pilih kualitas yang Anda suka, dan simpan untuk ditonton offline.|Cinedor فلمیں، ویب سیریز، اینیمے، K-Drama، C-Drama اور لائیو ٹی وی کو ایک آسان ایپ میں لاتا ہے۔ کئی زبانوں میں دیکھیں، اپنی پسند کی کوالٹی چنیں اور آف لائن دیکھنے کے لیے محفوظ کریں۔
+App details|ऐप की जानकारी|অ্যাপের বিবরণ|تفاصيل التطبيق|Détails de l’application|Detail aplikasi|ایپ کی تفصیلات
+Version|वर्शन|ভার্সন|الإصدار|Version|Versi|ورژن
+Build|बिल्ड|বিল্ড|رقم البناء|Build|Build|بلڈ
+Last updated|पिछला अपडेट|শেষ আপডেট|آخر تحديث|Dernière mise à jour|Terakhir diperbarui|آخری اپ ڈیٹ
+App size|ऐप का आकार|অ্যাপের সাইজ|حجم التطبيق|Taille de l’application|Ukuran aplikasi|ایپ کا سائز
+Works on|इन पर चलता है|যেটাতে চলে|يعمل على|Fonctionne sur|Berjalan di|ان پر چلتی ہے
+Android 7.0 and newer|Android 7.0 और उससे नए|Android 7.0 ও তার পরের|Android 7.0 والأحدث|Android 7.0 et plus récent|Android 7.0 dan lebih baru|Android 7.0 اور نئے
+Languages|भाषाएँ|ভাষা|اللغات|Langues|Bahasa|زبانیں
+What you can do|आप क्या कर सकते हैं|যা যা করতে পারবেন|ما يمكنك فعله|Ce que vous pouvez faire|Yang bisa Anda lakukan|آپ کیا کر سکتے ہیں
+New titles every day|हर दिन नए टाइटल|প্রতিদিন নতুন কিছু|عناوين جديدة كل يوم|De nouveaux titres chaque jour|Judul baru setiap hari|ہر روز نئے ٹائٹل
+Sports, news and more|खेल, समाचार और बहुत कुछ|খেলা, খবর আরও অনেক কিছু|رياضة وأخبار والمزيد|Sport, infos et plus|Olahraga, berita, dan lainnya|کھیل، خبریں اور مزید
+Watch without internet|बिना इंटरनेट देखें|নেট ছাড়াই দেখুন|شاهد بلا إنترنت|Regardez sans internet|Tonton tanpa internet|انٹرنیٹ کے بغیر دیکھیں
+YouTube & Music|YouTube और म्यूज़िक|YouTube ও মিউজিক|YouTube والموسيقى|YouTube et musique|YouTube & Musik|YouTube اور میوزک
+Videos and songs|वीडियो और गाने|ভিডিও আর গান|فيديوهات وأغانٍ|Vidéos et chansons|Video dan lagu|ویڈیوز اور گانے
+Kids Mode|किड्स मोड|কিডস মোড|وضع الأطفال|Mode enfants|Mode Anak|کڈز موڈ
+Safe for children|बच्चों के लिए सुरक्षित|বাচ্চাদের জন্য নিরাপদ|آمن للأطفال|Sûr pour les enfants|Aman untuk anak|بچوں کے لیے محفوظ
+Finds a film for you|आपके लिए फ़िल्म ढूँढता है|আপনার জন্য মুভি খুঁজে দেয়|يجد لك فيلمًا|Trouve un film pour vous|Mencarikan film untuk Anda|آپ کے لیے فلم ڈھونڈتا ہے
+Send the app to your friends|दोस्तों को ऐप भेजें|বন্ধুদের অ্যাপটা পাঠান|أرسل التطبيق إلى أصدقائك|Envoyez l’application à vos amis|Kirim aplikasi ke teman Anda|دوستوں کو ایپ بھیجیں
+Cinedor: movies, series, dramas and live TV in one app|Cinedor: फ़िल्में, सीरीज़, ड्रामा और लाइव टीवी एक ऐप में|Cinedor: মুভি, সিরিজ, ড্রামা আর লাইভ টিভি এক অ্যাপে|Cinedor: أفلام ومسلسلات ودراما وبث مباشر في تطبيق واحد|Cinedor : films, séries, dramas et TV en direct dans une seule application|Cinedor: film, serial, drama, dan TV langsung dalam satu aplikasi|Cinedor: فلمیں، سیریز، ڈرامے اور لائیو ٹی وی ایک ایپ میں
+Made with care by the Cinedor Team|Cinedor टीम ने प्यार से बनाया|যত্ন করে বানিয়েছে Cinedor টিম|صُنع بعناية من فريق Cinedor|Conçu avec soin par l’équipe Cinedor|Dibuat dengan sepenuh hati oleh Tim Cinedor|Cinedor ٹیم نے محبت سے بنایا
+All rights reserved.|सर्वाधिकार सुरक्षित।|সর্বস্বত্ব সংরক্ষিত।|جميع الحقوق محفوظة.|Tous droits réservés.|Semua hak dilindungi.|جملہ حقوق محفوظ ہیں۔

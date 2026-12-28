@@ -200,13 +200,15 @@ internal object DownloadJobs {
         title: String,
         option: StreamOption,
         posterUrl: String,
-        subtitles: List<CaptionTrack>
+        subtitles: List<CaptionTrack>,
+        /** The same quality elsewhere, for when this link is dead. */
+        spares: List<StreamOption> = emptyList()
     ): Boolean {
         val app = context.applicationContext
         // One file with the whole season: named after the season, not the episode it was opened from.
         val name = if (com.example.data.remote.FilePart.of(option.url) == null) title
             else title.replace(Regex("(?i)[\\s•·-]*(S\\d+)\\s*E\\d+.*$"), " $1") + " · " + seasonFileName(option)
-        val path = enqueueVideoDownloadFile(app, name, option, posterUrl) ?: return false
+        val path = enqueueVideoDownloadFile(app, name, option, posterUrl, spares) ?: return false
         DownloadNotifier.ensureRunning(app)
         if (subtitles.isNotEmpty()) scope.launch { SubtitleSidecars.save(path, subtitles) }
         return true
@@ -258,7 +260,7 @@ internal object DownloadJobs {
                     if (name.isNotBlank()) append(" · ").append(name)
                 }
                 val subs = withEnglish(got.second, got.second.filter { it.label.ifBlank { it.language } in subtitleNames })
-                val path = enqueueVideoDownloadFile(app, epTitle, pick, posterUrl)
+                val path = enqueueVideoDownloadFile(app, epTitle, pick, posterUrl, LinkLists.spares(files, pick))
                 if (path == null) { failed++; continue }
                 ok++
                 if (ok == 1) withContext(Dispatchers.Main) { DownloadNotifier.ensureRunning(app) }
@@ -504,25 +506,22 @@ internal class FileList(val files: List<StreamOption>, startLanguage: String) {
     fun bytesOf(o: StreamOption): Long = LinkLists.bytes(o.sizeText).takeIf { it > 0 } ?: sizes[o.url] ?: 0L
     fun sizeText(o: StreamOption): String = prettySize(o.sizeText).ifBlank { sizes[o.url]?.let { prettySize(it.toString()) }.orEmpty() }
 
-    private val split by androidx.compose.runtime.derivedStateOf { LinkLists.inLanguage(files, language) }
-    private val everything by androidx.compose.runtime.derivedStateOf {
-        LinkLists.servers(split.first + split.second, ::bytesOf) { sizes[it.url] ?: it.sizeText.trim().toLongOrNull() ?: 0L }
+    private val split by androidx.compose.runtime.derivedStateOf {
+        // One the admin gave a place stays in it.
+        if (language == null && languages.isNotEmpty()) files.partition { it.saveRank != null || LinkLists.languagesOf(it).isNotEmpty() } else LinkLists.inLanguage(files, language)
     }
-    val servers: List<LinkLists.Server> by androidx.compose.runtime.derivedStateOf {
-        val unnamed = split.second.toSet()
-        everything.map { sv -> LinkLists.Server(sv.name, sv.number, sv.rows.filter { it.stream !in unnamed }) }.filter { it.rows.isNotEmpty() }
-    }
-    /** The files that don't say their language, while one is picked: with the name of their server. */
-    val unnamed: List<Pair<String, QualityLadder.Choice>> by androidx.compose.runtime.derivedStateOf {
-        val l = split.second.toSet()
-        everything.flatMap { sv -> sv.rows.filter { it.stream in l }.map { sv.name to it } }
-    }
-    val rows: List<QualityLadder.Choice> get() = servers.flatMap { it.rows } + unnamed.map { it.second }
-    /** What was tapped while it is in the list, else the first real file. */
+    /** Every quality once, from all the servers together. */
+    val named: List<LinkLists.Row> by androidx.compose.runtime.derivedStateOf { LinkLists.once(split.first, language, ::bytesOf) }
+    /** The files that don't say their language: apart, when others do. */
+    val unnamed: List<LinkLists.Row> by androidx.compose.runtime.derivedStateOf { LinkLists.once(split.second, language, ::bytesOf) }
+    val rows: List<LinkLists.Row> get() = named + unnamed
+    /** What was tapped while it is in the list (a better link may stand for it by now), else the first real file. */
     val picked: StreamOption? get() {
-        val all = rows.map { it.stream }
-        return all.firstOrNull { LinkLists.linkOf(it) == pickedLink } ?: all.firstOrNull { !LinkLists.isPage(it) } ?: all.firstOrNull()
+        val all = rows
+        return (all.firstOrNull { LinkLists.linkOf(it.stream) == pickedLink } ?: all.firstOrNull { r -> r.all.any { LinkLists.linkOf(it) == pickedLink } }
+            ?: all.firstOrNull { !LinkLists.isPage(it.stream) } ?: all.firstOrNull())?.stream
     }
+    fun spares(o: StreamOption): List<StreamOption> = LinkLists.spares(files, o, ::bytesOf).filterNot { PremiumAccess.isLocked(it) }
     fun pick(o: StreamOption) { pickedLink = LinkLists.linkOf(o) }
     fun keep(old: FileList?) {
         if (old == null) return
@@ -585,28 +584,25 @@ private fun LoadingFiles(modifier: Modifier = Modifier) {
 
 private fun filesText(n: Int) = "$n file${if (n == 1) "" else "s"}"
 
-/** "Cinedor 1 · 6 files" and its files, then the next server's. */
+/** Each quality once, whichever server it comes from. */
 private fun androidx.compose.foundation.lazy.LazyListScope.fileRows(list: FileList, side: androidx.compose.ui.unit.Dp) {
     val pad = Modifier.padding(horizontal = side)
     item(key = "files_head") { LabelRow("Quality", filesText(list.rows.size), pad.padding(top = 4.dp)) }
-    list.servers.forEach { sv ->
-        item(key = "server_${sv.number}") { LabelRow(sv.name, filesText(sv.rows.size), pad.testTag("dl_server")) }
-        items(sv.rows, key = { "f_" + LinkLists.linkOf(it.stream) }) { ch -> Box(pad) { FileRow(list, ch, "") } }
-    }
+    items(list.named, key = { "f_" + LinkLists.linkOf(it.stream) }) { r -> Box(pad) { FileRow(list, r.choice) } }
     if (list.unnamed.isNotEmpty()) {
-        item(key = "server_none") { LabelRow("Language not given", filesText(list.unnamed.size), pad) }
-        items(list.unnamed, key = { "f_" + LinkLists.linkOf(it.second.stream) }) { (name, ch) -> Box(pad) { FileRow(list, ch, name) } }
+        item(key = "no_language") { LabelRow("Language not given", filesText(list.unnamed.size), pad) }
+        items(list.unnamed, key = { "f_" + LinkLists.linkOf(it.stream) }) { r -> Box(pad) { FileRow(list, r.choice) } }
     }
 }
 
 @Composable
-private fun FileRow(list: FileList, ch: QualityLadder.Choice, server: String) {
+private fun FileRow(list: FileList, ch: QualityLadder.Choice) {
     val o = ch.stream
     val sel = list.picked?.let { LinkLists.linkOf(it) } == LinkLists.linkOf(o)
     val shape = RoundedCornerShape(20.dp)
     val badge = RoundedCornerShape(10.dp)
     val kind = if (LinkLists.isPage(o)) "" else o.format.ifBlank { "mp4" }.uppercase()
-    val name = server.ifBlank { o.audioLanguage }.ifBlank { kind }.ifBlank { "Video" }
+    val name = o.audioLanguage.ifBlank { kind }.ifBlank { "Video" }
     Row(
         Modifier
             .fillMaxWidth()
@@ -812,7 +808,7 @@ internal fun MovieDownloadBody(
             // Its server gives the file only through its own page, which opens inside the app.
             if (LinkLists.isPage(opt)) { SiteDownloads.open = SiteFile(title, opt.quality.ifBlank { "Video" }, opt.downloadPage, posterUrl); return@BigDownloadButton }
             val chosen = withEnglish(captions, captions.filter { it.label.ifBlank { it.language } in subs })
-            if (DownloadJobs.startOne(context, title, opt, posterUrl, chosen)) {
+            if (DownloadJobs.startOne(context, title, opt, posterUrl, chosen, list.spares(opt))) {
                 Toast.makeText(context, "Downloading · open Me › Downloads", Toast.LENGTH_SHORT).show()
                 onDismiss()
             } else {

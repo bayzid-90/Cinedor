@@ -109,7 +109,7 @@ class MeHomeTest {
     @Test fun adminSwitchesHideThings() {
         admin("""{"sections":{"premium":false,"downloads":false,"adult":false,"ai":false,"feedback":false,"explore":false,"shorts":false,"music":false,"myList":false}}""")
         show()
-        listOf("Go Premium", "Downloads", "18+ Zone", "Cinedor Ai", "Feedback & help", "Explore", "Shorts", "Music", "My List").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
+        listOf("Go Premium", "Downloads", "18+ Zone", "Cinedor Ai", "Feedback & help", "Explore", "Shorts", "YouTube", "My List").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
         listOf("Library", "Watch history", "About").forEach { rule.onNodeWithText(it).assertExists() }
         rule.onNodeWithContentDescription("Open settings").assertExists()
         rule.onNodeWithText("Cinedor Console").assertDoesNotExist()

@@ -90,4 +90,29 @@ class AdultNewTest {
         step(); wait("Crimson Harbor Fresh")
         rule.onAllNodesWithText("Latest").onFirst().performClick(); wait("Crimson Harbor Fresh")
     }
+
+    /** Every row's "See all" opens its own list inside the zone (never the app's shared list page); Back returns to the rows. */
+    @Test @Config(qualifiers = "w393dp-h4000dp-mdpi") fun seeAll() {
+        rule.mainClock.autoAdvance = false; var left = 0
+        Class.forName("com.example.ui.screens.AdultScreenKt").getDeclaredField("adultPool").apply { isAccessible = true }.let { (it.get(null) as MutableList<*>).clear() }
+        fun films(g: String, movie: Boolean) = (1..20).map { MediaItem(id = "$g$it", title = "Title $g $it", posterUrl = "x", source = "moviebox", year = "20" + (10 + it % 9), rating = "6.${it % 9}", genres = listOf(g), mediaType = if (movie) MediaCategoryType.MOVIE else MediaCategoryType.SERIES) }
+        AdultSection.loader = { p -> if (p > 1) emptyList() else films("Romance", true) + films("Thriller", false) }
+        Class.forName("com.example.ui.screens.AdultScreenKt").getDeclaredField("adultPage").apply { isAccessible = true }.setInt(null, 0)
+        Class.forName("com.example.ui.screens.AdultScreenKt").getDeclaredField("adultEnd").apply { isAccessible = true }.setBoolean(null, false)
+        rule.setContent { CinePulseTheme { AdultScreen(onBack = { left++ }, onLock = {}, onOpenMedia = {}) } }
+        wait("New Added"); step()
+        val names = listOf("New Added", "Hottest", "Top Rated", "Movies", "Series", "Romance", "Thriller")
+        for ((i, name) in names.withIndex()) {
+            until("rows") { rule.onAllNodesWithText("See all").fetchSemanticsNodes().size == names.size }
+            rule.onAllNodesWithText("See all")[i].performTouchInput { click() }; step()
+            until("list of $name") { rule.onAllNodesWithText("See all").fetchSemanticsNodes().isEmpty() }
+            assertTrue(name, rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()); assertNull(com.example.ui.components.BrowseCatalog.open)
+            val other = when (name) { "Movies", "Romance" -> "Title Thriller"; "Series", "Thriller" -> "Title Romance"; else -> null }
+            if (other != null) { rule.onAllNodesWithText(other, substring = true).assertCountEquals(0); wait(if (other == "Title Thriller") "Title Romance 20" else "Title Thriller 20") }
+            if (i % 2 == 0) rule.onNodeWithContentDescription("Back").performClick() else rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            step(); assertEquals("Back stays in the zone", 0, left)
+        }
+        until("rows") { rule.onAllNodesWithText("See all").fetchSemanticsNodes().size == names.size }
+        rule.onNodeWithContentDescription("Back").performClick(); step(); assertEquals(1, left)
+    }
 }

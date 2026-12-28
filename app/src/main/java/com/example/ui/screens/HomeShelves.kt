@@ -75,6 +75,29 @@ internal object HomeLists {
     fun trending(items: List<MediaItem>) = row("row", TRENDING, "Trending now", items)
     fun section(s: HomeSection) = row("row", s.id, s.title, s.items, listFor(s.title))
     fun genre(name: String, items: List<MediaItem>) = row("genre", name, name, items, "genre:$name")
+    /** A row the app put together itself on Home's own tabs: all of it, not only the ten that are shown. */
+    fun ranked(name: String, items: List<MediaItem>) = row("row", "ranked", name, items)
+
+    /** A row of the K-Drama, C-Drama or Anime [page]: its titles now, and on as that page itself goes on. */
+    fun shelf(page: String, name: String, items: List<MediaItem>) = row("shelf", name, name, items, "shelf").copy(country = page)
+
+    /** The rows of such a page in their order, each with all of its titles. */
+    fun shelves(all: List<MediaItem>): List<Pair<String, List<MediaItem>>> =
+        listOf("Trending", "Top Rated", "New Releases").map { it to shelfItems(it, all) } +
+            all.flatMap { m -> m.genres.take(2).map { it to m } }
+                .groupBy({ it.first }, { it.second })
+                .filter { it.value.size >= 4 }
+                .entries.sortedByDescending { it.value.size }.take(5)
+                .map { (g, list) -> g to list.distinctBy { it.id } }
+
+    /** What the row called [name] holds when the page has the titles [all]. */
+    fun shelfItems(name: String, all: List<MediaItem>): List<MediaItem> = when (name) {
+        "Trending" -> all
+        "Top Rated" -> all.filter { (it.rating.toDoubleOrNull() ?: 0.0) > 0 }.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
+        "New Releases" -> all.filter { it.year.toIntOrNull() != null }.sortedByDescending { it.year.toIntOrNull() ?: 0 }
+        else -> all.filter { name in it.genres.take(2) }.distinctBy { it.id }
+    }
+
     fun all(items: List<MediaItem>) = row("all", "all", "All", items, "all")
 
     /**

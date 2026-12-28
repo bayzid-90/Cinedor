@@ -94,15 +94,18 @@ internal fun enqueueVideoDownloadFile(
     context: Context,
     title: String,
     option: StreamOption,
-    posterUrl: String = ""
-): String? = enqueueVideoDownloadRecord(context, title, option, posterUrl)?.filePath
+    posterUrl: String = "",
+    spares: List<StreamOption> = emptyList()
+): String? = enqueueVideoDownloadRecord(context, title, option, posterUrl, spares)?.filePath
 
 /** Same as [enqueueVideoDownload] but gives back the saved record (to follow its progress and play it). */
 internal fun enqueueVideoDownloadRecord(
     context: Context,
     title: String,
     link: StreamOption,
-    posterUrl: String = ""
+    posterUrl: String = "",
+    /** Other links to the same quality, used when [link] doesn't work. */
+    spares: List<StreamOption> = emptyList()
 ): DownloadRecord? {
     if (!com.example.ui.account.MyControls.on("download")) {
         android.os.Handler(android.os.Looper.getMainLooper()).post { com.example.i18n.Toast.makeText(context, "Downloads are off for you", com.example.i18n.Toast.LENGTH_LONG).show() }
@@ -114,10 +117,9 @@ internal fun enqueueVideoDownloadRecord(
         val fileName = "${safeFileName("$title [$quality]")}_${System.currentTimeMillis() % 100000}.${guessExtension(option)}"
         val dir = DownloadStore.downloadDir(context) ?: return null
         val file = java.io.File(dir, fileName)
-        val headers = LinkedHashMap<String, String>()
-        option.headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) headers[k] = v }
+        fun headersOf(o: StreamOption) = o.headers.filter { (k, v) -> k.isNotBlank() && v.isNotBlank() }
         // Cinedor's own downloader: 4 parallel parts, pause / resume, single notification.
-        val id = CinedorDownloader.create(context, option.url, headers, file.absolutePath)
+        val id = CinedorDownloader.create(context, option.url, headersOf(option), file.absolutePath, spares.map { it.url to headersOf(it) })
         val record = DownloadRecord(
             id = id,
             title = title,

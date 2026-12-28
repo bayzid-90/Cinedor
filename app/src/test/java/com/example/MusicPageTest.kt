@@ -52,7 +52,7 @@ class MusicPageTest {
             }
         }
     }
-    @After fun back() { MusicSource.ask = realAsk; com.example.data.remote.SongFilms.ask = realFilm; SleepTimer.set(0); MusicStage.spot = null; MusicPage.openFilm = null; MusicApi.ask = null; MusicPlayer.stop(); ThemeState.current = CinedorPalettes[DEFAULT_THEME_INDEX] }
+    @After fun back() { MusicSource.ask = realAsk; com.example.data.remote.SongFilms.ask = realFilm; SleepTimer.set(0); MusicStage.spot = null; MusicPage.openFilm = null; MusicPlayer.stop(); ThemeState.current = CinedorPalettes[DEFAULT_THEME_INDEX] }
 
     private fun shot(n: String) {
         val dir = System.getenv("SCREENSHOT_DIR") ?: return
@@ -114,17 +114,16 @@ rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b =
         assertTrue("No button over the video", rule.onAllNodesWithContentDescription("Pause").fetchSemanticsNodes().all { it.boundsInRoot.top >= video.bottom })
         shot("8_mini"); rule.onNodeWithTag("music_songs").assertExists()
         rule.runOnUiThread { val q = MusicStage.open!!.queue; MusicStage.play(q, 0) }; rule.waitForIdle(); assertTrue(MusicPage.playing); assertSame(web, web()); assertEquals("Saiyaara", MusicLibrary.recent.first().title)
-        // Sound first: the video is small in the petals; Video makes it big in the same player, Audio small again.
-        val small = box("music_video"); assertTrue("$small", small.width in 600f..620f && small.height in 600f..620f); box("music_photo").let { assertTrue("$it $small", it.bottom < small.top && it.center.x in 560f..620f) }; assertTrue(small.bottom <= 852 * 3); shot("8_audio")
-        rule.onNodeWithTag("music_Video").performClick(); rule.waitForIdle(); val large = box("music_video"); assertTrue("$large", large.width > 1050 && large.height < 640); assertSame(web, web()); shot("8_video")
-        rule.onNodeWithTag("music_Audio").performClick(); rule.waitForIdle(); assertEquals(small, box("music_video")); assertSame(web, web())
+        // The big page: YouTube's video at the top, the next songs right under the buttons; no Audio button any more.
+        val large = box("music_video"); assertTrue("$large", large.width > 1050 && large.height >= 600); shot("8_video")
+        rule.onNodeWithText("Audio").assertDoesNotExist(); assertTrue(large.bottom <= box("music_line").top); box("music_next").let { assertTrue("$it", it.top - box("music_play").bottom in 0f..150f && it.height > 600) }
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); assertFalse(MusicPage.playing); assertNotNull(MusicStage.open); assertSame(web, web()); assertEquals(0, closed)
         rule.onNode(hasText("Saiyaara") and hasAnyAncestor(hasTestTag("music_mini")), true).performTouchInput { click() }; rule.waitForIdle(); assertTrue("A tap makes it big", MusicPage.playing)
         rule.runOnUiThread { MusicStage.shrink() }; rule.waitForIdle()
         // A film starts: the song ends. ✕ does the same.
         rule.runOnUiThread { MusicPlayer.pauseForVideo() }; rule.waitForIdle(); assertNull(MusicStage.open); rule.onNodeWithTag("music_video").assertDoesNotExist()
         rule.runOnUiThread { MusicStage.play(listOf(Track("yt_a", "A", "B", "", "yt:abcdefgh")), 0); MusicStage.shrink() }; rule.waitForIdle()
-        rule.onNodeWithTag("mini_close").performClick(); rule.waitForIdle(); assertNull(MusicStage.open); assertFalse(MusicStage.video)
+        rule.onNodeWithTag("mini_close").performClick(); rule.waitForIdle(); assertNull(MusicStage.open)
         rule.onNodeWithContentDescription("Back").performClick(); assertEquals(1, closed)
     }
     private fun to(m: SemanticsMatcher) = rule.onNodeWithTag("music_list").performScrollToNode(m)
@@ -207,22 +206,14 @@ rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b =
         return w
     }
 
-    private fun player(name: String, theme: CinedorPalette, wide: Boolean = true, title: String = "Saiyaara", switch: Boolean = true) {
+    private fun player(name: String, theme: CinedorPalette, wide: Boolean = true, title: String = "Saiyaara") {
         ThemeState.current = theme; var on by mutableStateOf(true); var at by mutableStateOf(92_000L); var made = 0; var go = 0
         val t = Track("yt_a", title, "Faheem Abdullah", art?.let { "file://$it/guitar_b.jpg" } ?: "", "yt:a")
         val next = listOf(Triple("Kesariya", "brahma_b", 268), Triple("Tum Hi Ho", "aashiqui_b", 262), Triple("Bekhayali", "kabir_b", 371)).map { (n, p, d) -> t.copy(id = n, title = n, artist = "Arijit Singh", cover = art?.let { "file://$it/$p.jpg" } ?: "", durationSec = d) }
         rule.setContent { CinePulseTheme {
-            MusicPlayerPage(t, wide, on, false, at, 370_000L, { at = it }, { on = !on }, { go-- }, { go++ }, {}, upNext = next, onSmall = {}, shuffle = true, repeat = 0, onVideo = if (switch) ({ }) else null, bufferedMs = 190_000L) { remember { made++ }; SongPicture(t.cover, Modifier.fillMaxSize().testTag("v")) }
+            MusicPlayerPage(t, wide, on, false, at, 370_000L, { at = it }, { on = !on }, { go-- }, { go++ }, {}, upNext = next, onSmall = {}, shuffle = true, repeat = 0, bufferedMs = 190_000L) { remember { made++ }; SongPicture(t.cover, Modifier.fillMaxSize().testTag("v")) }
         } }
         rule.waitForIdle(); shot(name)
-        // The small video starts under the buttons and is pulled anywhere, never off the page.
-        if (rule.onAllNodesWithTag("music_pulled").fetchSemanticsNodes().isNotEmpty()) {
-            val all = rule.onRoot().fetchSemanticsNode().boundsInRoot
-            fun pull(x: Float, y: Float) { rule.onNodeWithTag("music_grip").performTouchInput { down(center); repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(x / 12, y / 12)) }; up() }; rule.waitForIdle(); box("music_pulled").let { assertTrue("$it", it.left >= 0 && it.top >= 0 && it.right <= all.right && it.bottom <= all.bottom) } }
-            val a = box("music_pulled"); assertTrue("$a", a.top >= box("music_play").bottom - 1)
-            pull(-90f, -1150f); assertTrue(box("music_pulled").top < a.top - 900); shot(name + "_moved")
-            for ((x, y) in listOf(-5000f to 0f, 0f to -5000f, 0f to 5000f, 5000f to 0f)) pull(x, y); assertEquals(a, box("music_pulled"))
-        }
         // Small phones have only the line.
         if (rule.onAllNodesWithTag("music_seek").fetchSemanticsNodes().isNotEmpty()) {
         // Pulled along the ring from the start to three quarters.
@@ -266,35 +257,29 @@ rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b =
     @Test fun playerRed() = player("8_player", CinedorPalettes.first { !it.isDark && it.accent.red > 0.7f })
     @Test fun audioRed() = player("8_audio_red", CinedorPalettes.first { !it.isDark && it.accent.red > 0.7f }, wide = false)
     @Test @Config(qualifiers = "w360dp-h720dp-xhdpi") fun audioMiddlePhone() = player("8_audio_360", CinedorPalettes.first { it.name == "Cinema" }, wide = false, title = "A rather long name of a song here")
-    /** 360 x 800 without its bars: the picture still has room over the video. */
-    @Test @Config(qualifiers = "w360dp-h736dp-xxhdpi") fun audioCommonPhone() { player("8_audio_736", CinedorPalettes.filter { it.isDark }.maxBy { it.accent.blue - it.accent.red - it.accent.green * .6f }, wide = false); rule.onNodeWithTag("music_photo").assertExists(); assertTrue(box("v").bottom <= rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom) }
+    @Test @Config(qualifiers = "w360dp-h736dp-xxhdpi") fun audioCommonPhone() { player("8_audio_736", CinedorPalettes.filter { it.isDark }.maxBy { it.accent.blue - it.accent.red - it.accent.green * .6f }, wide = false); assertTrue(box("v").bottom <= rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom) }
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun audioSmallPhone() = player("8_audio_320", CinedorPalettes.first { it.name == "Gold" }, wide = false)
     @Test @Config(qualifiers = "w852dp-h393dp-land-xhdpi") fun audioSideways() = player("8_audio_side", CinedorPalettes.first { it.name == "Snow" }, wide = false)
     @Test fun playerDark() = player("8_player_dark", CinedorPalettes.first { it.name == "Cinema" }, title = "Kesariya from Brahmastra, the whole song")
-    @Test fun playerFree() = player("8_player_free", CinedorPalettes.first { it.name == "Snow" }, wide = false, switch = false)
+    @Test fun playerFree() = player("8_player_free", CinedorPalettes.first { it.name == "Snow" }, wide = false)
     @Test @Config(qualifiers = "w360dp-h592dp-xhdpi") fun playerSmallPhone() = player("8_player_small", CinedorPalettes.first { it.name == "Snow" }, title = "A rather long name of a song here")
     @Test @Config(qualifiers = "w852dp-h393dp-land-xhdpi") fun playerSideways() = player("8_player_side", CinedorPalettes.first { it.name == "Gold" })
 
-    /** Without the YouTube key (as long as it is not set) the page is full of free songs. */
-    @Test fun freeSongsWithoutYouTube() {
+    /** Only YouTube's songs are looked for; a song kept from before (or of the Admin panel) still plays. */
+    @Test fun withoutYouTube() {
         // Robolectric has no media service to bind to.
         org.robolectric.Shadows.shadowOf(rule.activity.application).setComponentNameAndServiceForBindService(android.content.ComponentName(rule.activity, MusicService::class.java), null)
-        MusicSource.ask = { null }; val urls = java.util.Collections.synchronizedList(mutableListOf<String>())
-        MusicApi.ask = { u ->
-            urls += u
-            if (!u.contains("/tracks")) """{"data":[]}""" else JSONObject().put("data", JSONArray().apply {
-                listOf("Rain Song" to "Nodi", "Night Bus" to "Kiran", "Tea Stall" to "Nodi", "Home" to "Rafi", "Last Train" to "Mitu").forEachIndexed { i, (t, a) ->
-                    put(JSONObject().put("id", "x$i").put("title", t).put("duration", 200).put("user", JSONObject().put("name", a)).put("artwork", JSONObject().put("480x480", art?.let { "file://$it/${listOf("guitar", "brahma", "jawan", "kabir", "titanic")[i]}_b.jpg" } ?: "")))
-                }
-            }).toString()
-        }
+        MusicSource.ask = { null }
         ThemeState.current = CinedorPalettes.first { !it.isDark && it.accent.red > 0.7f }
-        rule.setContent { CinePulseTheme { MusicScreen { } } }
-        wait("Night Bus"); shot("9_free"); assertTrue(urls.any { it.contains("query=bangla+song") }); rule.onNodeWithText("Free songs").assertDoesNotExist()
-        rule.onNodeWithTag("music_new").performClick(); wait("Hip-Hop/Rap"); rule.onNodeWithText("Hip-Hop/Rap").performClick(); wait("Night Bus"); assertTrue(urls.any { it.contains("genre=Hip-Hop") })
-        rule.onNodeWithTag("music_artists").performClick(); wait("Kiran"); assertEquals("One card for each artist", 1, rule.onAllNodesWithText("Nodi").fetchSemanticsNodes().size)
-        rule.onNodeWithTag("music_songs").performClick(); wait("Night Bus"); rule.onNodeWithText("Night Bus").performClick(); rule.waitForIdle()
+        rule.setContent { CinePulseTheme { Box(Modifier.fillMaxSize()) { MusicScreen { }; MusicStageHost(112.dp) } } }
+        wait("Songs are not loading"); rule.onNodeWithText("Free songs").assertDoesNotExist()
+        val old = Track("au_x1", "Night Bus", "Kiran", art?.let { "file://$it/brahma_b.jpg" } ?: "", "http://localhost/x1")
+        rule.runOnUiThread { if (!MusicLibrary.isFavorite(old)) MusicLibrary.toggleFavorite(rule.activity, old) }
+        rule.onNodeWithTag("music_favourites").performClick(); wait("Night Bus"); rule.onAllNodesWithText("Night Bus").onFirst().performClick(); rule.waitForIdle()
         assertEquals("Night Bus", MusicPlayer.current?.title); rule.onNodeWithTag("music_player").assertExists(); rule.onNodeWithContentDescription("Shuffle").assertExists(); shot("9_free_player")
         rule.onNode(hasContentDescription("Close") and hasAnyAncestor(hasTestTag("music_player"))).performClick(); rule.waitForIdle(); rule.onNodeWithTag("music_small").assertExists(); shot("9_free_small")
+        // A YouTube song takes its place: never two players, and after X nothing is left.
+        rule.runOnUiThread { MusicStage.play(listOf(Track("yt_a", "A", "B", "", "yt:abcdefgh")), 0); MusicStage.shrink() }; rule.waitForIdle(); assertNull(MusicPlayer.current); rule.onNodeWithTag("music_small").assertDoesNotExist()
+        rule.onNodeWithTag("mini_close").performClick(); rule.waitForIdle(); assertNull(MusicStage.open); assertNull(MusicPlayer.current); rule.onNodeWithTag("music_mini").assertDoesNotExist(); rule.onNodeWithTag("music_small").assertDoesNotExist()
     }
 }

@@ -103,8 +103,8 @@ data class ConsoleConfig(
     val audioDubsTitle: String = "Audio & Dubs",
     /** Link of the Server 2 worker (set in the Console's config as "server2Url"). */
     val server2Url: String = "",
-    /** Telegram / Facebook links shown in the app's About page ("social" in the config). */
-    val social: SocialLinks = SocialLinks(),
+    /** The links of the page "Cinedor Official Community"; none = the page is not shown. */
+    val communityLinks: List<Community.Link> = Community.shown(null),
     /** Short spoken line when a video starts ("voiceIntro" in the config). */
     val voiceIntro: VoiceIntro = VoiceIntro(),
     /** Titles the admin pinned: shown first on Home ("pinned" in the config, newest pin first). */
@@ -191,14 +191,6 @@ data class VoiceIntro(
     val enabled: Boolean = true,
     val text: String = "This video is downloaded from Cinedor.vercel.app",
     val audioUrl: String = ""
-)
-
-/** Cinedor's community links (About page). Changed from the Admin panel; these are the defaults. */
-data class SocialLinks(
-    val telegramChannel: String = "https://t.me/cinedorbd",
-    val telegramGroup: String = "https://t.me/+ZugC8jtFLA40NDQ1",
-    val facebookPage: String = "https://www.facebook.com/share/14xMMKwGXhN/",
-    val facebookGroup: String = "https://www.facebook.com/share/g/1HLZR9KBGH/"
 )
 
 /** One ad made in the admin app: a banner on Home or a full-screen ad before videos. */
@@ -445,7 +437,7 @@ object ConsoleSource {
             audioDubsOn = root.optJSONObject("audioDubs")?.optBoolean("enabled", true) ?: true,
             audioDubsTitle = root.optJSONObject("audioDubs")?.optString("title", "Audio & Dubs") ?: "Audio & Dubs",
             server2Url = root.optString("server2Url", "").trim(),
-            social = parseSocial(root.optJSONObject("social")),
+            communityLinks = Community.shown(root),
             pinned = pinList(root.optJSONArray("pinned")),
             carousel = pinList(root.optJSONArray("carousel")),
             sections = root.optJSONObject("sections").let { o ->
@@ -537,18 +529,6 @@ object ConsoleSource {
                 userAgent = o.optString("userAgent").trim()
             )
         }.distinctBy { it.id }
-    }
-
-    /** A blank or missing link keeps the built-in one, so the About page never shows an empty button. */
-    private fun parseSocial(o: JSONObject?): SocialLinks {
-        val d = SocialLinks()
-        fun link(key: String, def: String) = o?.optString(key, "")?.trim()?.takeIf { it.startsWith("http") } ?: def
-        return SocialLinks(
-            telegramChannel = link("telegram", d.telegramChannel),
-            telegramGroup = link("telegramGroup", d.telegramGroup),
-            facebookPage = link("facebookPage", d.facebookPage),
-            facebookGroup = link("facebookGroup", d.facebookGroup)
-        )
     }
 
     private fun withTvOverrides(root: JSONObject): JSONObject {

@@ -32,7 +32,7 @@ class VideoFirstTest {
     @Test fun goesBackByItselfWhenMovieBoxGivesVideos() = runBlocking {
         val l = listOf(mb("Qelbar One"), s2("Qelbar Two"), mb("Qelbar Three"))
         VideoFirst.looked(l[0], video = false, sure = true)
-        assertEquals(listOf("Qelbar Two", "Qelbar Three"), names(VideoFirst.arrange(l)))
+        assertEquals("The empty one is last, not gone", listOf("Qelbar Two", "Qelbar Three", "Qelbar One"), names(VideoFirst.arrange(l)))
         val v = VideoFirst.version.value
         VideoFirst.check({ listOf(mb("x"), mb("y"), mb("z")) }) { VideoFirst.movieBoxSaid(it.id, true); true }
         assertFalse(VideoFirst.closed); assertTrue(VideoFirst.version.value > v)
@@ -43,11 +43,21 @@ class VideoFirstTest {
         VideoFirst.movieBoxSaid("4", true); assertTrue(VideoFirst.closed); VideoFirst.movieBoxSaid("5", true); assertFalse(VideoFirst.closed)
     }
 
-    @Test fun anEmptyTitleIsAwayForOneDay() {
+    @Test fun everyPosterOfMovieBoxStays() {
+        val all = (1..6).map { mb("Vurmek M$it") }; all.take(3).forEach { VideoFirst.looked(it, video = false, sure = true) }
+        assertEquals(6, VideoFirst.visible(all).size); assertEquals(names(all.drop(3) + all.take(3)), names(VideoFirst.arrange(all)))
+        val p = VideoFirst.Page { it.title }; p.add(all + s2("Vurmek G")); assertEquals(7, p.add(emptyList(), done = true).size)
+        // It gives videos again: the old order, by itself.
+        VideoFirst.movieBoxSaid("1", true); VideoFirst.movieBoxSaid("2", true); assertEquals(names(all), names(VideoFirst.arrange(all)))
+        // One title without a video while MovieBox works: last for a day.
+        VideoFirst.looked(all[0], video = false, sure = true); assertEquals("Vurmek M1", VideoFirst.arrange(all).last().title)
+    }
+
+    @Test fun anEmptyTitleIsLastForOneDay() {
         val a = mb("Mivlok One"); val b = mb("Mivlok Two"); var t = 1_000_000_000L; VideoFirst.now = { t }
         VideoFirst.looked(a, video = false, sure = false); assertEquals(2, VideoFirst.visible(listOf(a, b)).size)
-        VideoFirst.looked(a, video = false, sure = true); assertEquals(listOf("Mivlok Two"), names(VideoFirst.visible(listOf(a, b))))
-        t += 25 * 60 * 60_000L; assertEquals(2, VideoFirst.visible(listOf(a, b)).size)
+        VideoFirst.looked(a, video = false, sure = true); assertEquals(listOf("Mivlok Two"), names(VideoFirst.arrange(listOf(a, b))).take(1))
+        t += 25 * 60 * 60_000L; assertEquals("Mivlok One", VideoFirst.arrange(listOf(a, b)).first().title)
         VideoFirst.looked(b, video = true, sure = true); VideoFirst.looked(b, video = false, sure = true); assertFalse(VideoFirst.hidden(b))
     }
 
@@ -68,7 +78,7 @@ class VideoFirstTest {
     @Test fun remembersOnThePhone() {
         val d = java.nio.file.Files.createTempDirectory("vf").toFile(); val a = mb("Tundrik One")
         VideoFirst.init(d); VideoFirst.looked(a, video = false, sure = true); VideoFirst.reset(closed = false); VideoFirst.init(d)
-        assertTrue(VideoFirst.closed); assertTrue(VideoFirst.hidden(a)); assertTrue(File(d, "video_first.json").exists())
+        assertTrue(VideoFirst.closed); assertEquals("Tundrik One", VideoFirst.arrange(listOf(a, mb("Tundrik Two"))).last().title); assertTrue(File(d, "video_first.json").exists())
     }
 
     @Test fun aGrowingPageNeverPutsAnythingAbove() {

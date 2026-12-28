@@ -180,7 +180,7 @@ fun ProfileAvatar(style: Int, name: String, size: Dp, modifier: Modifier = Modif
 // Me hub
 // ---------------------------------------------------------------------------
 
-private enum class MePage { HUB, LIBRARY, HISTORY, DOWNLOADS, SETTINGS, ABOUT, ADMIN, FEEDBACK, PREMIUM, AI, ADULT, MUSIC, ACCOUNT, SIGN_IN }
+private enum class MePage { HUB, LIBRARY, HISTORY, DOWNLOADS, SETTINGS, ABOUT, ADMIN, FEEDBACK, PREMIUM, AI, ADULT, MUSIC, COMMUNITY, ACCOUNT, SIGN_IN }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -261,9 +261,9 @@ fun MeHubScreen(
         return
     }
 
-    // Music is its own full screen (search, favourites, player).
+    // YouTube is its own full screen; Music is a part of it.
     if (page == MePage.MUSIC) {
-        com.example.ui.screens.MusicScreen(onBack = { page = MePage.HUB })
+        com.example.ui.screens.YouTubeScreen(onBack = { page = MePage.HUB })
         return
     }
 
@@ -303,6 +303,19 @@ fun MeHubScreen(
         return
     }
 
+    if (page == MePage.ABOUT) {
+        com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = barTop) { AboutScreen(onBack = { page = MePage.HUB }, onOpenAdmin = { page = MePage.ADMIN }) }
+        return
+    }
+    if (page == MePage.COMMUNITY) {
+        val links = communityLinks()
+        if (links.isEmpty()) page = MePage.HUB
+        else {
+            com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = barTop) { CommunityScreen(links, onBack = { page = MePage.HUB }) }
+            return
+        }
+    }
+
     // Settings has its own pages, with a film picture on top.
     if (page == MePage.SETTINGS) {
         com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = barTop) {
@@ -340,7 +353,7 @@ fun MeHubScreen(
                 library = { page = MePage.LIBRARY }, history = { page = MePage.HISTORY }, downloads = { page = MePage.DOWNLOADS },
                 adult = openAdult, ai = { page = MePage.AI }, settings = { page = MePage.SETTINGS },
                 feedback = { page = MePage.FEEDBACK }, about = { page = MePage.ABOUT }, console = { page = MePage.ADMIN },
-                kids = { com.example.kids.KidsMode.enter(context) }
+                kids = { com.example.kids.KidsMode.enter(context) }, community = { page = MePage.COMMUNITY }
             ),
             modifier = modifier
         )
@@ -382,7 +395,8 @@ fun MeHubScreen(
                     MePage.PREMIUM -> "Premium"
                     MePage.AI -> "Cinedor Ai"
                     MePage.ADULT -> "18+ Zone"
-                    MePage.MUSIC -> "Music"
+                    MePage.MUSIC -> "YouTube"
+                    MePage.COMMUNITY -> com.example.data.remote.Community.NAME
                     MePage.ACCOUNT, MePage.SIGN_IN -> "Account"
                 },
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 24.sp),
@@ -408,7 +422,7 @@ fun MeHubScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         when (page) {
-            MePage.HUB -> Unit
+            MePage.HUB, MePage.COMMUNITY, MePage.ABOUT -> Unit
 
             MePage.LIBRARY -> {
                 if (watchlist.isEmpty()) {
@@ -444,7 +458,6 @@ fun MeHubScreen(
 
             MePage.SETTINGS -> Unit
 
-            MePage.ABOUT -> AboutPage(onOpenAdmin = { page = MePage.ADMIN })
             MePage.ADMIN -> AdminGate(onLeave = { page = MePage.HUB })
             MePage.FEEDBACK -> FeedbackPage()
             MePage.PREMIUM -> Unit
@@ -692,153 +705,6 @@ private fun HistoryRow(entry: WatchHistoryItem, onResume: (WatchHistoryItem) -> 
 // ---------------------------------------------------------------------------
 // About page
 // ---------------------------------------------------------------------------
-
-@Composable
-private fun AboutPage(onOpenAdmin: () -> Unit = {}) {
-    var versionTaps by remember { mutableIntStateOf(0) }
-    val context = LocalContext.current
-    val version = remember {
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.0"
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .glassBubble(RoundedCornerShape(24.dp))
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.cinedor_logo),
-            contentDescription = "Cinedor",
-            modifier = Modifier.size(64.dp)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Text("Cinedor", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold), color = TextPrimary)
-        Text(
-            "Version $version",
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable {
-                    // Tap the version 7 times to open the admin Console.
-                    versionTaps++
-                    if (versionTaps >= 7) {
-                        versionTaps = 0
-                        context.getSharedPreferences("cinedor_admin", android.content.Context.MODE_PRIVATE)
-                            .edit().putBoolean("unlocked", true).apply()
-                        onOpenAdmin()
-                    }
-                }
-                .padding(4.dp)
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        var checkingUpdate by remember { mutableStateOf(false) }
-        Spacer(modifier = Modifier.height(10.dp))
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(CinetorRed)
-                .clickable(enabled = !checkingUpdate) { checkingUpdate = true }
-                .padding(horizontal = 18.dp, vertical = 9.dp)
-        ) {
-            Text(
-                if (checkingUpdate) "Checking…" else "Check for updates",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = OnAccent
-            )
-        }
-        if (checkingUpdate) {
-            com.example.ui.components.AppUpdatePrompt(manualCheck = true, onFinished = { checkingUpdate = false })
-        }
-        Text(
-            "Movies, series, anime, dramas and live sports in one place. Download in any quality and watch offline.",
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-            color = TextSecondary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-    }
-    Spacer(modifier = Modifier.height(14.dp))
-    CommunityLinksCard()
-}
-
-/**
- * "Join the Cinedor family": Telegram channel & group, Facebook page & group.
- * The links come from the Admin panel (config "social"); built-in links are used until then.
- */
-@Composable
-private fun CommunityLinksCard() {
-    val context = LocalContext.current
-    val social = com.example.ui.components.RemoteConsole.config?.social ?: com.example.data.remote.SocialLinks()
-    val telegram = Color(0xFF229ED9)
-    val facebook = Color(0xFF1877F2)
-    fun open(url: String) {
-        runCatching {
-            context.startActivity(
-                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .glassBubble(RoundedCornerShape(24.dp))
-            .padding(18.dp)
-    ) {
-        Text("Join the Cinedor family", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = TextPrimary)
-        Text(
-            "New movies, updates and requests first — follow us.",
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
-            modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
-        )
-        CommunityRow("Telegram Channel", "Updates & new uploads", com.example.R.drawable.ic_brand_telegram, telegram) { open(social.telegramChannel) }
-        Spacer(modifier = Modifier.height(10.dp))
-        CommunityRow("Telegram Group", "Chat, requests & help", com.example.R.drawable.ic_brand_telegram, telegram) { open(social.telegramGroup) }
-        Spacer(modifier = Modifier.height(10.dp))
-        CommunityRow("Facebook Page", "Follow Cinedor", com.example.R.drawable.ic_brand_facebook, facebook) { open(social.facebookPage) }
-        Spacer(modifier = Modifier.height(10.dp))
-        CommunityRow("Facebook Group", "Join the community", com.example.R.drawable.ic_brand_facebook, facebook) { open(social.facebookGroup) }
-    }
-}
-
-@Composable
-private fun CommunityRow(title: String, subtitle: String, logo: Int, color: Color, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(color.copy(alpha = 0.12f))
-            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // The real Telegram / Facebook logo.
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(logo),
-            contentDescription = null,
-            modifier = Modifier.size(40.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-        }
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(color)
-                .padding(horizontal = 14.dp, vertical = 6.dp)
-        ) {
-            Text("Join", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        }
-    }
-}
-
 
 @Composable
 private fun CollectionChip(

@@ -15,6 +15,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.sync.withLock
 
 /**
  * "Server 2": the user's own Cloudflare worker (worker/server2-worker.js in the Console repo)
@@ -184,9 +185,13 @@ object Server2Client {
 
     /** Title page, kept for 25 minutes so switching episodes doesn't download it again. */
     suspend fun detail(path: String): Detail? {
-        detailCache[path]?.let { (t, d) -> if (System.currentTimeMillis() - t < 1_500_000) return d }
-        return detailFresh(path)
+        fun kept() = detailCache[path]?.let { (t, d) -> d.takeIf { System.currentTimeMillis() - t < 1_500_000 } }
+        kept()?.let { return it }
+        // The title page and the video ask for the same page at the same time: it is read once.
+        val turn = asking.getOrPut(path) { kotlinx.coroutines.sync.Mutex() }
+        return try { turn.withLock { kept() ?: detailFresh(path) } } finally { asking.remove(path, turn) }
     }
+    private val asking = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
 
     private suspend fun detailFresh(path: String): Detail? = withContext(Dispatchers.IO) {
         if (path.isBlank()) return@withContext null

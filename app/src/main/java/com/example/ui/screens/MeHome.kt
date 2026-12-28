@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,7 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.rounded.AdminPanelSettings
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Feedback
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
@@ -126,7 +128,7 @@ internal class MeDoors(
     val edit: () -> Unit, val account: () -> Unit, val signIn: () -> Unit, val premium: () -> Unit,
     val resume: (WatchHistoryItem) -> Unit, val tab: (String) -> Unit, val music: () -> Unit,
     val library: () -> Unit, val history: () -> Unit, val downloads: () -> Unit, val adult: () -> Unit,
-    val ai: () -> Unit, val settings: () -> Unit, val feedback: () -> Unit, val about: () -> Unit, val console: () -> Unit, val kids: () -> Unit = {}
+    val ai: () -> Unit, val settings: () -> Unit, val feedback: () -> Unit, val about: () -> Unit, val console: () -> Unit, val kids: () -> Unit = {}, val community: () -> Unit = {}
 )
 
 /** Watched to the end counts as finished: "Continue" then offers the film before it. */
@@ -220,6 +222,8 @@ internal fun MeHome(
                             )
                         }
                     }
+                    if (communityLinks().isNotEmpty())
+                        Frame(Icons.Rounded.Groups, com.example.data.remote.Community.NAME, "Groups, channels and website", onClick = doors.community)
                     if (RemoteConsole.on(AppSections.FEEDBACK))
                         Frame(Icons.Rounded.Feedback, "Feedback & help", "Report a problem or ask for a title", onClick = doors.feedback)
                     Frame(Icons.Rounded.Info, "About", "Version and updates", onClick = doors.about)
@@ -519,7 +523,7 @@ private fun Circles(doors: MeDoors) {
         Triple("Explore", Icons.Outlined.Explore) { doors.tab("explore") }.takeIf { RemoteConsole.on(AppSections.EXPLORE) },
         Triple("Shorts", Icons.Outlined.SmartDisplay) { doors.tab("shorts") }.takeIf { RemoteConsole.on(AppSections.SHORTS) },
         Triple("My List", Icons.Outlined.BookmarkBorder) { doors.tab("mylist") }.takeIf { RemoteConsole.on(AppSections.MY_LIST) },
-        Triple("Music", Icons.Outlined.MusicNote, doors.music).takeIf { RemoteConsole.on(AppSections.MUSIC) }
+        Triple("YouTube", Icons.Outlined.PlayCircle, doors.music).takeIf { RemoteConsole.on(AppSections.MUSIC) }
     )
     if (all.isEmpty()) return
     Row(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
@@ -551,7 +555,8 @@ private fun Frame(icon: ImageVector, title: String, sub: String, onClick: () -> 
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = TextPrimary, maxLines = 1, style = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp))
+            // A long name gets smaller letters instead of losing its end.
+            BoxWithConstraints { Text(title, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = (if (title.length < 22) 17f else (maxWidth.value / title.length / 0.54f).coerceIn(12f, 17f)).sp, lineHeight = 22.sp)) }
             Text(sub, color = TextSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (end != null) end()

@@ -2,6 +2,7 @@ package com.example
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.UserPreferences
@@ -27,7 +28,10 @@ class SettingsPagesTest {
     private fun show(wide: List<String> = emptyList(), tall: List<String> = emptyList()) = rule.setContent {
         CinePulseTheme { SettingsScreen(UserPreferences(), { left++ }, { langs += it }, {}, { cleared++ }, wide = wide, tall = tall) }
     }
-    private fun open(row: String) { rule.onNodeWithText(row).performScrollTo().performClick(); rule.waitForIdle() }
+    private fun open(row: String) {
+        val end = rule.onAllNodesWithTag("open_$row")
+        (if (end.fetchSemanticsNodes().isEmpty()) rule.onNodeWithText(row) else end[0]).performScrollTo().performClick(); rule.waitForIdle()
+    }
     private fun back() { rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
     @Before @After fun clean() { AppSettings.load(ctx); AppSettings.reset(ctx); AppSettings.setDns(ctx, SmartDns.Mode.AUTO); NetSpeed.lastDown = 0 }
 
@@ -41,6 +45,19 @@ class SettingsPagesTest {
         assertEquals("Back inside a page must not leave Settings", 0, left)
         back(); assertEquals(1, left)
     }
+
+    @Test fun onlyTheRightEndOpens() {
+        show(); rule.onNodeWithTag("palette").assertHasNoClickAction().performClick(); rule.waitForIdle(); rule.onNodeWithText("Reset settings").assertExists()
+        rule.onNodeWithTag("film_card").performClick(); rule.onNodeWithText("Settings").performClick(); rule.onNodeWithText("Rose theme", substring = true, useUnmergedTree = true).let { if (it.isThere()) it.performClick() }
+        for (row in listOf("Theme", "Video player", "Subtitles", "Internet and DNS", "Downloads", "Language", "Privacy and 18+ PIN", "App guide")) {
+            val name = rule.onNodeWithText(row).performScrollTo(); name.assertHasNoClickAction()
+            // The name, and the empty part next to the value.
+            name.performClick(); name.performTouchInput { click(centerRight) }; rule.waitForIdle(); rule.onNodeWithText("Reset settings").assertExists()
+            val end = rule.onNodeWithTag("open_$row").assertHasClickAction().getUnclippedBoundsInRoot(); assertTrue("$row $end", end.right - end.left >= 48.dp && end.bottom - end.top >= 48.dp)
+        }
+        rule.onNodeWithTag("open_Theme").performScrollTo().performClick(); rule.onNodeWithText("Theme 6 of 12").assertExists()
+    }
+    private fun SemanticsNodeInteraction.isThere() = runCatching { fetchSemanticsNode() }.isSuccess
 
     @Test fun themeChangesWholeAppAndResetPutsItBack() {
         show(); open("Theme")

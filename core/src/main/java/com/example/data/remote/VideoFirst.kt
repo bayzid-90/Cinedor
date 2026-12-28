@@ -12,8 +12,8 @@ import java.io.File
 
 /**
  * MovieBox (Cinedor 1) lists thousands of titles, but at times gives only its notice clip instead of
- * their videos. While that lasts, lists show the titles that do have a video first, and a title no
- * server has a video for stays out of the lists for a day. The moment MovieBox gives real videos
+ * their videos. While that lasts, lists show the titles that do have a video first. A title of its that
+ * no server has a video for goes to the very end for a day, but its poster always stays. The moment MovieBox gives real videos
  * again, everything is back as it was: the app finds that out by itself.
  */
 object VideoFirst {
@@ -129,20 +129,25 @@ object VideoFirst {
 
     // ---- Lists ----
 
-    fun hidden(m: MediaItem): Boolean = empty.isNotEmpty() && TitleVersions.serverOf(m) in watched &&
+    /** Every server was asked and none had it, less than a day ago. */
+    private fun known(m: MediaItem): Boolean = empty.isNotEmpty() && TitleVersions.serverOf(m) in watched &&
         empty[keyOf(m)]?.let { now() - it in 0 until DAY } == true && !TitleVersions.playsElsewhere(m)
 
-    fun hasVideo(m: MediaItem): Boolean = !closed || TitleVersions.serverOf(m) != 1 || isFound(keyOf(m)) || TitleVersions.playsElsewhere(m)
+    /** Out of the lists. Never a poster of MovieBox: those all stay, with or without a video. */
+    fun hidden(m: MediaItem): Boolean = TitleVersions.serverOf(m) != 1 && known(m)
+
+    fun hasVideo(m: MediaItem): Boolean = TitleVersions.serverOf(m) != 1 || !known(m) && (!closed || isFound(keyOf(m)) || TitleVersions.playsElsewhere(m))
 
     /** Without the titles that have no video anywhere. */
     fun visible(all: List<MediaItem>): List<MediaItem> = Waiting.visible(all).let { list -> if (empty.isEmpty() || list.none(::hidden)) list else list.filterNot(::hidden) }
 
-    /** Titles with a video first; otherwise the order stays. */
+    /** Titles with a video first, those known to have none last; otherwise the order stays. */
     fun arrange(list: List<MediaItem>): List<MediaItem> {
         val shown = visible(list)
-        if (!closed || shown.size < 2) return shown
+        if (!closed && empty.isEmpty() || shown.size < 2) return shown
         val (yes, no) = shown.partition(::hasVideo)
-        return if (yes.isEmpty() || no.isEmpty()) shown else yes + no
+        val (none, unsure) = no.partition(::known)
+        return if (no.isEmpty()) shown else yes + unsure + none
     }
 
     /**

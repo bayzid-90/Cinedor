@@ -168,28 +168,6 @@ object QualityPlan {
         return usable.sortedBy { it.playRank ?: Int.MAX_VALUE }
     }
 
-    /**
-     * True when the link the admin put first isn't in [marked] yet: the quick start-up look only asks
-     * the title's own server, so the others have to be asked before playing.
-     */
-    fun firstIsMissing(item: MediaItem, isMovie: Boolean, season: Int, episode: Int, marked: List<StreamOption>): Boolean {
-        if (TitleVersions.languageOf(item) != "Original") return false
-        val rule = ruleFor(item, isMovie, season, episode) ?: return false
-        val i = rule.play.indexOfFirst { it !in rule.playOff && isOn(it.substringBefore('|').toIntOrNull() ?: 1) }
-        return i >= 0 && marked.none { !it.playOff && watch(it) != Watch.NO && it.playRank != null && it.playRank / 2 <= i }
-    }
-
-    private fun isOn(server: Int): Boolean = when (server) {
-        2 -> Server2Client.enabled
-        3 -> Server3Client.enabled
-        4 -> Server4Client.enabled
-        5 -> Server5Client.enabled
-        6 -> Server6Client.enabled
-        7 -> Server7Client.enabled
-        in ApiServers.FIRST..ApiServers.LAST -> ApiServers.isOn(server)
-        else -> true
-    }
-
     /** The links to offer for watching / for saving, without the ones switched off. */
     fun toWatch(list: List<StreamOption>, keepUrl: String? = null): List<StreamOption> =
         if (list.none { it.playOff }) list else list.filter { !it.playOff || it.url == keepUrl }

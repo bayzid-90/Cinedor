@@ -69,7 +69,7 @@ data class BrowseTarget(
     /** The servers' list that goes on after them (see HomeLists); empty = the row is all there is. */
     val more: String = ""
 ) {
-    val isRow: Boolean get() = kind == "row" || kind == "genre" || kind == "all"
+    val isRow: Boolean get() = kind == "row" || kind == "genre" || kind == "all" || kind == "shelf"
     /** Nothing more to ask for once the first page is in. */
     val ends: Boolean get() = isRow && more.isEmpty()
 
@@ -259,6 +259,7 @@ fun BrowsePage(
                             Text(
                                 when {
                                     target.kind == "language" && target.value == "bangla" -> "Bangla originals and Bangla dubbed, newest first"
+                                    target.kind == "shelf" -> target.country
                                     target.isRow -> "Movies & series"
                                     target.kind == "country" -> "Movies & series from ${target.label}"
                                     else -> "Movies & series in ${target.label}"

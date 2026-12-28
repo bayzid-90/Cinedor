@@ -112,6 +112,16 @@ private fun MediaItem.yearValue(): Int = year.take(4).toIntOrNull() ?: 0
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem) -> Unit, modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableStateOf(adultTabs.first()) }
+    // The row whose "See all" was tapped: its whole list, and Back returns to the rows.
+    var row by rememberSaveable { mutableStateOf<String?>(null) }
+    fun seeAll(name: String) {
+        tab = when (name) { "New Added" -> "Latest"; "Top Rated" -> "Rating"; else -> name }
+        row = name
+    }
+    val leave = { if (row != null) { row = null; tab = adultTabs.first() } else onBack() }
+    androidx.activity.compose.BackHandler(enabled = row != null) { leave() }
+    val rowsAt = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listAt = androidx.compose.runtime.key(tab) { androidx.compose.foundation.lazy.rememberLazyListState() }
     var query by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<MediaItem>?>(null) }
@@ -191,7 +201,8 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
             "Rating" -> all.filter { it.ratingValue() > 0 }.sortedByDescending { it.ratingValue() }
             "Movies" -> all.filter { it.mediaType == MediaCategoryType.MOVIE }
             "Series" -> all.filter { it.mediaType != MediaCategoryType.MOVIE }
-            else -> all
+            adultTabs.first() -> all
+            else -> all.filter { tab in it.genres.take(2) }
         }
     }
     val homeMode = tab == "For You"
@@ -219,7 +230,7 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
             modifier = Modifier.fillMaxSize().hazeSource(haze)
         ) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize(), state = if (homeMode && !searching) rowsAt else listAt,
             contentPadding = PaddingValues(
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + (if (searchOpen) 168.dp else 122.dp),
                 bottom = 120.dp
@@ -264,16 +275,16 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
                         )
                         Spacer(Modifier.height(14.dp))
                     }
-                    adultShelf("New Added", newest.take(24), onOpenMedia)
-                    adultShelf("Hottest", all.take(16), onOpenMedia)
-                    adultShelf("Top Rated", all.filter { it.ratingValue() > 0 }.sortedByDescending { it.ratingValue() }.take(16), onOpenMedia)
-                    adultShelf("Movies", all.filter { it.mediaType == MediaCategoryType.MOVIE }.take(16), onOpenMedia)
-                    adultShelf("Series", all.filter { it.mediaType != MediaCategoryType.MOVIE }.take(16), onOpenMedia)
+                    adultShelf("New Added", newest.take(24), onOpenMedia, ::seeAll)
+                    adultShelf("Hottest", all.take(16), onOpenMedia, ::seeAll)
+                    adultShelf("Top Rated", all.filter { it.ratingValue() > 0 }.sortedByDescending { it.ratingValue() }.take(16), onOpenMedia, ::seeAll)
+                    adultShelf("Movies", all.filter { it.mediaType == MediaCategoryType.MOVIE }.take(16), onOpenMedia, ::seeAll)
+                    adultShelf("Series", all.filter { it.mediaType != MediaCategoryType.MOVIE }.take(16), onOpenMedia, ::seeAll)
                     all.flatMap { m -> m.genres.take(2).map { it to m } }
                         .groupBy({ it.first }, { it.second })
                         .filter { it.value.size >= 4 }
                         .entries.sortedByDescending { it.value.size }.take(4)
-                        .forEach { (g, list) -> adultShelf(g, list.distinctBy { it.id }.take(16), onOpenMedia) }
+                        .forEach { (g, list) -> adultShelf(g, list.distinctBy { it.id }.take(16), onOpenMedia, ::seeAll) }
                     item(key = "all_header") { SectionHeaderRow(title = "All 18+"); Spacer(Modifier.height(10.dp)) }
                     adultRows(all.distinctBy { it.source + it.id }, onOpenMedia)
                     item(key = "more_" + all.size) {
@@ -284,7 +295,7 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
                     }
                 }
                 else -> {
-                    item(key = "tab_title") { SectionHeaderRow(title = tab); Spacer(Modifier.height(10.dp)) }
+                    item(key = "tab_title") { SectionHeaderRow(title = row ?: tab); Spacer(Modifier.height(10.dp)) }
                     if (shown.isEmpty()) item(key = "tab_none") {
                         Box(Modifier.fillMaxWidth().padding(50.dp), contentAlignment = Alignment.Center) { Text("কিছু পাওয়া যায়নি", color = TextSecondary) }
                     } else adultRows(shown.distinctBy { it.source + it.id }, onOpenMedia)
@@ -310,7 +321,7 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
                 .padding(top = 6.dp, bottom = 10.dp)
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = leave) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextPrimary)
                 }
                 Box(
@@ -384,7 +395,7 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
                                 if (sel) Modifier.background(Brush.linearGradient(crimson))
                                 else Modifier.background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                             )
-                            .clickable { tab = t; query = "" }
+                            .clickable { tab = t; row = null; query = "" }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -410,10 +421,10 @@ private fun AdultPoster(item: MediaItem, onClick: () -> Unit, modifier: Modifier
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.adultShelf(title: String, list: List<MediaItem>, onOpenMedia: (MediaItem) -> Unit) {
+private fun androidx.compose.foundation.lazy.LazyListScope.adultShelf(title: String, list: List<MediaItem>, onOpenMedia: (MediaItem) -> Unit, onAll: (String) -> Unit) {
     if (list.size < 3) return
     item(key = "shelf_$title") {
-        SectionHeaderRow(title = title)
+        SectionHeaderRow(title = title, actionLabel = "All", onActionClick = { onAll(title) })
         Spacer(Modifier.height(10.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, key = { "s_${title}_${it.source}_${it.id}" }) { item -> AdultPoster(item, { onOpenMedia(item) }) }

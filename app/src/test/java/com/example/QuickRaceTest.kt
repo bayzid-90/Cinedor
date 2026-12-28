@@ -13,9 +13,9 @@ class QuickRaceTest {
         StreamOption(id = "$server$q", label = "$pack$q • Server $server", quality = q, url = "https://x/$server/$q", format = format, audioLanguage = lang)
     private fun r(server: Int, ms: Long, vararg s: StreamOption, own: Boolean = false, sure: Boolean = true, pages: Boolean = false) =
         Runner(server, pages) { delay(ms); Answer(server, s.toList(), own = own, sure = sure) }
-    private fun race(language: String, vararg r: Runner, accept: (List<StreamOption>) -> Boolean = { true }): Pair<List<Int>, Long> = runBlocking {
+    private fun race(language: String, vararg r: Runner): Pair<List<Int>, Long> = runBlocking {
         val side = CoroutineScope(Dispatchers.IO + SupervisorJob()); val a = System.currentTimeMillis()
-        QuickRace.run(side, r.toList(), language, accept = accept).map { it.server } to System.currentTimeMillis() - a
+        QuickRace.run(side, r.toList(), language).map { it.server } to System.currentTimeMillis() - a
     }
 
     @Test fun theFirstRightOnePlaysAndNobodyWaitsForTheSlowOne() {
@@ -40,8 +40,11 @@ class QuickRaceTest {
         val (who, ms) = race("", r(2, 10), r(5, 100, o(5, "HD", format = "WEB"), pages = true))
         assertEquals(listOf(5), who); assertTrue(ms < 2_000)
     }
-    @Test fun theAdminsOrderIsWaitedFor() =
-        assertEquals(2, race("", r(6, 20, o(6, "720p")), r(2, 500, o(2, "720p"))) { l -> l.any { "Server 2" in it.label } }.first.size)
+    @Test fun aSmallPictureDoesntWaitForABiggerOne() {
+        val (who, ms) = race("", r(1, 20, o(1, "480p"), own = true), r(2, 3_000, o(2, "1080p"))); assertEquals(listOf(1), who); assertTrue("$ms", ms < 1_000)
+        // An API server of the Admin app is a server like the others.
+        val (api, t) = race("Hindi", r(2, 3_000, o(2, "1080p", "Hindi")), r(12, 20, o(12, "480p", "Hindi"))); assertEquals(listOf(12), api); assertTrue("$t", t < 1_000)
+    }
 
     @Test fun autoStartsBeforeTheFixedSizes() {
         val auto = o(2, "Auto", format = "HLS"); val hd = o(2, "HD"); val six = o(6, "720p"); val hevc = o(6, "1080p HEVC")

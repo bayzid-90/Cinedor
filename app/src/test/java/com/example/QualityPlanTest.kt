@@ -54,7 +54,6 @@ class QualityPlanTest {
         ConsoleSource.parse("{}")
         assertEquals(links, mark())
         assertEquals(links.first().url, PremiumAccess.preferred(mark())!!.url)
-        assertFalse(QualityPlan.firstIsMissing(film(), true, 0, 0, links))
     }
 
     @Test fun theAdminsFirstOnePlaysFirst() {
@@ -109,15 +108,6 @@ class QualityPlanTest {
     @Test fun aDubKeepsItsLanguage() {
         config(""""kalki 2898 ad":{"all":{"play":["2|1080p|hindi","1|480p|original"]}}""")
         assertEquals("1|480p|original", QualityPlan.key(mark(film("Kalki 2898 AD [Bangla]")).first()))
-    }
-
-    @Test fun waitsOnlyWhenTheFirstOneIsOnAnotherServer() {
-        config(""""kalki 2898 ad":{"all":{"play":["2|1080p|hindi","1|480p|original"]}}""")
-        assertTrue(QualityPlan.firstIsMissing(film(), true, 0, 0, mark(list = links.filter { QualityPlan.serverOf(it) == 1 })))
-        assertFalse(QualityPlan.firstIsMissing(film(), true, 0, 0, mark()))
-        // A server that is off is never waited for.
-        ConsoleSource.parse("""{"quality":{"kalki 2898 ad":{"all":{"play":["5|1080p|hindi"]}}}}""")
-        assertFalse(QualityPlan.firstIsMissing(film(), true, 0, 0, mark(list = links.take(2))))
     }
 
     @Test fun premiumLimitStays() {

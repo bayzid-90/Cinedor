@@ -658,7 +658,7 @@ fun CinedorMainShell() {
                 openPoster(item)
             },
             onClose = { com.example.ui.components.BrowseCatalog.open = null },
-            onForget = { if (target.isRow) viewModel.refreshRows() else viewModel.forgetLists() }
+            onForget = { if (target.isRow) viewModel.refreshRows(shelf = target.kind == "shelf") else viewModel.forgetLists() }
         )
     }
     // Full-screen ads before videos and the Premium page (no ads for Premium users).
@@ -888,6 +888,7 @@ fun CinedorMainShell() {
                                 onSelectTab = { viewModel.selectHomeTab(it) },
                                 onCycleSource = { viewModel.updateSource(it) },
                                 onOpenSearch = { exploreFromMe = false; currentTab = CinedorTab.EXPLORE },
+                                onGetReady = viewModel::getReady,
                                 onOpenMedia = openPoster,
                                 onResumeHistory = { entry ->
                                     viewModel.openMediaDetail(

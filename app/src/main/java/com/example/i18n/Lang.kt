@@ -30,6 +30,7 @@ object Lang {
     /** The languages by their column in lang.txt, with their own name (so anybody finds theirs again). */
     private val columns = listOf("en", "hi", "bn", "ar", "fr", "id", "ur")
     private val ownNames = mapOf("hi" to "हिन्दी", "bn" to "বাংলা", "ar" to "العربية", "fr" to "Français", "id" to "Bahasa Indonesia", "ur" to "اردو")
+    val count: Int get() = columns.size
     fun ownName(code: String): String? = ownNames[code]
 
     private const val PREFS = "cinedor_lang"

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.BrowseCatalog
 import com.example.ui.components.snowHeader
 
 import androidx.compose.foundation.background
@@ -169,17 +170,10 @@ fun CollectionHomeScreen(
                         }
                         Spacer(Modifier.height(18.dp))
                     }
-                    homeRows.forEach { homeShelf(it, numbered = it.isRanked, onOpen = onOpenMedia) }
-                    shelf("Trending", all.take(16), onOpenMedia)
-                    shelf("Top Rated", all.filter { (it.rating.toDoubleOrNull() ?: 0.0) > 0 }
-                        .sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }.take(16), onOpenMedia)
-                    shelf("New Releases", all.filter { it.year.toIntOrNull() != null }
-                        .sortedByDescending { it.year.toIntOrNull() ?: 0 }.take(16), onOpenMedia)
-                    val byGenre = all.flatMap { m -> m.genres.take(2).map { it to m } }
-                        .groupBy({ it.first }, { it.second })
-                        .filter { it.value.size >= 4 }
-                        .entries.sortedByDescending { it.value.size }.take(5)
-                    byGenre.forEach { (g, list) -> shelf(g, list.distinctBy { it.id }.take(16), onOpenMedia) }
+                    homeRows.forEach { row -> homeShelf(row, numbered = row.isRanked, onOpen = onOpenMedia, onAll = { BrowseCatalog.open = HomeLists.section(row) }) }
+                    HomeLists.shelves(all).forEach { (name, list) ->
+                        shelf(name, list.take(16), onOpenMedia) { BrowseCatalog.open = HomeLists.shelf(title, name, list) }
+                    }
 
                     item(key = "all_header") {
                         SectionHeaderRow(title = "All $title")
@@ -269,11 +263,12 @@ private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 private fun androidx.compose.foundation.lazy.LazyListScope.shelf(
     title: String,
     list: List<MediaItem>,
-    onOpenMedia: (MediaItem) -> Unit
+    onOpenMedia: (MediaItem) -> Unit,
+    onAll: () -> Unit
 ) {
     if (list.size < 3) return
     item(key = "shelf_$title") {
-        SectionHeaderRow(title = title)
+        SectionHeaderRow(title = title, actionLabel = "All", onActionClick = onAll)
         Spacer(Modifier.height(10.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, key = { "s_${title}_${it.source}_${it.id}" }) { item ->

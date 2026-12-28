@@ -9,7 +9,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Start-up: every server that is switched on is asked for the title at the same moment, and the first
- * one with a video that is right (this title, this episode, this language) plays. A slow or dead
+ * one with a video that is right (this title, this episode, this language) plays at once, whatever its
+ * size and whichever server the admin likes best: nobody waits for a better one. A slow or dead
  * server never holds the others up. What is late joins the quality list afterwards (the full pass).
  */
 object QuickRace {
@@ -31,7 +32,7 @@ object QuickRace {
     const val SECOND_MS = 5_000L
     /** How long the right language waits when only the name or year isn't quite the same. */
     const val NEAR_MS = 1_000L
-    /** How long the title's own small picture or own web player waits for a better one. */
+    /** How long the title's own web player waits for a file. */
     const val OWN_MS = 3_500L
 
     /** 3 = play it now, 2 = right but a small picture or its own web player, 1 = second choice, 0 = nothing to play. */
@@ -59,13 +60,12 @@ object QuickRace {
         return l.isBlank() || "orig" in l || "english" in l || "dual" in l || "multi" in l || "+" in l
     }
 
-    /** What had arrived when one was good enough, the best first. [accept] = false keeps waiting (the admin's order). */
+    /** What had arrived when one was good enough, the best first. */
     suspend fun run(
         scope: CoroutineScope,
         runners: List<Runner>,
         language: String,
-        now: () -> Long = System::currentTimeMillis,
-        accept: (List<StreamOption>) -> Boolean = { true }
+        now: () -> Long = System::currentTimeMillis
     ): List<Answer> {
         val inbox = Channel<Pair<Runner, Answer?>>(Channel.UNLIMITED)
         val jobs = runners.map { r ->
@@ -83,7 +83,11 @@ object QuickRace {
             if (a != null && a.streams.isNotEmpty()) {
                 got += a
                 val g = grade(a, language)
-                if (g == 3 && accept(a.streams)) break
+                if (g >= 2 && hasFile(a)) {
+                    // Others that answered in the same moment are taken along.
+                    while (true) inbox.tryReceive().getOrNull()?.second?.takeIf { it.streams.isNotEmpty() }?.let { got += it } ?: break
+                    break
+                }
                 if (g == 2) until = minOf(until, now() + OWN_MS)
                 // A file of many episodes may show another episode: everyone else is heard out first.
                 if (g == 1 && a.streams.any { !manyEpisodes(it) }) until = minOf(until, now() + if (near(a, language)) NEAR_MS else SECOND_MS)

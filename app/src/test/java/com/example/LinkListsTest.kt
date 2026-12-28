@@ -12,34 +12,43 @@ class LinkListsTest {
     private fun f(q: String, s: Int, lang: String = "Hindi", size: String = "", url: String = "https://x.test/${n++}.mkv", page: String = "", save: Int? = null, format: String = "MKV") =
         StreamOption(id = "$n", label = "$q • Server $s", quality = q, url = if (page.isEmpty()) url else "", format = format, audioLanguage = lang, sizeText = size, downloadPage = page, saveRank = save)
     private fun names(l: List<LinkLists.Server>) = l.map { "${it.name}=${it.number}x${it.rows.size}" }
-    private fun sizes(s: LinkLists.Server) = s.rows.map { it.stream.sizeText }
+    private fun once(l: List<StreamOption>, lang: String? = null) = LinkLists.once(l, lang).map { it.stream.quality + " " + it.stream.audioLanguage + " " + it.stream.sizeText }
 
-    @Test fun everyFileIsListed() {
-        // Three 1080p of one server and language: three rows (it was one).
-        val l = LinkLists.toSave((1..15).map { f("1080p", 2, size = "$it.5 GB") })
-        assertEquals(15, LinkLists.servers(l).single().rows.size)
-    }
-
-    @Test fun mostFilesFirstWithNoGapInTheNames() {
-        val l = listOf(f("720p", 1), f("1080p", 6), f("720p", 6), f("480p", 6), f("1080p", 7), f("720p", 7), f("1080p", 9))
-        assertEquals(listOf("Cinedor 1=6x3", "Cinedor 2=7x2", "Cinedor 3=1x1", "Cinedor 4=9x1"), names(LinkLists.servers(l)))
-        // Server 6 switched off: the others move up. 9 is one added in the Admin app.
-        assertEquals(listOf("Cinedor 1=7x2", "Cinedor 2=1x1", "Cinedor 3=9x1"), names(LinkLists.servers(l.filterNot { "Server 6" in it.label })))
-        assertEquals(mapOf(1 to "Cinedor 1", 6 to "Cinedor 2", 9 to "Cinedor 3"), LinkLists.names(listOf(9, 1, 6, 1)))
-    }
-
-    @Test fun biggestFirstAndUnknownSizesAfterTheirQuality() {
-        val l = listOf(f("480p", 2, size = "430 MB"), f("1080p", 2, size = ""), f("1080p", 2, size = "1.6 GB"), f("2160p", 2, size = "14.2 GB"), f("1080p", 2, size = "4402341478"), f("720p", 2, size = ""))
-        val r = LinkLists.servers(l).single().rows
-        assertEquals(listOf("2160p", "1080p", "1080p", "1080p", "720p", "480p"), r.map { it.title })
-        assertEquals("4402341478", r[1].stream.sizeText); assertEquals("", r[3].stream.sizeText)
+    @Test fun aQualityComesOnce() {
+        // The very same file from two servers, and more sizes of one quality: the biggest stays.
+        val l = LinkLists.toSave(listOf(f("2160p", 1, size = "18.2 GB"), f("2160p", 1, size = "18.2 GB"), f("1080p", 1, size = "2.4 GB"), f("1080p", 2, size = "2.4 GB"), f("1080p", 6, size = "1.1 GB"), f("480p", 7, size = "428 MB"), f("720p", 6)))
+        assertEquals(listOf("2160p Hindi 18.2 GB", "1080p Hindi 2.4 GB", "720p Hindi ", "480p Hindi 428 MB"), once(l))
+        assertEquals("The others stand behind it", 3, LinkLists.once(l)[1].all.size)
         assertEquals(1536L shl 20, LinkLists.bytes("1.5 GB")); assertEquals(0L, LinkLists.bytes("HD"))
     }
 
+    @Test fun everyLanguageKeepsItsOwn() {
+        val l = listOf(f("1080p", 1, "Hindi", "2 GB"), f("1080p", 2, "Bengali", "1 GB"), f("1080p", 6, "Bangla", "3 GB"), f("720p", 6, "Hindi + English", "1 GB"), f("720p", 1, "Hindi", "2 GB"))
+        assertEquals(listOf("1080p Bangla 3 GB", "1080p Hindi 2 GB", "720p Hindi + English 1 GB"), once(l))
+        assertEquals(listOf("1080p Hindi 2 GB", "720p Hindi 2 GB"), once(LinkLists.inLanguage(l, "Hindi").first, "Hindi"))
+    }
+
+    @Test fun anUnknownQualityOnlyWhenNothingElse() {
+        assertEquals(listOf("1080p Hindi "), once(listOf(f("Best", 1), f("1080p", 2)))); assertEquals(1, once(listOf(f("Best", 1), f("Best", 2))).size)
+        assertEquals("Its language has nothing else", 2, once(listOf(f("Best", 1, "Tamil"), f("1080p", 2))).size)
+    }
+
+    @Test fun whichFileStandsForAQuality() {
+        val page = f("1080p", 3, size = "5 GB", page = "https://p.test/1"); val hevc = f("1080p HEVC", 2, size = "4 GB"); val plain = f("1080p", 2, size = "2 GB")
+        assertEquals(listOf(plain, hevc, page), LinkLists.once(listOf(page, hevc, plain)).single().all)
+        val own = f("1080p", 2, size = "1 GB", url = "https://x.test/e3.mkv"); val pack = f("1080p", 2, size = "9 GB", url = FilePart.put("https://x.test/s1.mkv", 1000, 2000))
+        assertEquals("Its own file before a whole season", own, LinkLists.once(listOf(pack, own)).single().stream)
+    }
+
     @Test fun theAdminsOrderWins() {
-        val l = listOf(f("1080p", 2, size = "2 GB"), f("720p", 2, size = "1 GB"), f("480p", 7, size = "400 MB", save = 0), f("360p", 2, size = "200 MB", save = 2))
-        val s = LinkLists.servers(l)
-        assertEquals(listOf(7, 2), s.map { it.number }); assertEquals("200 MB", sizes(s[1]).first())
+        val l = listOf(f("1080p", 2, size = "2 GB"), f("720p", 2, size = "1 GB"), f("480p", 7, size = "400 MB", save = 0), f("360p", 2, size = "200 MB", save = 2), f("480p", 2, size = "900 MB"))
+        assertEquals(listOf("480p Hindi 400 MB", "360p Hindi 200 MB", "1080p Hindi 2 GB", "720p Hindi 1 GB"), once(l))
+    }
+
+    @Test fun theSameQualityElsewhereWhenALinkIsDead() {
+        val a = f("1080p", 1, size = "2 GB"); val same = f("1080p", 6, size = "2 GB"); val big = f("1080p", 2, "Hindi + English", "3 GB")
+        val l = listOf(a, big, same, f("1080p", 2, "Bangla", "2 GB"), f("720p", 2, size = "2 GB"), f("1080p", 3, page = "https://p.test/1"), f("1080p", 2, ""))
+        assertEquals("The very same file first; never another language or quality", listOf(same, big), LinkLists.spares(l, a))
     }
 
     @Test fun languages() {
@@ -57,9 +66,6 @@ class LinkListsTest {
         assertEquals(listOf(a, other, byId, byId2), LinkLists.merge(listOf(a, byId), listOf(again, other, byId2)).sortedBy { listOf(a, other, byId, byId2).indexOf(it) })
         // The same words for the size in one answer are still two files.
         assertEquals(2, LinkLists.merge(listOf(f("720p", 2, size = "1.2 GB"), f("720p", 2, size = "1.2 GB"))).size)
-        // Two addresses with the very same length are one file.
-        val x = f("720p", 2); val y = f("720p", 2)
-        assertEquals(1, LinkLists.servers(listOf(x, y), { 5_000L }, { 5_000L }).single().rows.size)
     }
 
     @Test fun pagesAreListedToo() {

@@ -98,14 +98,6 @@ internal fun MusicFloating(
     }
 }
 
-/** Sound first; the video is one tap away. */
-@Composable
-private fun AudioVideo(video: Boolean, onVideo: (Boolean) -> Unit) = Row(Modifier.height(46.dp).clip(CircleShape).background(MusicLook.card.copy(alpha = 0.72f)).padding(4.dp)) {
-    for ((label, v) in listOf("Audio" to false, "Video" to true)) Box(
-        Modifier.fillMaxHeight().clip(CircleShape).then(if (v == video) Modifier.background(MusicLook.ball) else Modifier).clickable { onVideo(v) }.padding(horizontal = 12.dp).testTag("music_$label"), Alignment.Center
-    ) { Text(label, color = if (v == video) MusicLook.onAccent else MusicLook.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
-}
-
 /** A round glass button on a picture or on the theme colour. */
 @Composable
 internal fun MusicGlassButton(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
@@ -117,9 +109,9 @@ internal fun MusicGlassButton(icon: ImageVector, label: String, tint: Color = Co
 }
 
 /**
- * The page of the playing song. [media] is the picture of a free song or YouTube's own player; it
- * must stay one and the same while the page changes, so nothing starts again. [wide]: the video is big;
- * else the petals stand round it, or round the song's picture when a YouTube song has room for its video below. [onVideo] (YouTube songs only) changes between the two.
+ * The page of the playing song. [media] is YouTube's own player ([wide]: big at the top, the next songs right under
+ * the buttons) or the picture of a song from the Admin panel, with the petals round it; it must stay one and the same
+ * while the page changes, so nothing starts again.
  * [shuffle] and [repeat] (0 off, 1 this song, 2 all) are null where they make no sense.
  */
 @Composable
@@ -128,26 +120,23 @@ internal fun MusicPlayerPage(
     onSeek: (Long) -> Unit, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onClose: () -> Unit,
     upNext: List<Track> = emptyList(), onPick: (Track) -> Unit = {}, note: String? = null, onSmall: (() -> Unit)? = null,
     shuffle: Boolean? = null, onShuffle: () -> Unit = {}, repeat: Int? = null, onRepeat: () -> Unit = {},
-    onVideo: ((Boolean) -> Unit)? = null, bufferedMs: Long = 0L, media: @Composable () -> Unit
+    bufferedMs: Long = 0L, media: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val slot = remember { movableContentOf { media() } }
     var timer by remember { mutableStateOf(false) }
-    @Composable fun buttons() = BoxWithConstraints(Modifier.fillMaxWidth()) { val room = maxWidth; Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        // With the Audio / Video switch there is less room.
-        val round = if (onVideo != null && room < 385.dp) 40.dp else 46.dp
-        SoftButton(Icons.Rounded.KeyboardArrowDown, "Close", size = round, onClick = onClose)
-        if (onVideo != null) { Spacer(Modifier.width(6.dp)); AudioVideo(wide, onVideo) }
+    @Composable fun buttons() = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        SoftButton(Icons.Rounded.KeyboardArrowDown, "Close", onClick = onClose)
         Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(if (onVideo != null) 6.dp else 10.dp)) {
-            SoftButton(androidx.compose.material.icons.Icons.Outlined.Timer, "Sleep timer", com.example.music.SleepTimer.picked != com.example.music.SleepTimer.OFF, round) { timer = true }
-            if (onSmall != null && (onVideo == null || room >= 345.dp)) SoftButton(Icons.Rounded.PictureInPictureAlt, "Small window", size = round, onClick = onSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SoftButton(androidx.compose.material.icons.Icons.Outlined.Timer, "Sleep timer", com.example.music.SleepTimer.picked != com.example.music.SleepTimer.OFF) { timer = true }
+            if (onSmall != null) SoftButton(Icons.Rounded.PictureInPictureAlt, "Small window", onClick = onSmall)
             if (track.id.isNotBlank()) {
                 val fav = MusicLibrary.isFavorite(track)
-                SoftButton(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", fav, round) { MusicLibrary.toggleFavorite(context, track) }
+                SoftButton(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", fav) { MusicLibrary.toggleFavorite(context, track) }
             }
         }
-    } }
+    }
     @Composable fun names(modifier: Modifier, small: Boolean = false) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         val n = track.title.length
         androidx.compose.material3.Text(
@@ -168,7 +157,6 @@ internal fun MusicPlayerPage(
         SoftButton(Icons.Rounded.SkipNext, "Next", size = 54.dp, iconSize = 32.dp, modifier = Modifier.align(Alignment.CenterEnd), onClick = onNext)
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(MusicLook.page).pointerInput(Unit) { detectTapGestures { } }.testTag("music_player")) {
-        var floats = false
         if (maxWidth > maxHeight) {
             val petals = (maxHeight * 0.42f).coerceIn(130.dp, 230.dp)
             Row(Modifier.fillMaxSize().safeDrawingPadding(), verticalAlignment = Alignment.CenterVertically) {
@@ -187,13 +175,13 @@ internal fun MusicPlayerPage(
             val bars = WindowInsets.systemBars.asPaddingValues()
             // Room for at least two songs under the ring, else one line says what comes.
             val rest = maxHeight - bars.calculateTopPadding() - bars.calculateBottomPadding() - mediaHeight - petals - 252.dp
-            @Composable fun ColumnScope.songs(room: Dp = 0.dp) {
+            @Composable fun ColumnScope.songs() {
                 Row(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Up next", color = MusicLook.ink, fontFamily = OutfitFontFamily, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = if (room > 0.dp) Modifier.padding(end = 10.dp) else Modifier.weight(1f))
+                    Text("Up next", color = MusicLook.ink, fontFamily = OutfitFontFamily, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                     Text("${upNext.size} songs", color = MusicLook.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.widthIn(max = 620.dp).weight(1f).testTag("music_next"), contentPadding = PaddingValues(bottom = 16.dp + room + bars.calculateBottomPadding())) {
-                    items(upNext.size, key = { "${upNext[it].id}_$it" }) { i -> NextRow(upNext[i], if (room > 0.dp) 60.dp else 84.dp) { onPick(upNext[i]) } }
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.widthIn(max = 620.dp).weight(1f).testTag("music_next"), contentPadding = PaddingValues(bottom = 16.dp + bars.calculateBottomPadding())) {
+                    items(upNext.size, key = { "${upNext[it].id}_$it" }) { i -> NextRow(upNext[i]) { onPick(upNext[i]) } }
                 }
             }
             @Composable fun one() {
@@ -218,23 +206,21 @@ internal fun MusicPlayerPage(
                     if (repeat != null) MusicBarButton(if (repeat == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat", 24.dp, repeat != 0, onRepeat) else Spacer(Modifier.width(46.dp))
                 }
             }
-            // Sound first: the petals round the picture, if the phone is high enough for it.
+            // The petals round the picture, if the phone is high enough for it.
             val high = maxHeight
             val flower = minOf(maxWidth - 14.dp, 378.dp, maxHeight - bars.calculateTopPadding() - bars.calculateBottomPadding() - 308.dp)
-            // A YouTube song: its picture in the petals, YouTube's video (always to be seen) in a small card over the next songs that can be pulled anywhere.
-            val photo = minOf(maxWidth - 14.dp, 350.dp, high - bars.calculateTopPadding() - bars.calculateBottomPadding() - 488.dp)
-            floats = !wide && onVideo != null && photo >= 236.dp
-            if (floats) Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (wide) Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 buttons()
-                Spacer(Modifier.height(6.dp))
-                petals(photo, photo * 0.56f) { SongPicture(track.cover, Modifier.fillMaxSize().testTag("music_photo")) }
-                Spacer(Modifier.height(8.dp))
-                names(Modifier.fillMaxWidth().padding(horizontal = 26.dp), true)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.size(mediaWidth, mediaHeight).shadow(18.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(Color.Black)) { slot() }
+                // The next songs take all the room that is left; where there is none, one line says what comes.
+                val list = upNext.isNotEmpty() && high - bars.calculateTopPadding() - bars.calculateBottomPadding() - mediaHeight - 268.dp >= 112.dp
+                if (list) Spacer(Modifier.height(12.dp)) else Spacer(Modifier.weight(1f))
+                names(Modifier.fillMaxWidth().padding(horizontal = 26.dp), list || low)
+                if (list) Spacer(Modifier.height(8.dp)) else Spacer(Modifier.weight(1f))
                 line()
                 keys()
-                // The last songs can be scrolled out from under the video.
-                songs(YT_LEAST + 24.dp)
+                if (list) songs() else { Spacer(Modifier.weight(1f)); one(); Spacer(Modifier.navigationBarsPadding().height(10.dp)) }
             } else if (!wide && flower >= 304.dp) Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 buttons()
                 Spacer(Modifier.height(6.dp))
@@ -264,36 +250,17 @@ internal fun MusicPlayerPage(
                 }
             }
         }
-        if (floats) PulledVideo { slot() }
         if (timer) TimerSheet { timer = false }
     }
 }
 
-/** YouTube's video on the Audio page: a small card that the strip over it pulls anywhere on the page. Nothing lies on it. */
 @Composable
-private fun PulledVideo(video: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val density = androidx.compose.ui.platform.LocalDensity.current; val bars = WindowInsets.systemBars.asPaddingValues()
-    val w = YT_LEAST + 8.dp; val h = YT_LEAST + 26.dp
-    val edge = with(density) { 6.dp.toPx() }; val top = with(density) { bars.calculateTopPadding().toPx() } + edge
-    val right = with(density) { (maxWidth - w).toPx() } - edge; val end = with(density) { (maxHeight - bars.calculateBottomPadding() - h).toPx() } - edge
-    var at by remember { mutableStateOf<Offset?>(null) }
-    fun now() = (at ?: Offset(right, end)).let { Offset(it.x.coerceIn(edge, maxOf(edge, right)), it.y.coerceIn(top, maxOf(top, end))) }
-    val from by rememberUpdatedState(::now)
-    Column(Modifier.offset { now().let { androidx.compose.ui.unit.IntOffset(it.x.toInt(), it.y.toInt()) } }.size(w, h).shadow(16.dp, RoundedCornerShape(24.dp)).background(MusicLook.card, RoundedCornerShape(24.dp)).testTag("music_pulled"), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(22.dp).pointerInput(Unit) { detectDragGestures { c, d -> c.consume(); at = from() + d } }.testTag("music_grip"), Alignment.Center) {
-            Box(Modifier.size(44.dp, 5.dp).background(MusicLook.accent, CircleShape))
-        }
-        Box(Modifier.size(YT_LEAST).clip(RoundedCornerShape(20.dp)).background(Color.Black)) { video() }
-    }
-}
-
-@Composable
-private fun NextRow(t: Track, picture: Dp, onClick: () -> Unit) {
+private fun NextRow(t: Track, onClick: () -> Unit) {
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MusicLook.card).clickable(onClick = onClick).padding(7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SongPicture(t.cover, Modifier.size(if (t.isYouTube) picture else 50.dp, 50.dp).clip(RoundedCornerShape(17.dp)))
+        SongPicture(t.cover, Modifier.size(if (t.isYouTube) 84.dp else 50.dp, 50.dp).clip(RoundedCornerShape(17.dp)))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             androidx.compose.material3.Text(t.title, color = MusicLook.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             androidx.compose.material3.Text(t.artist, color = MusicLook.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

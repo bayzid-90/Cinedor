@@ -953,7 +953,12 @@ class CinePulseViewModel(
     }
 
     /** Pull to refresh on a row's page: Home's rows are asked for again, and this waits for them. */
-    suspend fun refreshRows() {
+    suspend fun refreshRows(shelf: Boolean = false) {
+        if (shelf) {
+            refreshCollection()
+            kotlinx.coroutines.withTimeoutOrNull(REFRESH_MS + 1_000L) { while (_collectionRefreshing.value) delay(150) }
+            return
+        }
         val before = feedLoads
         loadHome(forceRefresh = true)
         kotlinx.coroutines.withTimeoutOrNull(9_000L) { while (feedLoads == before) delay(150) }
@@ -963,11 +968,26 @@ class CinePulseViewModel(
     suspend fun browseRow(t: com.example.ui.components.BrowseTarget, type: String, page: Int): List<MediaItem> {
         fun List<MediaItem>.ofType() = filter { when (type) { "Movies" -> it.isMovieLike; "Series" -> it.isSeriesLike; else -> true } }
         val own = if (page == 1) rowNow(t).ofType() else emptyList()
+        if (t.kind == "shelf") return shelfMore(t, page).ofType()
         if (t.more.isEmpty()) return own
         if (t.more.startsWith("language:")) return own + browse("language", t.more.substringAfter(':'), type, page)
         val key = "row:${t.kind}:${t.more}:$type:$page:${prefsKey()}"
         val more = memoGet(key, 15 * 60_000L) ?: rowMore(t, type, page).ofType().also { memoPut(key, it) }
         return own + more
+    }
+
+    /** A row of the K-Drama, C-Drama or Anime page: what that page has now; further on, the page itself gets more titles. */
+    private suspend fun shelfMore(t: com.example.ui.components.BrowseTarget, page: Int): List<MediaItem> {
+        fun now() = com.example.ui.screens.HomeLists.shelfItems(t.value, (_exploreState.value.itemsState as? UiState.Success)?.data.orEmpty()).ifEmpty { t.seed }
+        val before = now()
+        if (page == 1) return before
+        // A row of one genre can stay the same after a load, so it is asked for once more.
+        repeat(2) {
+            loadMoreCollection()
+            kotlinx.coroutines.withTimeoutOrNull(20_000L) { while (_collectionLoadingMore.value) delay(150) }
+            now().let { if (it.size > before.size) return it }
+        }
+        return before
     }
 
     private suspend fun rowMore(t: com.example.ui.components.BrowseTarget, type: String, page: Int): List<MediaItem> = kotlinx.coroutines.supervisorScope {
@@ -1954,7 +1974,15 @@ class CinePulseViewModel(
         val speculativeEp = if (initialIsMovie) 0 else startEpisode
         // Start fetching playable stream IMMEDIATELY in parallel with details for instant start
         // A language change does so on every server: which episode is wanted is already known.
-        val speculativeStarted = item.id.isNotBlank() && (item.id.all(Char::isDigit) || keepPlaying?.selectedStream != null)
+        val named = com.example.data.remote.TitleVersions.parse(item.title).season
+        // Another server's film: certain unless its name or address says it is a series.
+        val surelyFilm = initialIsMovie && named.isEmpty() && (item.source != com.example.data.remote.Server2Client.SOURCE || item.id.startsWith("/movie/"))
+        val speculativeStarted = item.id.isNotBlank() && (item.id.all(Char::isDigit) || surelyFilm || keepPlaying?.selectedStream != null)
+        // Which episode it opens on is only known from its page: the links are looked for meanwhile, not played yet.
+        if (!speculativeStarted && item.id.isNotBlank()) {
+            val se = historyMatch?.season?.takeIf { it > 0 } ?: initialSeason.takeIf { it > 1 } ?: named.substringBefore('-').toIntOrNull() ?: 1
+            lookAhead(item, false, se, startEpisode)
+        }
         if (speculativeStarted) {
             loadStreamForEpisode(
                 item = item,
@@ -2048,6 +2076,29 @@ class CinePulseViewModel(
         .map { (_, same) -> same.first().copy(episodes = same.flatMap { it.episodes }.distinctBy { it.episode }.sortedBy { it.episode }) }
         .sortedBy { if (it.seasonNumber <= 0) Int.MAX_VALUE else it.seasonNumber })
 
+    /** Links being got before they are asked for: the title that is opening, and the first ones on Home. */
+    private val ahead = java.util.concurrent.ConcurrentHashMap<LinkWarmer.Pick, Job>()
+    private var homeAhead = 0
+
+    private fun lookAhead(item: MediaItem, isMovie: Boolean, season: Int, episode: Int) {
+        val key = LinkWarmer.Pick(item.source, item.id, season, episode)
+        if (ahead[key]?.isActive == true) return
+        val job = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { apiClient.getStreams(item = item, isMovie = isMovie, season = season, episode = episode, lang = preferences.value.language.forServers, fast = true) }
+        }
+        ahead[key] = job
+        job.invokeOnCompletion { ahead.remove(key, job) }
+    }
+
+    /** The slide that is looked at and the first Continue Watching card. A few each time the app is open, to spare the servers. */
+    fun getReady(item: MediaItem, season: Int = 1, episode: Int = 1) {
+        val isMovie = item.mediaType == com.example.data.model.MediaCategoryType.MOVIE
+        if (homeAhead >= HOME_AHEAD || item.id.isBlank() || item.source in setOf("anilist", "tmdb", "sports", com.example.data.remote.TmdbPlatforms.SOURCE) ||
+            com.example.data.remote.CinePulseJsonParser.isAdult(item)) return
+        homeAhead++
+        lookAhead(item, isMovie, if (isMovie) 0 else season.coerceAtLeast(1), if (isMovie) 0 else episode.coerceAtLeast(1))
+    }
+
     private val warmer = LinkWarmer(viewModelScope, calm = { com.example.ui.components.PlayCalm.wait() }) { m, movie, se, ep ->
         apiClient.getStreams(item = m, isMovie = movie, season = se, episode = ep, lang = preferences.value.language.forServers, fast = true)
             // The very next episode: its lists of pieces too, so it starts at once.
@@ -2138,7 +2189,7 @@ class CinePulseViewModel(
     ) {
         streamJob?.cancel()
         // The one being got ready is the one picked: its links are waited for. Any other stops, so the net is free.
-        val ready = warmer.take(item, season, episode)
+        val ready = warmer.take(item, season, episode) ?: ahead[LinkWarmer.Pick(item.source, item.id, season, episode)]?.takeIf { it.isActive }
         com.example.ui.components.PlayCalm.start()
         streamJob = viewModelScope.launch {
             val truth = com.example.data.remote.TrueSound
@@ -2501,6 +2552,8 @@ class CinePulseViewModel(
     }
 
     private companion object {
+        /** How many titles of Home get their links ready while the app is open. */
+        const val HOME_AHEAD = 3
         const val TAG = "CinePulseVM"
         const val STOP_TIMEOUT_MS = 5000L
     }

@@ -32,6 +32,8 @@ object CinedorDownloader {
     private const val PARTS = 8
     /** A part with more than this left is split in two when another connection becomes free. */
     private const val MIN_STEAL_BYTES = 3L * 1024 * 1024
+    /** With more than this saved, a different file isn't started from the beginning by itself. */
+    private const val KEEP_BYTES = 40L * 1024 * 1024
     private const val MIN_SPLIT_BYTES = 8L * 1024 * 1024
     private const val UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 
@@ -47,13 +49,15 @@ object CinedorDownloader {
 
     private class Task(
         val id: Long,
-        val url: String,
-        val headers: Map<String, String>,
+        @Volatile var url: String,
+        @Volatile var headers: Map<String, String>,
         val filePath: String,
         var total: Long,
         var state: DownloadState,
         var parts: MutableList<Part>,
-        var single: Boolean
+        var single: Boolean,
+        /** Links to the same quality on other servers, not tried yet. */
+        @Volatile var spares: List<Pair<String, Map<String, String>>> = emptyList()
     )
 
     private val tasks = ConcurrentHashMap<Long, Task>()
@@ -86,7 +90,10 @@ object CinedorDownloader {
                         total = o.optLong("total", -1L),
                         state = runCatching { DownloadState.valueOf(o.optString("state")) }.getOrDefault(DownloadState.PAUSED),
                         parts = parts,
-                        single = o.optBoolean("single", false)
+                        single = o.optBoolean("single", false),
+                        spares = (o.optJSONArray("spares") ?: JSONArray()).let { a ->
+                            (0 until a.length()).mapNotNull { k -> a.optJSONObject(k) }.map { x -> x.optString("url") to (x.optJSONObject("headers") ?: JSONObject()).let { y -> y.keys().asSequence().associateWith { y.optString(it) } } }
+                        }
                     )
                     tasks[t.id] = t
                 }
@@ -113,6 +120,7 @@ object CinedorDownloader {
                         .put("state", t.state.name)
                         .put("parts", pa)
                         .put("single", t.single)
+                        .put("spares", JSONArray().apply { t.spares.forEach { (u, hs) -> put(JSONObject().put("url", u).put("headers", JSONObject(hs))) } })
                 )
             }
             prefs(context).edit().putString("tasks", arr.toString()).apply()
@@ -124,10 +132,10 @@ object CinedorDownloader {
     fun isOwn(id: Long): Boolean = id < 0
 
     /** Creates a new download and starts it. Returns the id used in DownloadStore. */
-    fun create(context: Context, url: String, headers: Map<String, String>, filePath: String): Long {
+    fun create(context: Context, url: String, headers: Map<String, String>, filePath: String, spares: List<Pair<String, Map<String, String>>> = emptyList()): Long {
         load(context)
         val id = -System.currentTimeMillis()
-        tasks[id] = Task(id, url, headers, filePath, -1L, DownloadState.QUEUED, mutableListOf(), false)
+        tasks[id] = Task(id, url, headers, filePath, -1L, DownloadState.QUEUED, mutableListOf(), false, spares)
         save(context)
         start(context, id)
         return id
@@ -256,6 +264,49 @@ object CinedorDownloader {
         }
     }.getOrDefault(false)
 
+    private fun online(context: Context): Boolean = runCatching {
+        (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork != null
+    }.getOrDefault(true)
+
+    /**
+     * The link doesn't work: goes over to the next server's link of the same quality. What is saved already is
+     * kept when the new link is the very same file; when much of a different one is saved, the download stops
+     * instead and Retry goes on with the old link. False = nothing to change to.
+     */
+    private fun changeLink(t: Task): Boolean {
+        val old = t.url to t.headers
+        val got = if (t.single) File(t.filePath).length() else t.parts.sumOf { (minOf(it.pos, it.end + 1) - it.start).coerceAtLeast(0L) }
+        while (t.spares.isNotEmpty()) {
+            val (u, h) = t.spares.first()
+            t.url = u; t.headers = h
+            t.spares = t.spares.drop(1)
+            val total = runCatching { sizeOf(t) }.getOrNull() ?: continue
+            if (t.total > 0 && total.first == t.total && total.second) return true
+            if (got > KEEP_BYTES) continue
+            runCatching { File(t.filePath).delete() }
+            t.total = -1L; t.single = false; t.parts = java.util.concurrent.CopyOnWriteArrayList()
+            return true
+        }
+        t.url = old.first; t.headers = old.second
+        return false
+    }
+
+    /** The length of the file and whether it can be asked for in parts. */
+    private fun sizeOf(t: Task): Pair<Long, Boolean> {
+        val c = open(t, "bytes=0-0")
+        try {
+            val code = c.responseCode
+            if (code in 200..299 && isTextReply(c)) throw IllegalStateException("Not a video file")
+            return when (code) {
+                206 -> (c.getHeaderField("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: -1L) to true
+                in 200..299 -> c.contentLengthLong to false
+                else -> throw IllegalStateException("HTTP $code")
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+
     private fun isMetered(context: Context): Boolean = runCatching {
         (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
     }.getOrDefault(false)
@@ -275,10 +326,12 @@ object CinedorDownloader {
             }
             t.state = DownloadState.RUNNING
             save(app)
+            var end = DownloadState.FAILED
+            var saver: Job? = null
             try {
                 prepare(t)
                 save(app)
-                val saver = launch {
+                saver = launch {
                     while (isActive) {
                         delay(1500L)
                         save(app)
@@ -308,19 +361,26 @@ object CinedorDownloader {
                         }
                     }.awaitAll()
                 }
-                saver.cancel()
                 val complete = if (t.single) true else t.parts.all { it.pos > it.end }
                 // A finished file that isn't a video (an error page saved instead) can't play: mark it failed.
-                t.state = if (complete && looksLikeVideo(t.filePath)) DownloadState.DONE else DownloadState.FAILED
+                end = if (complete && looksLikeVideo(t.filePath)) DownloadState.DONE else DownloadState.FAILED
             } catch (e: kotlinx.coroutines.CancellationException) {
                 if (t.state != DownloadState.DONE) t.state = DownloadState.PAUSED
                 save(app)
                 throw e
             } catch (e: Throwable) {
-                t.state = DownloadState.FAILED
+                end = DownloadState.FAILED
+            } finally {
+                saver?.cancel()
             }
+            // A dead link: the same quality from another server, while there is internet to ask it.
+            if (end == DownloadState.FAILED && t.spares.isNotEmpty() && online(app) && changeLink(t)) end = DownloadState.QUEUED
+            // Paused or deleted meanwhile.
+            if (!isActive || tasks[id] !== t) return@launch
+            t.state = end
             save(app)
             jobs.remove(id)
+            if (end == DownloadState.QUEUED) start(app, id)
             startNext(app)
         }
         jobs[id]?.start()
@@ -330,23 +390,7 @@ object CinedorDownloader {
     /** Finds the file size and whether the server allows parallel parts. */
     private fun prepare(t: Task) {
         if (t.total > 0 && (t.single || t.parts.isNotEmpty())) return
-        var total = -1L
-        var ranges = false
-        val c = open(t, "bytes=0-0")
-        try {
-            val code = c.responseCode
-            if (code in 200..299 && isTextReply(c)) throw IllegalStateException("Not a video file")
-            if (code == 206) {
-                ranges = true
-                total = c.getHeaderField("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: -1L
-            } else if (code in 200..299) {
-                total = c.contentLengthLong
-            } else {
-                throw IllegalStateException("HTTP $code")
-            }
-        } finally {
-            c.disconnect()
-        }
+        val (total, ranges) = sizeOf(t)
         t.total = total
         val file = File(t.filePath).apply { parentFile?.mkdirs() }
         if (ranges && total >= MIN_SPLIT_BYTES) {

@@ -169,7 +169,9 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onOpenPlatform: (String) -> Unit = {},
     onOpenRecent: () -> Unit = {},
-    onOpenUltra: () -> Unit = {}
+    onOpenUltra: () -> Unit = {},
+    /** A title that is likely opened next (season, episode): its links are got ready. */
+    onGetReady: (MediaItem, Int, Int) -> Unit = { _, _, _ -> }
 ) {
     val watchlistIds = watchlist.map { it.contentId }.toSet() + watchlist.map { it.id }.toSet()
     val reminderIds = reminders.map { it.contentId }.toSet() + reminders.map { it.id }.toSet()
@@ -266,7 +268,7 @@ fun HomeScreen(
             }.ifEmpty { moviesOnly.drop(6) }
             "TOP Movies" -> ranking(movieRows, "Top Movies") + moviesOnly.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
             else -> moviesOnly
-        }.distinctBy { it.title.lowercase().trim() }.take(10)
+        }.distinctBy { it.title.lowercase().trim() }
     }
     val trendingSeries = remember(allPool, selectedSeriesSubTab) {
         // Series / web series only; K-Drama, C-Drama and Anime have their own pages.
@@ -274,7 +276,7 @@ fun HomeScreen(
         when (selectedSeriesSubTab) {
             "Indian Drama" -> seriesOnly.filter { it.country.contains("india", true) || it.languageBadge.contains("hindi", true) }
             else -> ranking(seriesRows, "Top Series") + seriesOnly
-        }.distinctBy { it.title.lowercase().trim() }.take(10)
+        }.distinctBy { it.title.lowercase().trim() }
     }
 
     // Colour of the poster in the top slider (the background takes it).
@@ -477,7 +479,8 @@ fun HomeScreen(
                         "Movies", "Series", "Anime", "Dramas" -> {
                             if (homeState.selectedTab == "Anime" && homeState.aniTrending.isNotEmpty()) {
                                 item(key = "anilist_trending") {
-                                    SectionHeaderRow(title = "\uD83D\uDD25 Trending Anime (AniList)")
+                                    SectionHeaderRow(title = "\uD83D\uDD25 Trending Anime (AniList)", actionLabel = "All",
+                                        onActionClick = { com.example.ui.components.BrowseCatalog.open = HomeLists.ranked("Trending Anime", homeState.aniTrending) })
                                     Spacer(modifier = Modifier.height(10.dp))
                                     LazyRow(
                                         contentPadding = PaddingValues(horizontal = 12.dp),
@@ -494,12 +497,12 @@ fun HomeScreen(
                             if (homeState.selectedTab == "Movies") {
                                 rankedWithButtons("Trending Movies", MovieSubTabs, selectedMovieSubTab, { selectedMovieSubTab = it }, trendingMovies, onOpenMedia)
                                 movieRows.filterNot { it.title.trim().equals("Top Movies", true) || it.title.trim().equals("Trending Movies", true) }
-                                    .forEach { homeShelf(it, numbered = true, onOpen = onOpenMedia) }
+                                    .forEach { row -> homeShelf(row, numbered = true, onOpen = onOpenMedia, onAll = { com.example.ui.components.BrowseCatalog.open = HomeLists.section(row) }) }
                             }
                             if (homeState.selectedTab == "Series") {
                                 rankedWithButtons("Trending TV Series", SeriesSubTabs, selectedSeriesSubTab, { selectedSeriesSubTab = it }, trendingSeries, onOpenMedia)
                                 seriesRows.filterNot { it.title.trim().equals("Top Series", true) || it.title.trim().equals("Trending Series", true) }
-                                    .forEach { homeShelf(it, numbered = true, onOpen = onOpenMedia) }
+                                    .forEach { row -> homeShelf(row, numbered = true, onOpen = onOpenMedia, onAll = { com.example.ui.components.BrowseCatalog.open = HomeLists.section(row) }) }
                             }
                             item(key = "filtered_header") {
                                 SectionHeaderRow(title = "Top ${homeState.selectedTab}")
@@ -594,6 +597,7 @@ fun HomeScreen(
                                         onPlayClick = onOpenMedia,
                                         onToggleWatchlist = onToggleWatchlist,
                                         onTint = { heroTint = it },
+                                        onLookedAt = { onGetReady(it, 1, 1) },
                                         // Sponsored posters from the Admin panel (none for Premium users).
                                         sponsored = if (com.example.ui.components.PremiumState.isActive) emptyList()
                                             else com.example.ui.components.RemoteConsole.config?.sponsored.orEmpty()
@@ -609,6 +613,10 @@ fun HomeScreen(
                             // Continue Watching sits right under the poster slider, above Top 10.
                             if (history.isNotEmpty() && com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.CONTINUE)) {
                                 item(key = "continue_watching") {
+                                    LaunchedEffect(history.first().id) {
+                                        val h = history.first(); kotlinx.coroutines.delay(1_500L)
+                                        onGetReady(h.toMediaItem(), h.season, h.episode)
+                                    }
                                     ContinueWatchingSection(history = history, onResumeHistory = onResumeHistory, onRemoveHistory = onRemoveHistory)
                                     Spacer(modifier = Modifier.height(18.dp))
                                 }
@@ -1210,13 +1218,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.rankedWithButtons(
 ) {
     if (list.isEmpty() && selected == buttons.first()) return
     item(key = "ranked_$title") {
-        SectionHeaderRow(title = title)
+        SectionHeaderRow(title = title, actionLabel = if (list.isEmpty()) null else "All", onActionClick = {
+            com.example.ui.components.BrowseCatalog.open = HomeLists.ranked(if (selected == buttons.first()) title else selected, list)
+        })
         Spacer(modifier = Modifier.height(8.dp))
         MovieBoxSubFilterRow(tabs = buttons, selected = selected, onSelect = onSelect)
         Spacer(modifier = Modifier.height(10.dp))
         if (list.isEmpty()) Text("Nothing here yet", color = TextMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp))
         else LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(list, key = { i, m -> "rb_${title}_${selected}_${m.id}_$i" }) { i, m ->
+            itemsIndexed(list.take(10), key = { i, m -> "rb_${title}_${selected}_${m.id}_$i" }) { i, m ->
                 PosterCard(item = m, rankNumber = i + 1, onClick = { onOpen(m) })
             }
         }

@@ -15,6 +15,10 @@ import org.json.JSONObject
 
 /** A song that plays in YouTube's own player. Everything else plays in [MusicPlayer]. */
 val Track.isYouTube: Boolean get() = streamUrl.startsWith("yt:")
+/** Any video of YouTube, not a song: it has a page of its own. */
+val Track.isVideo: Boolean get() = genre == "Video"
+val Track.isChannel: Boolean get() = genre == "Channel"
+val Track.isPlaylist: Boolean get() = genre == "Playlist"
 val Track.youTubeId: String get() = streamUrl.removePrefix("yt:")
 
 enum class SongLang(val code: String, val label: String, val region: String) { BANGLA("bn", "Bangla", "BD"), HINDI("hi", "Hindi", "IN"), ENGLISH("en", "English", "US") }
@@ -22,9 +26,9 @@ enum class SongLang(val code: String, val label: String, val region: String) { B
 /** The words that find film songs; Hindi lists are full of them already. */
 internal val SongLang.filmWords: String get() = when (this) { SongLang.BANGLA -> "bangla movie song official"; SongLang.HINDI -> "hindi movie song official"; SongLang.ENGLISH -> "movie soundtrack song official video" }
 
-/** [colour] null: the theme's own. [free]: how it is looked for among the free songs. */
-enum class SongMood(val label: String, val word: String, val free: String, val colour: Long?) {
-    ROMANTIC("Romantic", "romantic", "love", null), SAD("Sad", "sad", "sad", 0xFF46609E), PARTY("Party", "party dance", "party", 0xFFE8702A), RAIN("Rain", "rain", "rain", 0xFF2B8A88)
+/** [colour] null: the theme's own. */
+enum class SongMood(val label: String, val word: String, val colour: Long?) {
+    ROMANTIC("Romantic", "romantic", null), SAD("Sad", "sad", 0xFF46609E), PARTY("Party", "party dance", 0xFFE8702A), RAIN("Rain", "rain", 0xFF2B8A88)
 }
 
 /** A singer with a picture from TMDB. */
@@ -33,8 +37,7 @@ data class Artist(val name: String, val photo: String)
 /**
  * YouTube songs for the Music page. YouTube allows few questions a day for all phones together, so
  * phones ask our own music worker, which keeps the answers for everybody and holds the key. The
- * phone keeps them for some hours too. Without the worker the key of the Admin panel is used, and
- * without both the page shows the free songs.
+ * phone keeps them for some hours too. Without the worker the key of the Admin panel is used.
  */
 object MusicSource {
     const val WORKER = "https://cinedormusic.khanbhai19u.workers.dev"
@@ -76,6 +79,17 @@ object MusicSource {
     private val COPY = Regex("""slowed|reverb|lo-?fi|jukebox|mash-?up|karaoke|nonstop|non-stop|status|ringtone|8d audio|\bdj\b""", RegexOption.IGNORE_CASE)
     suspend fun playlist(id: String) = list("/playlist?id=" + enc(id), false) { YouTubeMusic.playlist(id) }
 
+    /** The YouTube page. As long as the worker is an old one, its songs stand there. */
+    suspend fun videos(cat: String, again: Boolean = false): List<Track> = list("/videos?cat=$cat", again) { emptyList() }.ifEmpty {
+        when (cat) { "all" -> asVideos(songs(SongLang.BANGLA) + songs(SongLang.HINDI)).shuffled(kotlin.random.Random(7)); "music" -> asVideos(songs(SongLang.HINDI)); else -> emptyList() }
+    }
+    /** [type]: video, channel or playlist. */
+    suspend fun find(q: String, type: String): List<Track> = list("/find?type=$type&q=" + enc(q.trim().lowercase()), false) { emptyList() }.ifEmpty { if (type == "video") asVideos(search(q)) else emptyList() }
+    /** The channel itself, if it was found, and its newest videos. */
+    suspend fun channel(id: String): Pair<Track?, List<Track>> = list("/channel?id=" + enc(id), false) { emptyList() }.let { l -> l.firstOrNull { it.isChannel } to l.filter { it.isVideo } }
+    suspend fun listVideos(id: String): List<Track> = list("/list?id=" + enc(id), false) { emptyList() }.ifEmpty { asVideos(playlist(id)) }
+    private fun asVideos(l: List<Track>) = l.map { it.copy(title = it.full.ifBlank { it.title }, genre = "Video") }.distinctBy { it.id }
+
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     private suspend fun list(path: String, again: Boolean, byKey: suspend () -> List<YtVideo>): List<Track> = withContext(Dispatchers.IO) {
@@ -86,7 +100,7 @@ object MusicSource {
         if (System.currentTimeMillis() >= quietUntil) {
             val text = ask(path)
             // No worker there (or no net): don't wait for it again on every tap.
-            if (text == null && !path.startsWith("/search")) quietUntil = System.currentTimeMillis() + 60_000L
+            if (text == null && PAGE.none { path.startsWith(it) }) quietUntil = System.currentTimeMillis() + 60_000L
             val got = parse(text)
             if (got.isNotEmpty()) { runCatching { file?.writeText(text!!) }; return@withContext keep(path, got) }
         }
@@ -95,18 +109,28 @@ object MusicSource {
         parse(runCatching { old?.readText() }.getOrNull())
     }
 
+    /** What a phone asks only once in a while, or what an old worker does not know. */
+    private val PAGE = listOf("/search", "/videos", "/find", "/channel", "/list")
+
     private fun keep(path: String, l: List<Track>) = l.also { synchronized(memory) { memory[path] = it } }
 
     internal fun parse(text: String?): List<Track> = runCatching {
         val a = JSONObject(text ?: return emptyList()).optJSONArray("songs") ?: JSONArray()
         (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
-            val id = o.optString("id")
+            val id = o.optString("id"); val title = o.optString("title").trim(); val by = o.optString("channel"); val thumb = o.optString("thumb")
+            when (o.optString("kind")) {
+                "channel" -> return@mapNotNull if (!id.matches(LONG)) null else Track("ch_$id", title, "", thumb, "ch:$id", 0, "Channel", channelId = id, face = thumb, followers = o.optLong("subs"))
+                "playlist" -> return@mapNotNull if (!id.matches(LONG)) null else Track("pl_$id", title, by, thumb, "pl:$id", o.optInt("count"), "Playlist")
+                "video" -> return@mapNotNull if (!id.matches(ID)) null
+                else Track("yt_$id", title, by, thumb, "yt:$id", o.optInt("sec"), "Video", o.optLong("views"), title, o.optString("cid"), o.optString("face"), o.optLong("subs"), o.optString("at"))
+            }
             if (!id.matches(ID)) null
             else names(o.optString("title"), o.optString("channel")).let { (name, by) -> Track("yt_$id", name, by, o.optString("thumb"), "yt:$id", o.optInt("sec"), "YouTube", full = o.optString("title")) }
         }.distinctBy { it.id }
     }.getOrDefault(emptyList())
 
+    private val LONG = Regex("[A-Za-z0-9_-]{10,60}")
     private val ID = Regex("[A-Za-z0-9_-]{6,20}")
     private fun YtVideo.toTrack() = Track("yt_$id", songName(title), singer(channel), thumb, "yt:$id", 0, "YouTube", full = title)
 

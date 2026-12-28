@@ -1,10 +1,15 @@
 /**
- * Cinedor music worker (Cloudflare). Asks YouTube once and keeps the answer for every phone,
+ * Cinedor music and YouTube worker (Cloudflare). Asks YouTube once and keeps the answer for every phone,
  * because YouTube allows only about 100 searches a day for the whole app.
  *
  *   GET /songs?lang=bn|hi|en   popular songs        GET /new?lang=…    songs of the last weeks
  *   GET /artist?name=…         one singer           GET /search?q=…    a search
  *   GET /playlist?id=PL…       a playlist           GET /health
+ *
+ *   The YouTube page:
+ *   GET /videos?cat=all|music|natok|sports|gaming|news|comedy|cartoon|trailers|science
+ *   GET /find?q=…&type=video|channel|playlist       a search in all of YouTube
+ *   GET /channel?id=UC…        a channel and its newest videos      GET /list?id=PL…   a playlist's videos
  *
  * Settings in Cloudflare: secret YT_KEY (YouTube Data API v3 key), KV binding MUSIC.
  */
@@ -13,6 +18,19 @@ const DAY = 24 * 3600e3;
 // YouTube lets answers be kept for 30 days at most.
 const KEEP_S = 29 * 86400;
 const FREE_SEARCHES = 65; // of the 100 a day; the rest is for the lists and the artists
+const FREE_CHANNELS = 250; // new channels a day: each costs three units of the 10,000 (a search costs 100)
+// The page's sorts. [chart]: YouTube's own popular list, which costs next to nothing; the others are one search a day.
+const CATS = {
+  music: { chart: "10", q: "official music video bangla hindi", days: 60 },
+  gaming: { chart: "20", q: "gaming video", days: 30 },
+  natok: { q: "বাংলা নাটক full natok", days: 45, lang: "bn" },
+  trailers: { q: "official trailer movie", days: 60 },
+  sports: { q: "cricket football match highlights", days: 14, cat: "17" },
+  news: { q: "বাংলা খবর bangla news", days: 3, cat: "25", lang: "bn", newest: true },
+  comedy: { q: "bangla funny comedy video", days: 90 },
+  cartoon: { q: "bangla cartoon বাংলা কার্টুন", days: 180 },
+  science: { q: "science documentary space nature", days: 365 },
+};
 const LANG = {
   bn: { region: "BD", songs: ["জনপ্রিয় বাংলা গান official music video", "coke studio bangla"], fresh: "নতুন বাংলা গান official music video" },
   hi: { region: "IN", songs: ["bollywood hit songs official video", "arijit singh shreya ghoshal official video song"], fresh: "new bollywood song official video" },
@@ -75,16 +93,89 @@ async function find(env, q, region, more = {}, wanted) {
   return details(env, (d.items || []).map((i) => i.id?.videoId).filter(Boolean), region, wanted);
 }
 
+const small = (t = {}) => (t.medium || t.default || t.high || {}).url || "";
+
+/** Any video that may play in the app; not the shorts, which have a page of their own. The channels' pictures cost one unit for all. */
+async function videosOf(env, items) {
+  const good = items.filter((v) => {
+    const s = seconds(v.contentDetails?.duration), rr = v.contentDetails?.regionRestriction;
+    if (v.status && (v.status.embeddable === false || (v.status.privacyStatus && v.status.privacyStatus !== "public"))) return false;
+    if (v.contentDetails?.contentRating?.ytRating === "ytAgeRestricted") return false;
+    if (rr?.blocked?.includes("BD") || (rr?.allowed && !rr.allowed.includes("BD"))) return false;
+    return s > 60;
+  });
+  const ids = [...new Set(good.map((v) => v.snippet?.channelId).filter(Boolean))].slice(0, 50), who = {};
+  if (ids.length) try { for (const c of (await yt(env, "channels", { part: "snippet,statistics", id: ids.join(","), maxResults: 50 })).items || []) who[c.id] = c; } catch {}
+  return good.map((v) => {
+    const t = v.snippet?.thumbnails || {}, c = who[v.snippet?.channelId];
+    return { kind: "video", id: v.id, title: plain(v.snippet?.title), channel: plain(v.snippet?.channelTitle), thumb: (t.maxres || t.medium || t.high || t.default || {}).url || "", sec: seconds(v.contentDetails?.duration),
+      cid: v.snippet?.channelId || "", face: small(c?.snippet?.thumbnails), subs: +c?.statistics?.subscriberCount || 0, views: +v.statistics?.viewCount || 0, at: v.snippet?.publishedAt || "" };
+  });
+}
+
+async function byIds(env, ids) {
+  if (!ids.length) return [];
+  const d = await yt(env, "videos", { part: "snippet,contentDetails,status,statistics", id: ids.slice(0, 50).join(","), maxResults: 50 });
+  // In the order they were asked for.
+  const got = new Map((d.items || []).map((v) => [v.id, v]));
+  return videosOf(env, ids.map((i) => got.get(i)).filter(Boolean));
+}
+
+async function findVideos(env, q, more = {}) {
+  const d = await yt(env, "search", { part: "id", type: "video", videoEmbeddable: "true", safeSearch: "strict", maxResults: 50, regionCode: "BD", q, ...more });
+  return byIds(env, (d.items || []).map((i) => i.id?.videoId).filter(Boolean));
+}
+
+async function sort(env, name) {
+  const c = CATS[name];
+  if (c.chart) try {
+    const d = await yt(env, "videos", { part: "snippet,contentDetails,status,statistics", chart: "mostPopular", regionCode: "BD", videoCategoryId: c.chart, maxResults: 50 });
+    const l = await videosOf(env, d.items || []);
+    if (l.length >= 8) return l;
+  } catch {}
+  const l = await findVideos(env, c.q, { publishedAfter: since(c.days), videoCategoryId: c.cat, relevanceLanguage: c.lang });
+  return l.sort(c.newest ? (a, b) => (a.at < b.at ? 1 : -1) : (a, b) => b.views - a.views);
+}
+const catOf = (env, name) => kept(env, "v:" + name, CATS[name].chart ? DAY / 4 : DAY, () => sort(env, name));
+
+/** A bit of everything, from the lists that are kept anyway. */
+async function all(env) {
+  const got = await Promise.all(["trailers", "natok", "music", "sports", "comedy", "gaming"].map((n) => catOf(env, n)));
+  return mix(got.map((g) => (g || []).slice(0, 12)), 3);
+}
+
+async function findOthers(env, q, type) {
+  const d = await yt(env, "search", { part: "id", type, safeSearch: "strict", maxResults: 25, regionCode: "BD", q });
+  const ids = (d.items || []).map((i) => i.id?.channelId || i.id?.playlistId).filter(Boolean);
+  if (!ids.length) return [];
+  if (type === "channel") return ((await yt(env, "channels", { part: "snippet,statistics", id: ids.join(","), maxResults: 50 })).items || []).map(channelOf).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  return ((await yt(env, "playlists", { part: "snippet,contentDetails", id: ids.join(","), maxResults: 50 })).items || []).map((p) => ({ kind: "playlist", id: p.id, title: plain(p.snippet?.title), channel: plain(p.snippet?.channelTitle), thumb: small(p.snippet?.thumbnails), count: +p.contentDetails?.itemCount || 0 })).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+}
+const channelOf = (c) => ({ kind: "channel", id: c.id, title: plain(c.snippet?.title), channel: "", thumb: small(c.snippet?.thumbnails), subs: +c.statistics?.subscriberCount || 0 });
+
+const listOf = async (env, id) => {
+  const d = await yt(env, "playlistItems", { part: "contentDetails", playlistId: id, maxResults: 50 });
+  return byIds(env, (d.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean));
+};
+
+/** The channel itself first, then its newest videos. */
+async function channel(env, id) {
+  const c = (await yt(env, "channels", { part: "snippet,statistics,contentDetails", id })).items?.[0];
+  if (!c) return [];
+  const up = c.contentDetails?.relatedPlaylists?.uploads;
+  return [channelOf(c), ...(up ? await listOf(env, up).catch(() => []) : [])];
+}
+
 const since = (days) => new Date(Math.floor(Date.now() / DAY) * DAY - days * DAY).toISOString().slice(0, 19) + "Z";
 
 const inList = (l) => (v) => speaks(v, l) && !NOISE.test(v.snippet?.title || "");
 
 /** Two searches mixed one by one, no song twice and no channel that fills the list. */
-function mix(lists) {
+function mix(lists, most = 8) {
   const out = [], seen = new Set(), from = {};
   for (let i = 0; i < 50; i++) for (const l of lists) {
     const x = l[i], name = x && x.title.split("|")[0].toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-    if (!x || seen.has(x.id) || seen.has(name) || (from[x.channel] = (from[x.channel] || 0) + 1) > 8) continue;
+    if (!x || seen.has(x.id) || seen.has(name) || (from[x.channel] = (from[x.channel] || 0) + 1) > most) continue;
     seen.add(x.id); seen.add(name); out.push(x);
   }
   return out;
@@ -105,11 +196,11 @@ async function artist(env, n) {
   return mix([await find(env, n + " songs", "BD", {}, own)]);
 }
 
-/** One search of a viewer, if the day still has some. */
-async function maySearch(env) {
+/** One question of a viewer, if the day still has some. */
+async function maySearch(env, name = "count", most = FREE_SEARCHES) {
   if (!env.MUSIC) return false;
-  const k = "count:" + new Date().toISOString().slice(0, 10), n = +(await env.MUSIC.get(k)) || 0;
-  if (n >= FREE_SEARCHES) return false;
+  const k = name + ":" + new Date().toISOString().slice(0, 10), n = +(await env.MUSIC.get(k)) || 0;
+  if (n >= most) return false;
   await env.MUSIC.put(k, String(n + 1), { expirationTtl: 2 * 86400 });
   return true;
 }
@@ -136,7 +227,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url), a = url.searchParams;
     if (request.method !== "GET") return reply(405, { error: "GET only" });
-    if (url.pathname === "/health") return reply(200, { ok: true, key: !!env.YT_KEY, store: !!env.MUSIC });
+    if (url.pathname === "/health") return reply(200, { ok: true, version: 3, key: !!env.YT_KEY, store: !!env.MUSIC });
     const l = LANG[a.get("lang")] ? a.get("lang") : "bn";
     let songs = null;
     if (url.pathname === "/songs") songs = await kept(env, "songs2:" + l, DAY, () => popular(env, l));
@@ -156,7 +247,23 @@ export default {
         const d = await yt(env, "playlistItems", { part: "contentDetails", playlistId: id, maxResults: 50 });
         return details(env, (d.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean), "BD");
       });
+    } else if (url.pathname === "/videos") {
+      const c = a.get("cat") || "all";
+      if (c !== "all" && !Object.hasOwn(CATS, c)) return reply(404, { error: "cat" });
+      songs = c === "all" ? await all(env) : await catOf(env, c);
+    } else if (url.pathname === "/find") {
+      const q = (a.get("q") || "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 80), type = a.get("type") || "video";
+      if (q.length < 2 || !["video", "channel", "playlist"].includes(type)) return reply(400, { error: "q" });
+      songs = await kept(env, "f:" + type + ":" + q, 7 * DAY, () => (type === "video" ? findVideos(env, q) : findOthers(env, q, type)), () => maySearch(env));
+    } else if (url.pathname === "/channel") {
+      const id = a.get("id") || "";
+      if (!/^UC[\w-]{22}$/.test(id)) return reply(400, { error: "id" });
+      songs = await kept(env, "c:" + id, DAY, () => channel(env, id), () => maySearch(env, "channels", FREE_CHANNELS));
+    } else if (url.pathname === "/list") {
+      const id = a.get("id") || "";
+      if (!/^[\w-]{10,60}$/.test(id)) return reply(400, { error: "id" });
+      songs = await kept(env, "l:" + id, DAY, () => listOf(env, id), () => maySearch(env, "channels", FREE_CHANNELS));
     } else return reply(404, { error: "not found" });
-    return songs ? reply(200, { songs }, 1800) : reply(503, { error: "no songs right now" });
+    return songs && (songs.length || url.pathname !== "/videos") ? reply(200, { songs }, 1800) : reply(503, { error: "no songs right now" });
   },
 };

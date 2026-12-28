@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -213,22 +214,23 @@ private fun MainPage(preferences: UserPreferences, pics: List<String>, open: (Se
     val network = remember { NetSpeed.networkName(context) }
     val theme = ThemeState.current.name
 
-    FilmCard(pics, Modifier.clickable(onClickLabel = "Theme") { open(SetPage.THEME) })
+    FilmCard(pics)
     PageTitle(SetPage.MAIN.title, "$theme theme") {
-        IconButton(onClick = { open(SetPage.THEME) }) {
-            Icon(Icons.Outlined.Palette, contentDescription = "Change theme", tint = TextPrimary, modifier = Modifier.size(25.dp))
+        // Only for the look: the Theme row below opens the page.
+        Box(Modifier.size(48.dp).testTag("palette"), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Palette, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(25.dp))
         }
     }
     val speed = NetSpeed.lastDown
     Rows(listOf(
-        { LinkRow("Theme", theme) { open(SetPage.THEME) } },
-        { LinkRow("Video player", "Skip ${AppSettings.doubleTapSkipSec}s") { open(SetPage.PLAYER) } },
-        { LinkRow("Subtitles", SubtitleSizes[AppSettings.subtitleSize.coerceIn(0, 3)]) { open(SetPage.SUBTITLES) } },
-        { LinkRow("Internet and DNS", if (speed > 0) "%.1f Mbps".format(speed * 8 / 1_000_000.0) else network) { open(SetPage.NETWORK) } },
-        { LinkRow("Downloads", downloads) { open(SetPage.DOWNLOADS) } },
-        { LinkRow("Language", preferences.language.label) { open(SetPage.LANGUAGE) } },
-        { LinkRow("Privacy and 18+ PIN", if (AdultLock.hasPin) "PIN on" else "") { open(SetPage.PRIVACY) } },
-        { LinkRow("App guide", "") {
+        { OpenRow("Theme", theme) { open(SetPage.THEME) } },
+        { OpenRow("Video player", "Skip ${AppSettings.doubleTapSkipSec}s") { open(SetPage.PLAYER) } },
+        { OpenRow("Subtitles", SubtitleSizes[AppSettings.subtitleSize.coerceIn(0, 3)]) { open(SetPage.SUBTITLES) } },
+        { OpenRow("Internet and DNS", if (speed > 0) "%.1f Mbps".format(speed * 8 / 1_000_000.0) else network) { open(SetPage.NETWORK) } },
+        { OpenRow("Downloads", downloads) { open(SetPage.DOWNLOADS) } },
+        { OpenRow("Language", preferences.language.label) { open(SetPage.LANGUAGE) } },
+        { OpenRow("Privacy and 18+ PIN", if (AdultLock.hasPin) "PIN on" else "") { open(SetPage.PRIVACY) } },
+        { OpenRow("App guide", "") {
             com.example.ui.components.AppGuide.again(context)
             Toast.makeText(context, "The guide shows again on every page", Toast.LENGTH_SHORT).show()
         } },
@@ -490,7 +492,7 @@ private fun FilmPicture(pics: List<String>, modifier: Modifier) {
 }
 
 @Composable
-private fun FilmCard(pics: List<String>, inner: Modifier = Modifier, over: @Composable () -> Unit = {}) {
+private fun FilmCard(pics: List<String>, over: @Composable () -> Unit = {}) {
     val shape = RoundedCornerShape(16.dp)
     Box(
         Modifier
@@ -498,7 +500,6 @@ private fun FilmCard(pics: List<String>, inner: Modifier = Modifier, over: @Comp
             .fillMaxWidth()
             .shadow(14.dp, shape)
             .clip(shape)
-            .then(inner)
             .aspectRatio(16f / 9.9f)
             .testTag("film_card")
     ) {
@@ -561,6 +562,26 @@ private fun LinkRow(title: String, value: String, accent: Boolean = false, onCli
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
         }
     }
+
+/** Opens only by its value and arrow on the right; the name and the empty part do nothing. */
+@Composable
+private fun OpenRow(title: String, value: String, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 50.dp),
+    verticalAlignment = Alignment.CenterVertically
+) {
+    Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.5.sp, fontWeight = FontWeight.Normal), color = TextPrimary,
+        modifier = Modifier.weight(1f).padding(start = 24.dp, top = 7.dp, bottom = 7.dp))
+    Row(
+        Modifier.fillMaxHeight().heightIn(min = 50.dp).clip(RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp))
+            .clickable(onClickLabel = title, role = Role.Button, onClick = onClick)
+            .padding(start = 12.dp, end = 24.dp).testTag("open_$title"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (value.isNotEmpty()) ValueText(value)
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = title, tint = TextMuted, modifier = Modifier.size(20.dp))
+    }
+}
 
 @Composable
 private fun ValueRow(title: String, value: String) = RowBody(title, Modifier) { ValueText(value) }

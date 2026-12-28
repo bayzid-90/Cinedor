@@ -1211,7 +1211,8 @@ class CinePulseApiClient(
         // The start-up look asks the API servers itself (see quickStart).
         val (found, captions) = if (fast) serverStreams(item, isMovie, season, episode, lang, forceRefresh, true)
             else withApiServers(item, isMovie, season, episode) { serverStreams(item, isMovie, season, episode, lang, forceRefresh, false) }
-        val list = mark(found)
+        // Whoever hands it on: MovieBox's own 22-second clip is never a video.
+        val list = mark(found.filterNot { ServiceClip.isOne(it.url) })
         val own6 = Server6Client.isServer6(item); val own7 = Server7Client.isServer7(item)
         if (movieBoxTitle(item) || own6 || own7) {
             val plays = list.any { QualityPlan.watch(it) != QualityPlan.Watch.NO }
@@ -1220,11 +1221,6 @@ class CinePulseApiClient(
                 (if (own6) withContext(Dispatchers.IO) { Server6Client.wasRead(item) } else if (own7) withContext(Dispatchers.IO) { Server7Client.wasRead(item) } else movieBoxDirect.onlyNotice(item.id)) &&
                 (!Server2Client.enabled || System.currentTimeMillis() - Server2Client.answeredAt < 60_000L)
             if (plays || list.isEmpty()) VideoFirst.looked(item, plays, sure)
-        }
-        if (fast && QualityPlan.firstIsMissing(item, isMovie, season, episode, list)) {
-            // The admin's first choice is on another server: wait for it (a few seconds at most).
-            val full = withTimeoutOrNull(9_000L) { withApiServers(item, isMovie, season, episode) { serverStreams(item, isMovie, season, episode, lang) } }
-            if (full != null && full.first.isNotEmpty()) return mark(full.first) to full.second.ifEmpty { captions }
         }
         return (if (fast) QuickRace.lightFirst(list) else list) to captions
     }
@@ -1353,9 +1349,7 @@ class CinePulseApiClient(
         ApiServers.all.filter { it.works }.forEach { s ->
             runners += QuickRace.Runner(s.n) { ApiServers.ask(s, ask)?.let { QuickRace.Answer(s.n, it.streams, it.captions, sure = it.named) } }
         }
-        val got = QuickRace.run(scope, runners, language) { l ->
-            !QualityPlan.firstIsMissing(item, isMovie, season, episode, QualityPlan.mark(item, isMovie, season, episode, l))
-        }
+        val got = QuickRace.run(scope, runners, language)
         // The title's own small picture plays, unless Server 2 has the very same video, in the same known language, bigger.
         val small = got.firstOrNull { it.own && it.server == 1 && QuickRace.grade(it, language) == 2 }
         val ordered = if (small == null) got.flatMap { it.streams } else {

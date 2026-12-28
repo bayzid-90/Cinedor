@@ -62,6 +62,45 @@ class SeeAllTest {
         seeAll("Action").let { assertEquals("Action", it.label); assertEquals("genre", it.kind); assertEquals("Not only the 18 on Home", 24, it.seed.size) }
     }
 
+    private fun dramas() = (1..30).map { MediaItem(id = "k$it", title = "Drama film $it", year = "${1990 + it}", rating = "${(it % 9) + 1}.0", posterUrl = "file:///none.png", country = "Korea", genres = listOf(if (it % 2 == 0) "Romance" else "Comedy")) }
+    private fun page(kind: ContentKind, rows: List<HomeSection> = emptyList()) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { CinePulseTheme { CollectionHomeScreen(kind, UiState.Success(dramas()), emptyList(), emptySet(), {}, {}, {}, {}, { searched++ }, {}, homeRows = rows) } }
+        settle()
+    }
+
+    @Test fun everyRowOfTheDramaPagesHasIt() {
+        page(ContentKind.KDRAMA, listOf(HomeSection("x", "Original K-Drama", films("Orig", 21))))
+        seeAll("Original K-Drama").let { assertEquals(21, it.seed.size); assertTrue(it.ends) }
+        for (name in listOf("Trending", "Top Rated", "New Releases")) seeAll(name).let { assertEquals("Not only the 16 on the page", 30, it.seed.size); assertEquals("K-Drama", it.country); assertFalse(it.ends); assertTrue(it.isRow) }
+        assertEquals("k30", seeAll("New Releases").seed.first().id)
+        seeAll("Romance").let { assertEquals(15, it.seed.size); assertTrue(it.seed.all { m -> "Romance" in m.genres }) }
+    }
+    @Test fun theAnimePageToo() { page(ContentKind.ANIME); assertEquals("Anime", seeAll("Trending").country) }
+    @Test fun theChineseDramaPageToo() { page(ContentKind.CDRAMA); assertEquals("C-Drama", seeAll("Comedy").country) }
+
+    @Test fun aDramaRowGoesOn() {
+        val t = HomeLists.shelf("K-Drama", "Trending", dramas()); val pages = mutableListOf<Int>()
+        rule.mainClock.autoAdvance = false
+        rule.setContent { CinePulseTheme { BrowsePage(t, { _, p -> pages += p; if (p == 1) t.seed else if (p == 2) t.seed + films("Later", 6) else t.seed }, {}, {}) } }; settle()
+        rule.onNodeWithText("Load more").performTouchInput { click() }; settle()
+        rule.onNodeWithText("Later film 6").assertExists(); rule.onNodeWithText("Load more").performTouchInput { click() }; settle()
+        rule.onNodeWithText("That's everything").assertExists(); assertEquals(listOf(1, 2, 3), pages)
+    }
+
+    /** A picture of the drama page on the phone. */
+    @Test @Config(qualifiers = "w393dp-h873dp-xxhdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE) fun photo() {
+        val art = System.getenv("POSTER_DIR"); val out = System.getenv("SCREENSHOT_DIR"); Assume.assumeTrue(art != null && out != null)
+        val pics = java.io.File(art!!).listFiles().orEmpty().filter { it.isFile }.sorted(); Assume.assumeTrue(pics.isNotEmpty())
+        rule.mainClock.autoAdvance = false
+        com.example.ui.components.AppSettings.setTheme(androidx.test.core.app.ApplicationProvider.getApplicationContext(), 5)
+        rule.setContent { CinePulseTheme { CollectionHomeScreen(ContentKind.KDRAMA, UiState.Success(dramas().mapIndexed { i, m -> m.copy(posterUrl = "file://" + pics[i % pics.size].path) }), emptyList(), emptySet(), {}, {}, {}, {}, {}, {}) } }
+        fun wait() = repeat(12) { Thread.sleep(60); org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.mainClock.advanceTimeBy(100) }
+        wait()
+        rule.onAllNodes(hasScrollToKeyAction()).onFirst().performScrollToKey("shelf_Trending"); wait()
+        rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); java.io.File(out!!, "seeall.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) } }
+    }
+
     @Test fun chipsOpenTheirListAndSearchStaysSearch() {
         home()
         rule.onNodeWithTag("genre_chip_Action").performTouchInput { click() }; settle()

@@ -80,7 +80,7 @@ fun MusicHubBanner(onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text("Cinedor Music", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
             Text(
-                MusicPlayer.current?.let { "Now playing · ${it.title}" } ?: "Free songs · search · favourites",
+                MusicPlayer.current?.let { "Now playing · ${it.title}" } ?: "Songs · search · favourites",
                 color = Color.White.copy(alpha = 0.85f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
@@ -94,9 +94,6 @@ private val menu = listOf(
     MusicTabItem(Icons.Rounded.Mic, "Artists", "music_artists"), MusicTabItem(Icons.Rounded.FavoriteBorder, "Favourites", "music_favourites")
 )
 
-/** The chip after the languages: the free songs, which also play with the screen off. */
-private const val FREE = "free"
-
 /** Music: songs by language, new ones, artists, favourites and search, with its own wave menu. */
 @Composable
 fun MusicScreen(onBack: () -> Unit) {
@@ -107,15 +104,12 @@ fun MusicScreen(onBack: () -> Unit) {
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var lang by rememberSaveable { mutableStateOf(SongLang.BANGLA.code) }
-    var genre by rememberSaveable { mutableStateOf("All") }
     var artist by remember { mutableStateOf<Artist?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var playerOpen by remember { mutableStateOf(false) }
     // "All" of the ten, or a mood: a page of its own with songs.
     var shelf by remember { mutableStateOf<Shelf?>(null) }
     val films = remember { mutableStateMapOf<String, List<Pair<Track, com.example.data.model.MediaItem>>>() }
-    // YouTube songs come once the worker or the admin's key answers; until then the free ones.
-    var youTube by remember { mutableStateOf(context.getSharedPreferences("cinedor_music", 0).getBoolean("yt", false)) }
     var tick by remember { mutableIntStateOf(0) }
     val lists = remember { mutableStateMapOf<String, List<Track>>() }
     SideEffect { MusicPage.free = playerOpen && MusicPlayer.current != null }
@@ -136,33 +130,20 @@ fun MusicScreen(onBack: () -> Unit) {
 
     BackHandler { when { searching -> searching = false; shelf != null -> shelf = null; artist != null -> artist = null; tab != 0 -> tab = 0; else -> onBack() } }
 
-    suspend fun freeOf(code: String) = runCatching {
-        when (code) { "bn" -> MusicApi.search("bangla song"); "hi" -> MusicApi.search("hindi song"); else -> MusicApi.trending() }
-    }.getOrDefault(emptyList())
-
-    fun keyNow() = when (tab) { 0 -> "songs_$lang"; 1 -> if (youTube && SongLang.entries.any { it.code == lang }) "new_$lang" else "week_$genre"; else -> "" }
+    fun keyNow() = when (tab) { 0 -> "songs_$lang"; 1 -> "new_$lang"; else -> "" }
     // Read inside the items themselves: an item that is already on the page must see the new songs.
     fun songsNow() = lists[keyNow()]
     val key = keyNow()
     suspend fun fetch(k: String, again: Boolean) {
         val code = k.substringAfter('_')
         val l = SongLang.entries.firstOrNull { it.code == code }
-        var got = emptyList<Track>()
-        when {
-            k.startsWith("week_") -> got = runCatching { MusicApi.trending(code) }.getOrDefault(emptyList())
-            k.startsWith("new_") && l != null -> got = MusicSource.fresh(l, again).ifEmpty { MusicSource.songs(l, again).drop(1) }
-            l != null -> {
-                got = MusicSource.songs(l, again)
-                val yes = got.isNotEmpty()
-                if (yes != youTube) { youTube = yes; context.getSharedPreferences("cinedor_music", 0).edit().putBoolean("yt", yes).apply() }
-            }
-        }
-        if (got.isEmpty() && !k.startsWith("week_")) got = freeOf(code)
+        if (l == null) return
+        val got = if (k.startsWith("new_")) MusicSource.fresh(l, again).ifEmpty { MusicSource.songs(l, again).drop(1) } else MusicSource.songs(l, again)
         if (got.isNotEmpty() || k !in lists) lists[k] = got
     }
     LaunchedEffect(key, tick) { withContext(Dispatchers.Main) { if (key.isNotEmpty() && lists[key].isNullOrEmpty()) { lists.remove(key); fetch(key, false) } } }
     // The films of the songs, one after the other, once the songs are there.
-    val filmOf = if (tab == 0 && youTube) SongLang.entries.firstOrNull { it.code == lang } else null
+    val filmOf = if (tab == 0) SongLang.entries.firstOrNull { it.code == lang } else null
     val ready = !lists["songs_$lang"].isNullOrEmpty()
     LaunchedEffect(filmOf, ready) {
         val l = filmOf ?: return@LaunchedEffect
@@ -200,10 +181,7 @@ fun MusicScreen(onBack: () -> Unit) {
                             val list = lists[key]
                             item("hero") { FlowerHero(key, songsNow().orEmpty(), if (tab == 0) "Music" else "New", onBack, { searching = true }) { play(songsNow().orEmpty(), it) } }
                             item("chips") {
-                                MusicChips(
-                                    if (tab == 1 && !youTube) MusicApi.genres.map { it to it } else SongLang.entries.map { it.code to it.label } + (if (youTube && tab == 0) listOf(FREE to "Free songs") else emptyList()),
-                                    if (tab == 1 && !youTube) genre else lang
-                                ) { if (tab == 1 && !youTube) genre = it else lang = it }
+                                MusicChips(SongLang.entries.map { it.code to it.label }, lang) { lang = it }
                             }
                             if (tab == 0 && MusicPlayer.current != null) item("battery") { BatteryTip() }
                             when {
@@ -221,7 +199,7 @@ fun MusicScreen(onBack: () -> Unit) {
                                     item("mood") {
                                         MoodRow { m ->
                                             val l = SongLang.entries.firstOrNull { it.code == lang }
-                                            shelf = Shelf(m.label) { (if (youTube && l != null) MusicSource.mood(m, l) else emptyList()).ifEmpty { runCatching { MusicApi.search(m.free) }.getOrDefault(emptyList()) } }
+                                            if (l != null) shelf = Shelf(m.label) { MusicSource.mood(m, l) }
                                         }
                                     }
                                     val rec = MusicLibrary.recent
@@ -230,7 +208,7 @@ fun MusicScreen(onBack: () -> Unit) {
                                         songRows(rec.take(3), 0, "again") { play(MusicLibrary.recent, it) }
                                     }
                                     val from = films[lang].orEmpty()
-                                    if (youTube && from.isNotEmpty()) {
+                                    if (from.isNotEmpty()) {
                                         item("film_t") { MusicHeading("Songs from films") }
                                         item("film") {
                                             LazyRow(Modifier.testTag("music_films"), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -263,13 +241,9 @@ fun MusicScreen(onBack: () -> Unit) {
                         }
                         2 -> {
                             item("head") { WaveHead("Artists", onBack) { searching = true } }
-                            if (youTube) SongLang.entries.forEach { l ->
+                            SongLang.entries.forEach { l ->
                                 item("a_" + l.code) { MusicHeading(l.label) }
                                 artistRows(MusicSource.artists.getValue(l)) { artist = it }
-                            } else {
-                                val from = lists.values.flatten().filter { !it.isYouTube && it.artist.isNotBlank() }.distinctBy { it.artist }.take(30).map { Artist(it.artist, it.cover) }
-                                if (from.isEmpty()) item("none") { MusicNote("Songs are not loading", "Check your internet and try again.", "Try again") { tab = 0; tick++ } }
-                                else artistRows(from) { artist = it }
                             }
                         }
                         else -> {
@@ -504,7 +478,7 @@ private fun MusicNote(title: String, body: String, button: String? = null, onBut
     }
 }
 
-/** Some phones stop apps in the background to save battery: said once, when a free song was started. */
+/** Some phones stop apps in the background to save battery: said once, when a song of the Admin panel was started. */
 @Composable
 private fun BatteryTip() {
     val context = LocalContext.current
@@ -529,7 +503,7 @@ private fun BatteryTip() {
     }
 }
 
-/** The free song that is playing, over the menu. */
+/** The song of the Admin panel that is playing, over the menu. */
 @Composable
 private fun SmallPlayer(t: Track, onOpen: () -> Unit) {
     MusicFloating(t, MusicPlayer.isPlaying, MusicPlayer.isBuffering, MusicPlayer.positionMs, MusicPlayer.durationMs, MusicPlayer.error, { MusicPlayer.toggle() }, onOpen, { MusicPlayer.stop() }, 112.dp, tag = "music_small")
@@ -541,8 +515,7 @@ private fun ArtistPage(a: Artist, bottom: Dp, onBack: () -> Unit, onPlay: (List<
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(a.name, tick) { withContext(Dispatchers.Main) {
         songs = null
-        val yt = if (MusicSource.artists.values.any { l -> l.any { it.name == a.name } }) MusicSource.artist(a.name) else emptyList()
-        songs = yt.ifEmpty { runCatching { MusicApi.search(a.name) }.getOrDefault(emptyList()) }
+        songs = MusicSource.artist(a.name)
     } }
     val high = (LocalConfiguration.current.screenHeightDp * 0.44f).dp.coerceIn(280.dp, 420.dp) + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     LazyColumn(Modifier.fillMaxSize().testTag("music_artist"), contentPadding = PaddingValues(bottom = bottom)) {
@@ -572,9 +545,7 @@ private fun MusicSearch(bottom: Dp, onBack: () -> Unit, onPlay: (List<Track>, In
         withContext(Dispatchers.Main) {
         found = null
         val own = MusicApi.adminTracks().filter { it.title.contains(q, true) || it.artist.contains(q, true) }
-        val yt = MusicSource.search(q)
-        found = own + yt
-        found = own + yt + runCatching { MusicApi.search(q) }.getOrDefault(emptyList())
+        found = own + MusicSource.search(q)
         }
     }
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = bottom)) {

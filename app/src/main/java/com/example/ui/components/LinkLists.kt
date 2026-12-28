@@ -9,12 +9,12 @@ import com.example.data.remote.TrueSound
  * Which links the Download sheet and the player's menus list, and in what order. The rules are the same
  * for films and series and for every server, also one added later in the Admin app.
  *
- * Viewers see the servers as "Cinedor 1, 2, 3 …" with no gap: the server with the most links in the list
- * is 1. The real server numbers are only for the Admin app.
+ * The Download sheet shows a quality once, whichever server has it. In the player's Source menu viewers see the
+ * servers as "Cinedor 1, 2, 3 …" with no gap; the real server numbers are only for the Admin app.
  */
 internal object LinkLists {
 
-    /** One server's links in a list. */
+    /** One server's links in the player's Source menu. */
     class Server(val name: String, val number: Int, val rows: List<QualityLadder.Choice>)
 
     // ---- Languages ----
@@ -77,29 +77,45 @@ internal object LinkLists {
 
     // ---- The lists ----
 
-    /** Biggest first. A file whose size isn't known goes after the others of its quality. */
-    private fun bySize(l: List<StreamOption>, size: (StreamOption) -> Long): List<StreamOption> {
-        val (known, unknown) = l.partition { size(it) > 0 }
-        val out = known.sortedByDescending(size).toMutableList()
-        unknown.sortedByDescending(::step).forEach { o ->
-            val after = out.indexOfLast { step(it) == step(o) }
-            val at = if (after >= 0) after + 1 else out.indexOfFirst { step(it) < step(o) }.let { if (it < 0) out.size else it }
-            out.add(at, o)
-        }
-        return out
-    }
-
     private fun choice(o: StreamOption) =
         QualityLadder.Choice(QualityLadder.stepFor(QualityLadder.valueOf(o)), QualityPlan.serverOf(o), o, QualityLadder.variantOf(o), o.audioLanguage)
 
-    /** The files by server: the one with the most first; in each, the biggest first. An order set in the Admin app comes before both. */
-    fun servers(files: List<StreamOption>, size: (StreamOption) -> Long = { bytes(it.sizeText) }, exact: (StreamOption) -> Long = { it.sizeText.trim().toLongOrNull() ?: 0L }): List<Server> =
-        files.groupBy { QualityPlan.serverOf(it) }.map { (n, l) ->
-            // Two addresses of one file: the server says the very same length for both.
-            val once = l.filterIndexed { i, o -> val b = exact(o); b <= 0 || l.take(i).none { exact(it) == b && step(it) == step(o) } }
-            n to bySize(once, size).sortedBy { it.saveRank ?: Int.MAX_VALUE }
-        }.sortedWith(compareBy<Pair<Int, List<StreamOption>>> { (_, l) -> l.minOf { it.saveRank ?: Int.MAX_VALUE } }.thenByDescending { it.second.size }.thenBy { it.first })
-            .mapIndexed { i, (n, l) -> Server("Cinedor ${i + 1}", n, l.map(::choice)) }
+    /** One quality in one language: the file that is shown, and every server's files that stand behind it. */
+    class Row(val choice: QualityLadder.Choice, val all: List<StreamOption>) { val stream: StreamOption get() = choice.stream }
+
+    /**
+     * Every server's files as one list: a quality comes once in a language, the best sharpness first.
+     * [language]: the one that was picked; null = all of them. A file without a known quality ("Best") is
+     * only there when that language has nothing else.
+     */
+    fun once(files: List<StreamOption>, language: String? = null, size: (StreamOption) -> Long = { bytes(it.sizeText) }): List<Row> {
+        val best = compareBy<StreamOption> { it.saveRank ?: Int.MAX_VALUE }.thenBy { if (FilePart.of(it.url) == null) 0 else 1 }.thenBy { if (isPage(it)) 1 else 0 }
+            .thenBy { if (QualityLadder.variantOf(it).isEmpty()) 0 else 1 }.thenByDescending(size)
+        class Group(val step: Int, val spoken: Set<String>, val all: List<StreamOption>)
+        val groups = files.groupBy { known(it) to (if (language == null) languagesOf(it) else emptySet()) }.map { (k, l) -> Group(k.first, k.second, l.sortedWith(best)) }
+        fun covers(a: Group, b: Group) = a !== b && a.spoken.containsAll(b.spoken) && (b.spoken.isNotEmpty() || a.spoken.isEmpty())
+        return groups.filter { g ->
+            // "Hindi" next to "Hindi + English" in the same quality would be the same film twice.
+            if (g.step == 0) groups.none { it.step > 0 && covers(it, g) } && groups.none { it.step == 0 && covers(it, g) } else groups.none { it.step == g.step && covers(it, g) }
+        }.sortedWith(compareBy<Group> { g -> g.all.minOf { it.saveRank ?: Int.MAX_VALUE } }.thenByDescending { it.step }.thenByDescending { size(it.all[0]) })
+            .map { Row(choice(it.all[0]), it.all) }
+    }
+
+    private fun known(o: StreamOption): Int = QualityLadder.stepFor(QualityLadder.valueOf(o))?.value ?: 0
+
+    /** Other links to the same quality and language, tried one after another when [chosen] doesn't work. */
+    fun spares(files: List<StreamOption>, chosen: StreamOption, size: (StreamOption) -> Long = { bytes(it.sizeText) }): List<StreamOption> {
+        if (FilePart.of(chosen.url) != null) return emptyList()
+        val said = languagesOf(chosen)
+        return files.filter {
+            it.url != chosen.url && it.isDownloadable() && FilePart.of(it.url) == null && step(it) == step(chosen) &&
+                (if (said.isEmpty()) languagesOf(it).isEmpty() else languagesOf(it).containsAll(said))
+        }.distinctBy { it.url }.sortedWith(
+            // The same file under another address goes first: what is already saved can be kept.
+            compareBy<StreamOption> { val a = size(it); if (a > 0 && a == size(chosen)) 0 else 1 }.thenBy { it.saveRank ?: Int.MAX_VALUE }
+                .thenBy { if (QualityLadder.variantOf(it) == QualityLadder.variantOf(chosen)) 0 else 1 }.thenByDescending(size)
+        ).take(5)
+    }
 
     /** Names without a gap for things that each belong to one server (the dub copies). */
     fun names(numbers: List<Int>): Map<Int, String> = numbers.distinct().sorted().withIndex().associate { (i, n) -> n to "Cinedor ${i + 1}" }
@@ -157,7 +173,7 @@ internal object LinkLists {
                 .thenBy { if (QualityLadder.variantOf(it).isEmpty()) 0 else 1 }
         )
 
-    /** The servers that can play this, in the Download sheet's order ([all] = the title's links in every language). */
+    /** The servers that can play this, the one with the most files first ([all] = the title's links in every language). */
     fun sources(pool: List<StreamOption>, all: List<StreamOption>): List<Server> {
         val files = toSave(all).groupingBy { QualityPlan.serverOf(it) }.eachCount()
         return pool.groupBy { QualityPlan.serverOf(it) }.toList()

@@ -47,8 +47,8 @@ object MusicStage {
         private set
     var big by mutableStateOf(false)
         private set
-    /** The big page starts with the sound: the video small in the petals. The choice stays until the music is closed. */
-    var video by mutableStateOf(false)
+    /** A video over the whole phone, lying on its side. */
+    var full by mutableStateOf(false)
     /** Where the person pulled the small song to. */
     var spot by mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)
     private var turns = 0
@@ -71,9 +71,9 @@ object MusicStage {
     }
 
     fun play(queue: List<Track>, start: Int, playlistId: String? = null, title: String = "") { shuffle = false; repeatOne = false; open = YtOpen(queue, start, playlistId, title, ++turns); big = true }
-    fun shrink() { big = false }
+    fun shrink() { big = false; full = false }
     fun grow() { if (open != null) big = true }
-    fun close() { open = null; big = false; video = false }
+    fun close() { open = null; big = false; full = false }
 }
 
 /** Shows [MusicStage]; [bottom] is the room for the page's own menu. [atTop]: the page has its writing field at the bottom. */
@@ -103,13 +103,14 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
     var turn by remember { mutableIntStateOf(open.turn) }
     val current = queue.getOrNull(if (turn == open.turn) index else open.start)
 
-    if (big) BackHandler { MusicStage.shrink() }
-    LaunchedEffect(open.turn) { MusicPlayer.pauseFree() }
-    LaunchedEffect(current?.id) { current?.let { MusicLibrary.played(context, it) } }
+    if (big) BackHandler { if (MusicStage.full) MusicStage.full = false else MusicStage.shrink() }
+    LaunchedEffect(open.turn) { MusicPlayer.stop() }
+    LaunchedEffect(current?.id) { current?.let { if (it.isVideo) YouTubeLibrary.watched(context, it) else MusicLibrary.played(context, it) } }
 
     fun js(code: String) { webView?.evaluateJavascript(code, null) }
     // The page's own script calls back into this, so it always asks for the songs that are on now.
     fun songs() = MusicStage.open?.queue.orEmpty()
+    fun current0() = songs().getOrNull(index)
     fun playAt(i: Int) {
         val q = songs(); if (q.isEmpty()) return
         index = i.mod(q.size)
@@ -144,6 +145,7 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
             fun error(code: Int) {
                 main.post {
                     failed++
+                    if (current0()?.isVideo == true) { note = CLOSED; state = 2; return@post }
                     // Not every song may be played outside YouTube: go on, but never round and round.
                     if (songs().size > 1 && failed < minOf(6, songs().size)) { note = "This song only plays on YouTube. Trying the next one…"; main.postDelayed({ if (webView != null) playAt(index + 1) }, 1200) }
                     else { note = "This song does not play here right now."; state = 2 }
@@ -178,13 +180,17 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
     var place by remember { mutableStateOf(Rect.Zero) }
     val spot = Modifier.fillMaxSize().onGloballyPositioned { c -> stage?.takeIf { it.isAttached }?.let { place = it.localBoundingBoxOf(c, false) } }
     Box(Modifier.fillMaxSize().onPlaced { stage = it }) {
-        if (big) MusicPlayerPage(
-            track = track, wide = MusicStage.video, onVideo = { MusicStage.video = it }, bufferedMs = (loaded * length).toLong(), playing = playing, busy = busy, positionMs = at, durationMs = length,
+        val rest = remember(queue, index) { if (queue.size < 2) emptyList() else (1 until queue.size).map { queue[(index + it) % queue.size] } }
+        val pick = { t: Track -> queue.indexOfFirst { it.id == t.id }.takeIf { it >= 0 }?.let(::playAt); Unit }
+        val side = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 560 }
+        if (big && track.isVideo && (MusicStage.full || side)) { com.example.ui.screens.WholeScreen(); Box(Modifier.fillMaxSize().background(Color.Black)) { Box(spot) } }
+        else if (big && track.isVideo) com.example.ui.screens.VideoPage(track, note, rest, pick) { Box(spot) }
+        else if (big) MusicPlayerPage(
+            track = track, wide = true, bufferedMs = (loaded * length).toLong(), playing = playing, busy = busy, positionMs = at, durationMs = length,
             onSeek = { at = it; js("seekVid(${it / 1000})") }, onToggle = toggle,
             onPrevious = { if (queue.isEmpty()) js("prevVid()") else playAt(index - 1) }, onNext = next,
             onClose = { MusicStage.shrink() }, note = note, onSmall = { MusicStage.shrink() },
-            upNext = remember(queue, index) { if (queue.size < 2) emptyList() else (1 until queue.size).map { queue[(index + it) % queue.size] } },
-            onPick = { t -> queue.indexOfFirst { it.id == t.id }.takeIf { it >= 0 }?.let(::playAt) },
+            upNext = rest, onPick = pick,
             shuffle = MusicStage.shuffle.takeIf { queue.size > 2 }, onShuffle = {
                 val now = current; MusicStage.toggleShuffle(now)
                 index = songs().indexOfFirst { it.id == now?.id }.coerceAtLeast(0)
@@ -196,7 +202,7 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
             Modifier.layout { m, _ ->
                 val p = m.measure(Constraints.fixed(place.width.roundToInt(), place.height.roundToInt()))
                 layout(p.width, p.height) { p.place(place.left.roundToInt(), place.top.roundToInt()) }
-            }.clip(RoundedCornerShape(if (big) 28.dp else 20.dp)).background(Color.Black).testTag("music_video")
+            }.clip(RoundedCornerShape(if (big && track.isVideo && (MusicStage.full || side)) 0.dp else if (big) 28.dp else 20.dp)).background(Color.Black).testTag("music_video")
         ) {
             AndroidView(
                 factory = { ctx ->
@@ -220,6 +226,9 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
         }
     }
 }
+
+/** Said under a video that its owner lets play on YouTube only; the page then shows a button to YouTube. */
+internal const val CLOSED = "This video only plays on YouTube."
 
 internal fun youTubePage(first: String, playlist: String?): String {
     val id = first.takeIf { it.matches(Regex("[A-Za-z0-9_-]{6,20}")) }
