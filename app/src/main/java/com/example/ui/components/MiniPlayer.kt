@@ -71,6 +71,46 @@ object MiniPlayer {
     }
 }
 
+/** The capsule over the bottom menu ([on]), or the whole screen. Pushed off to either side it is closed. */
+@Composable
+internal fun Modifier.capsule(on: Boolean, tag: String, onClose: () -> Unit): Modifier {
+    val scope = rememberCoroutineScope()
+    val slide = remember { Animatable(0f) }
+    val rise = remember { Animatable(1f) }
+    var width by remember { mutableIntStateOf(1) }
+    LaunchedEffect(on) {
+        slide.snapTo(0f)
+        if (on) rise.animateTo(0f, tween(220)) else rise.snapTo(1f)
+    }
+    val riseBy = with(LocalDensity.current) { 90.dp.toPx() }
+    val shape = RoundedCornerShape(30.dp)
+    val p = ThemeState.current
+    return if (!on) this.fillMaxSize() else this
+        .widthIn(max = 430.dp).fillMaxWidth().height(64.dp)
+        .onSizeChanged { width = it.width.coerceAtLeast(1) }
+        .graphicsLayer {
+            translationX = slide.value
+            translationY = rise.value * riseBy
+            alpha = (1f - abs(slide.value) / width * 0.8f).coerceIn(0f, 1f)
+        }
+        .shadow(16.dp, shape).clip(shape)
+        .background(Brush.horizontalGradient(listOf(lerp(p.surface, p.accent, 0.42f), lerp(p.surface, p.accent, 0.20f))))
+        .border(0.8.dp, Color.White.copy(alpha = 0.16f), shape)
+        .draggable(
+            rememberDraggableState { d -> scope.launch { slide.snapTo(slide.value + d) } }, Orientation.Horizontal,
+            onDragStopped = { speed ->
+                if (abs(slide.value) > width * 0.35f || (abs(speed) > 1800f && speed * slide.value > 0f)) {
+                    slide.animateTo(if (slide.value > 0) width * 1.2f else -width * 1.2f, tween(160))
+                    onClose()
+                } else slide.animateTo(0f, tween(180))
+            }
+        )
+        .testTag(tag)
+}
+
+/** The place of the picture at the left end of the capsule. */
+internal fun Modifier.capsulePicture() = padding(6.dp).fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(24.dp))
+
 /**
  * Holds the video page. [mini] off: it fills the screen. On: only its video shows, at the left end of a
  * capsule of the bottom menu's size. [content] stays the same one in both, so the video never restarts.
@@ -80,51 +120,16 @@ fun PlayerHost(
     mini: Boolean, title: String, episode: String, live: Boolean, overInput: Boolean,
     onExpand: () -> Unit, onClose: () -> Unit, content: @Composable () -> Unit
 ) {
-    val scope = rememberCoroutineScope()
-    val slide = remember { Animatable(0f) }
-    val rise = remember { Animatable(1f) }
-    var width by remember { mutableIntStateOf(1) }
-    LaunchedEffect(mini) {
-        slide.snapTo(0f)
-        if (mini) rise.animateTo(0f, tween(220)) else rise.snapTo(1f)
-    }
     // Over the bottom menu; a wide screen has its menu at the side.
     val bottom = if (LocalConfiguration.current.screenWidthDp >= 600 && !overInput) 14.dp else 96.dp
-    val riseBy = with(LocalDensity.current) { 90.dp.toPx() }
-    val shape = RoundedCornerShape(30.dp)
-    val p = ThemeState.current
     Box(
         if (mini) Modifier.fillMaxSize().then(if (overInput) Modifier.imePadding() else Modifier).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = bottom)
         else Modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter
     ) {
-        Box(
-            if (mini) Modifier
-                .widthIn(max = 430.dp).fillMaxWidth().height(64.dp)
-                .onSizeChanged { width = it.width.coerceAtLeast(1) }
-                .graphicsLayer {
-                    translationX = slide.value
-                    translationY = rise.value * riseBy
-                    alpha = (1f - abs(slide.value) / width * 0.8f).coerceIn(0f, 1f)
-                }
-                .shadow(16.dp, shape).clip(shape)
-                .background(Brush.horizontalGradient(listOf(lerp(p.surface, p.accent, 0.42f), lerp(p.surface, p.accent, 0.20f))))
-                .border(0.8.dp, Color.White.copy(alpha = 0.16f), shape)
-                // Pushed off to either side: closed.
-                .draggable(
-                    rememberDraggableState { d -> scope.launch { slide.snapTo(slide.value + d) } }, Orientation.Horizontal,
-                    onDragStopped = { speed ->
-                        if (abs(slide.value) > width * 0.35f || (abs(speed) > 1800f && speed * slide.value > 0f)) {
-                            slide.animateTo(if (slide.value > 0) width * 1.2f else -width * 1.2f, tween(160))
-                            onClose()
-                        } else slide.animateTo(0f, tween(180))
-                    }
-                )
-                .testTag("mini_player")
-            else Modifier.fillMaxSize()
-        ) {
+        Box(Modifier.capsule(mini, "mini_player", onClose)) {
             Box(
-                if (mini) Modifier.align(Alignment.CenterStart).padding(6.dp).fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(24.dp))
+                if (mini) Modifier.align(Alignment.CenterStart).capsulePicture()
                 else Modifier.fillMaxSize()
             ) { content() }
             if (mini) Bar(title, episode, live, onExpand, onClose, Modifier.matchParentSize())
@@ -143,27 +148,33 @@ private fun Bar(title: String, episode: String, live: Boolean, onExpand: () -> U
             delay(1_000)
         }
     }
+    val line = listOf(episode, if (PipState.failed) "Can't play, tap to open" else if (live) "Live" else MiniPlayer.left(position, duration)).filter { it.isNotBlank() }.joinToString(" · ")
+    CapsuleRow(title, line, if (!live && duration > 0L) position.toFloat() / duration else 0f, PipState.videoPlaying, false, { PipState.togglePlay?.invoke() }, onExpand, onClose, modifier)
+}
+
+/** What the capsule says and its two buttons; [done] of the video or song runs round the play button. */
+@Composable
+internal fun CapsuleRow(title: String, line: String, done: Float, playing: Boolean, busy: Boolean, onToggle: () -> Unit, onExpand: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
     Row(modifier.clickable(onClickLabel = "Open the video", onClick = onExpand), verticalAlignment = Alignment.CenterVertically) {
         // The video lies here, under this row.
         Spacer(Modifier.padding(6.dp).fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true))
         Column(Modifier.weight(1f).padding(start = 6.dp, end = 4.dp)) {
             androidx.compose.material3.Text(title, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val line = listOf(episode, if (PipState.failed) "Can't play, tap to open" else if (live) "Live" else MiniPlayer.left(position, duration)).filter { it.isNotBlank() }.joinToString(" · ")
             if (line.isNotBlank()) Text(line, color = TextPrimary.copy(alpha = 0.68f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
         }
-        val playing = PipState.videoPlaying
         Box(
-            Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { PipState.togglePlay?.invoke() }
+            Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { onToggle() }
                 .semantics { contentDescription = if (playing) "Pause" else "Play" }.testTag("mini_toggle"),
             contentAlignment = Alignment.Center
         ) {
             val ink = TextPrimary
-            val done = AccentBright
+            val bright = AccentBright
+            if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(39.dp), color = bright, strokeWidth = 2.2.dp)
             Canvas(Modifier.size(39.dp)) {
                 val line = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round)
                 drawArc(ink.copy(alpha = 0.18f), 0f, 360f, false, style = line)
                 // The part already watched runs round the button.
-                if (!live && duration > 0L) drawArc(done, -90f, 360f * (position.toFloat() / duration).coerceIn(0f, 1f), false, style = line)
+                if (!busy && done > 0f) drawArc(bright, -90f, 360f * done.coerceIn(0f, 1f), false, style = line)
                 val c = center
                 if (playing) listOf(-4.dp.toPx(), 4.dp.toPx()).forEach { x ->
                     drawLine(ink, Offset(c.x + x, c.y - 6.5.dp.toPx()), Offset(c.x + x, c.y + 6.5.dp.toPx()), 2.6.dp.toPx(), StrokeCap.Round)

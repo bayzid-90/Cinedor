@@ -184,7 +184,7 @@ fun MusicScreen(onBack: () -> Unit) {
         com.example.ui.components.RemoteConsole.refresh()
         if (key.isNotEmpty()) withContext(Dispatchers.Main) { fetch(key, true) }
     }
-    val bottom = (if (MusicStage.open != null) 410.dp else if (MusicPlayer.current != null) 196.dp else 122.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottom = (if (MusicStage.open != null) 430.dp else if (MusicPlayer.current != null) 196.dp else 122.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val barTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Box(Modifier.fillMaxSize().background(MusicLook.page)) {
@@ -532,18 +532,7 @@ private fun BatteryTip() {
 /** The free song that is playing, over the menu. */
 @Composable
 private fun SmallPlayer(t: Track, onOpen: () -> Unit) {
-    Row(
-        Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp).widthIn(max = 460.dp).fillMaxWidth().shadow(10.dp, CircleShape).clip(CircleShape).background(MusicLook.card).clickable(onClick = onOpen).padding(7.dp).testTag("music_small"),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        SongPicture(t.cover, Modifier.size(48.dp).clip(CircleShape))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            androidx.compose.material3.Text(t.title, color = MusicLook.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            androidx.compose.material3.Text(t.artist, color = MusicLook.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        MusicBall(if (MusicPlayer.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (MusicPlayer.isPlaying) "Pause" else "Play", 44.dp, busy = MusicPlayer.isBuffering, iconSize = 24.dp) { MusicPlayer.toggle() }
-        MusicBarButton(Icons.Rounded.SkipNext, "Next", 28.dp) { MusicPlayer.next() }
-    }
+    MusicCapsule(t, MusicPlayer.isPlaying, MusicPlayer.isBuffering, MusicPlayer.positionMs, MusicPlayer.durationMs, MusicPlayer.error, { MusicPlayer.toggle() }, onOpen, { MusicPlayer.stop() }, Modifier.padding(bottom = 8.dp), "music_small")
 }
 
 @Composable

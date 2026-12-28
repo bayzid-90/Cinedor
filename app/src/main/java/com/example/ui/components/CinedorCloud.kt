@@ -44,9 +44,13 @@ object CinedorCloud {
     private var idToken: String? = null
     private var expiresAt = 0L
 
+    /** Our own tests run the app on a made-up phone: it never signs in, counts as a phone or sends anything. */
+    private val isTest = Build.FINGERPRINT.equals("robolectric", true) || Build.MANUFACTURER.equals("robolectric", true)
+
     private data class Res(val code: Int, val body: String)
 
     private fun http(url: String, method: String = "GET", body: String? = null, bearer: String? = null, form: Boolean = false): Res {
+        if (isTest) return Res(0, "")
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = if (method == "PATCH") "POST" else method
             if (method == "PATCH") setRequestProperty("X-HTTP-Method-Override", "PATCH")

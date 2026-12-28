@@ -1058,11 +1058,14 @@ internal fun EpisodeDownloadBody(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DubVersionSheet(
+internal fun DubVersionSheet(
     title: String,
-    versions: List<com.example.data.model.MediaItem>,
+    /** The same list as the player's Audio menu (SoundPick.list). */
+    sounds: List<LinkLists.Sound>,
+    copyOf: (String) -> com.example.data.model.MediaItem?,
     current: com.example.data.model.MediaItem,
-    onOpen: (com.example.data.model.MediaItem) -> Unit,
+    playing: StreamOption?,
+    onPick: (LinkLists.Sound) -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
@@ -1072,22 +1075,33 @@ fun DubVersionSheet(
         shape = SheetShape,
         dragHandle = null
     ) {
-        DubVersionBody(title, versions, current, onOpen, onDismiss)
+        DubVersionBody(title, sounds, copyOf, current, playing, onPick, onDismiss)
     }
 }
 
 @Composable
 internal fun DubVersionBody(
     title: String,
-    versions: List<com.example.data.model.MediaItem>,
+    /** The same list as the player's Audio menu (SoundPick.list). */
+    sounds: List<LinkLists.Sound>,
+    copyOf: (String) -> com.example.data.model.MediaItem?,
     current: com.example.data.model.MediaItem,
-    onOpen: (com.example.data.model.MediaItem) -> Unit,
+    playing: StreamOption?,
+    onPick: (LinkLists.Sound) -> Unit,
     onDismiss: () -> Unit
 ) {
     val tv = com.example.data.remote.TitleVersions
-    val serverNames = remember(versions) { LinkLists.names(versions.map { tv.serverOf(it) }) }
-    fun same(a: com.example.data.model.MediaItem, b: com.example.data.model.MediaItem) = a.id == b.id && a.source == b.source
-    var picked by remember(versions, current) { mutableStateOf(versions.firstOrNull { same(it, current) } ?: current) }
+    val copies = remember(sounds) { sounds.associate { a -> a.name to a.dub?.takeIf { a.track == null }?.let(copyOf) } }
+    fun serverOf(a: LinkLists.Sound): Int = when {
+        a.on || a.track != null -> playing?.let { com.example.data.remote.QualityPlan.serverOf(it) } ?: tv.serverOf(current)
+        a.stream != null -> com.example.data.remote.QualityPlan.serverOf(a.stream)
+        else -> copies[a.name]?.let { tv.serverOf(it) } ?: tv.serverOf(current)
+    }
+    val serverNames = remember(sounds, playing) { LinkLists.names(sounds.map { serverOf(it) }) }
+    // What is ticked by hand stays ticked while more languages come in.
+    var ticked by remember(current) { mutableStateOf("") }
+    val on = sounds.firstOrNull { it.on }
+    val picked = sounds.firstOrNull { it.name == ticked } ?: on ?: sounds.firstOrNull()
     run {
         Column(
             Modifier
@@ -1114,12 +1128,12 @@ internal fun DubVersionBody(
                 item { SheetHeader("Dub", title, onDismiss) }
                 item {
                     SheetLabel(
-                        if (versions.size > 1) "Language · ${versions.size}" else "Language",
+                        if (sounds.size > 1) "Language · ${sounds.size}" else "Language",
                         Modifier.padding(top = 4.dp)
                     )
                 }
-                items(versions, key = { "dub_${it.source}_${it.id}" }) { v ->
-                    val sel = same(v, picked)
+                items(sounds, key = { "dub_${it.name}" }) { v ->
+                    val sel = v.name == picked?.name
                     val shape = RoundedCornerShape(20.dp)
                     Row(
                         Modifier
@@ -1127,13 +1141,13 @@ internal fun DubVersionBody(
                             .clip(shape)
                             .background(DlCard)
                             .border(if (sel) 1.6.dp else 1.dp, if (sel) AccentBright else DlLine, shape)
-                            .clickable { picked = v }
+                            .clickable { ticked = v.name }
                             .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .testTag("dub_row_${v.source}_${v.id}"),
+                            .testTag("dub_row_${v.name}"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         coil.compose.AsyncImage(
-                            model = v.posterUrl,
+                            model = copies[v.name]?.posterUrl?.ifBlank { null } ?: current.posterUrl,
                             contentDescription = null,
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier
@@ -1144,14 +1158,14 @@ internal fun DubVersionBody(
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                tv.versionLabel(v, versions),
+                                v.name,
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp),
                                 color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                listOf(serverNames[tv.serverOf(v)].orEmpty(), v.year, if (same(v, current)) "Playing now" else "")
+                                listOf(serverNames[serverOf(v)].orEmpty(), copies[v.name]?.year?.ifBlank { null } ?: current.year, if (v.on) "Playing now" else "")
                                     .filter { it.isNotBlank() }.joinToString(" · "),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                                 color = DlMuted
@@ -1160,7 +1174,7 @@ internal fun DubVersionBody(
                         GlassCheck(sel)
                     }
                 }
-                if (versions.size <= 1) item {
+                if (sounds.size <= 1) item {
                     Text(
                         "Only this copy for now. Other dubs show here when a server has them.",
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
@@ -1169,7 +1183,7 @@ internal fun DubVersionBody(
                     )
                 }
             }
-            val isCurrent = same(picked, current)
+            val isCurrent = picked == null || picked.on
             val shape = CircleShape
             Row(
                 Modifier
@@ -1181,15 +1195,15 @@ internal fun DubVersionBody(
                         if (!isCurrent) Modifier.shadow(16.dp, shape, ambientColor = AccentBright, spotColor = AccentBright).glassAccent(shape)
                         else Modifier.background(DlBadge)
                     )
-                    .clickable { if (isCurrent) onDismiss() else onOpen(picked) }
+                    .clickable { if (isCurrent) onDismiss() else onPick(picked!!) }
                     .padding(horizontal = 18.dp)
                     .testTag("dub_open_button"),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    if (isCurrent) "Playing · ${tv.versionLabel(picked, versions)}"
-                    else "Watch · ${tv.versionLabel(picked, versions)} · ${serverNames[tv.serverOf(picked)].orEmpty()}",
+                    if (isCurrent) if (on == null) "Close" else "Playing · ${on.name}"
+                    else "Watch · ${picked!!.name} · ${serverNames[serverOf(picked)].orEmpty()}",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
                     color = if (isCurrent) DlMuted else Color.White,
                     maxLines = 1,

@@ -11,9 +11,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,7 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.example.ui.screens.MusicMiniCard
+import com.example.ui.screens.MusicCapsule
+import com.example.ui.screens.MusicFloatingVideo
 import com.example.ui.screens.MusicPlayerPage
 import kotlin.math.roundToInt
 
@@ -42,7 +44,7 @@ import kotlin.math.roundToInt
 data class YtOpen(val queue: List<Track>, val start: Int, val playlistId: String?, val title: String, val turn: Int = 0)
 
 /**
- * One YouTube player for the whole app: the big page, and after Back a card over whatever page is open. YouTube
+ * One YouTube player for the whole app: the big page, and after Back a capsule with the video above it over whatever page is open. YouTube
  * wants its video to be seen while it plays, so it is never hidden; it ends when a film starts.
  */
 object MusicStage {
@@ -50,6 +52,8 @@ object MusicStage {
         private set
     var big by mutableStateOf(false)
         private set
+    /** The big page starts with the sound: the video small in the petals. The choice stays until the music is closed. */
+    var video by mutableStateOf(false)
     private var turns = 0
     var shuffle by mutableStateOf(false)
         private set
@@ -72,7 +76,7 @@ object MusicStage {
     fun play(queue: List<Track>, start: Int, playlistId: String? = null, title: String = "") { shuffle = false; repeatOne = false; open = YtOpen(queue, start, playlistId, title, ++turns); big = true }
     fun shrink() { big = false }
     fun grow() { if (open != null) big = true }
-    fun close() { open = null; big = false }
+    fun close() { open = null; big = false; video = false }
 }
 
 /** Shows [MusicStage]; [bottom] is the room for the page's own menu. [atTop]: the page has its writing field at the bottom. */
@@ -177,7 +181,7 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
     val spot = Modifier.fillMaxSize().onGloballyPositioned { c -> stage?.takeIf { it.isAttached }?.let { place = it.localBoundingBoxOf(c, false) } }
     Box(Modifier.fillMaxSize().onPlaced { stage = it }) {
         if (big) MusicPlayerPage(
-            track = track, wide = true, playing = playing, busy = busy, positionMs = at, durationMs = length,
+            track = track, wide = MusicStage.video, onVideo = { MusicStage.video = it }, playing = playing, busy = busy, positionMs = at, durationMs = length,
             onSeek = { at = it; js("seekVid(${it / 1000})") }, onToggle = toggle,
             onPrevious = { if (queue.isEmpty()) js("prevVid()") else playAt(index - 1) }, onNext = next,
             onClose = { MusicStage.shrink() }, note = note, onSmall = { MusicStage.shrink() },
@@ -189,15 +193,20 @@ private fun YouTubePlayerScreen(open: YtOpen, big: Boolean, bottom: Dp, atTop: B
             },
             repeat = if (queue.isEmpty()) null else if (MusicStage.repeatOne) 1 else 0, onRepeat = { MusicStage.toggleRepeat() }
         ) { Box(spot) }
-        else MusicMiniCard(
-            track, playing, busy, note, toggle, next, { MusicStage.grow() }, { MusicStage.close() },
-            Modifier.align(if (atTop) Alignment.TopEnd else Alignment.BottomEnd).then(if (atTop) Modifier.statusBarsPadding().padding(top = 64.dp) else Modifier.navigationBarsPadding().padding(bottom = bottom))
-        ) { Box(spot) }
+        else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val bars = WindowInsets.systemBars.asPaddingValues()
+            val head = bars.calculateTopPadding(); val foot = bars.calculateBottomPadding()
+            MusicFloatingVideo(if (atTop) head + 136.dp else head + 6.dp, if (atTop) foot + 6.dp else foot + bottom + 72.dp, atTop) { Box(spot) }
+            MusicCapsule(
+                track, playing, busy, at, length, note, toggle, { MusicStage.grow() }, { MusicStage.close() },
+                Modifier.align(if (atTop) Alignment.TopCenter else Alignment.BottomCenter).padding(top = if (atTop) head + 64.dp else 0.dp, bottom = if (atTop) 0.dp else foot + bottom)
+            )
+        }
         if (place.width > 1f && place.height > 1f) Box(
             Modifier.layout { m, _ ->
                 val p = m.measure(Constraints.fixed(place.width.roundToInt(), place.height.roundToInt()))
                 layout(p.width, p.height) { p.place(place.left.roundToInt(), place.top.roundToInt()) }
-            }.clip(RoundedCornerShape(28.dp)).background(Color.Black).testTag("music_video")
+            }.clip(RoundedCornerShape(if (big) 28.dp else 20.dp)).background(Color.Black).testTag("music_video")
         ) {
             AndroidView(
                 factory = { ctx ->

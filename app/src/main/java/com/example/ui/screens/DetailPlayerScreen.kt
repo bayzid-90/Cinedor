@@ -284,6 +284,15 @@ fun DetailPlayerScreen(
     LaunchedEffect(versions) { onDubsShown(versions) }
     val versionLabels = remember(versions) { versions.map { com.example.data.remote.TitleVersions.versionLabel(it, versions) } }
 
+    val currentDub = versions.indexOfFirst { it.id == versionsItem.id && it.source == versionsItem.source }
+        .let { i -> versionLabels.getOrNull(i) ?: versionLabels.firstOrNull() ?: "Original" }
+    // The languages, for the Dub button and its sheet: the very list of the player's Audio menu.
+    val soundNews by com.example.data.remote.TrueSound.version.collectAsState()
+    val sounds = com.example.ui.components.SoundPick.let { sp ->
+        val inside = sp.tracksIn(state.selectedStream)
+        remember(state.streams, state.selectedStream, versionLabels, currentDub, soundNews, inside, sp.language) { sp.list(state.streams, state.selectedStream, versionLabels, currentDub) }
+    }
+
     // Every copy that was found, not one per language as in the Dub list.
     val copies = remember(allVersions, foundCopies) { (allVersions + foundCopies).distinctBy { it.source + ":" + it.id } }
     val latestCopies by androidx.compose.runtime.rememberUpdatedState(copies)
@@ -429,8 +438,7 @@ fun DetailPlayerScreen(
                         nextEpisodeLabel = nextEp?.let { "S${it.first} E${it.second}" },
                         onNextEpisode = nextEp?.let { (se, ep) -> { onSelectEpisode(se, ep) } },
                         dubLanguages = versionLabels,
-                        currentDub = versions.indexOfFirst { it.id == versionsItem.id && it.source == versionsItem.source }
-                            .let { i -> versionLabels.getOrNull(i) ?: versionLabels.firstOrNull() ?: "Original" },
+                        currentDub = currentDub,
                         onPickDub = { label ->
                             versions.getOrNull(versionLabels.indexOf(label))?.let { v -> onSwitchDub(v) }
                         },
@@ -585,7 +593,7 @@ fun DetailPlayerScreen(
                     val ctxShare = LocalContext.current
                     // Dub: every language MovieBox keeps inside this title plus the copies found on the servers.
                     TitleActions(
-                        dubCount = versions.size,
+                        dubCount = sounds.size,
                         showDownload = displayItem.source != "tmdb",
                         inList = isInWatchlist,
                         onDownload = { downloadSheetOpen = true },
@@ -608,12 +616,18 @@ fun DetailPlayerScreen(
                     if (dubSheetOpen) {
                         com.example.ui.components.DubVersionSheet(
                             title = displayItem.title,
-                            versions = versions,
+                            sounds = sounds,
+                            copyOf = { label -> versions.getOrNull(versionLabels.indexOf(label)) },
                             current = displayItem,
-                            onOpen = { v ->
+                            playing = state.selectedStream,
+                            onPick = { a ->
                                 dubSheetOpen = false
-                                // Same title in another language: the player changes over in place.
-                                onSwitchDub(v)
+                                // Just like the player's Audio menu: inside the video first (at once), then a link that is here, then the other copy.
+                                when {
+                                    a.track != null -> com.example.ui.components.SoundPick.language = a.name
+                                    a.stream != null -> { com.example.ui.components.SoundPick.language = a.name; onSelectStream(a.stream) }
+                                    a.dub != null -> versions.getOrNull(versionLabels.indexOf(a.dub))?.let { onSwitchDub(it) }
+                                }
                             },
                             onDismiss = { dubSheetOpen = false }
                         )

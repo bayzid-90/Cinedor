@@ -3,6 +3,7 @@ package com.example.ui.components
 import com.example.data.model.StreamOption
 import com.example.data.remote.FilePart
 import com.example.data.remote.QualityPlan
+import com.example.data.remote.TrueSound
 
 /**
  * Which links the Download sheet and the player's menus list, and in what order. The rules are the same
@@ -140,8 +141,11 @@ internal object LinkLists {
     /** The links that sound like the one playing. */
     fun sameSound(streams: List<StreamOption>, playing: StreamOption): List<StreamOption> {
         val can = streams.filter { it.url.isNotBlank() }.ifEmpty { streams }
-        val now = AudioLangs.canonical(playing.audioLanguage); val all = languagesOf(playing)
-        return can.filter { it.url == playing.url || AudioLangs.canonical(it.audioLanguage) == now || languagesOf(it).any { l -> l in all } }
+        val all = TrueSound.of(playing)
+        // What is heard now, when the video has several sounds.
+        val now = (heard(SoundPick.tracksIn(playing), playing, emptyList(), "") ?: SoundPick.language).takeIf { it in all }?.let { listOf(it) } ?: all
+        // A link whose language nobody knows is listed too.
+        return can.filter { it.url == playing.url || now.isEmpty() || TrueSound.of(it).let { l -> l.isEmpty() || l.any { n -> n in now } } }
     }
 
     /** The link to play for a quality ([step] 0 = one that adapts by itself), or null. */
@@ -172,42 +176,55 @@ internal object LinkLists {
 
     // ---- The player's Audio menu ----
 
-    /** One language: a sound inside the video, another link, or a copy that is a video of its own. */
+    /** One language: a sound inside the video ([track]), another link ([stream]), or a copy that is a video of its own ([dub]). */
     class Sound(val name: String, val track: PlayerTrackOption?, val stream: StreamOption?, val dub: String?, val on: Boolean)
 
-    /** Every language once, one of them ticked. The sound inside the video is used first: it changes at once. */
     /** The language that is heard, for the player's Audio button; null when nothing says it for sure. */
     fun heard(tracks: List<PlayerTrackOption>, playing: StreamOption?, dubs: List<String>, currentDub: String): String? {
-        val on = tracks.firstOrNull { it.selected }?.label?.takeIf { it.isNotBlank() }?.let { AudioLangs.canonical(it) }?.takeIf { AudioLangs.isLanguage(it) }
+        val names = trackNames(tracks, playing)
+        val on = tracks.indexOfFirst { it.selected }.takeIf { it >= 0 }?.let { names[it] }?.takeIf { AudioLangs.isLanguage(it) }
         if (on != null && tracks.size > 1) return on
-        val said = playing?.let { languagesOf(it) }.orEmpty()
+        val said = playing?.let { TrueSound.of(it) }.orEmpty()
         return (said.singleOrNull()?.takeIf { it != "Original" || dubs.size < 2 }
-            ?: currentDub.takeIf { dubs.size > 1 && said.size < 2 }?.let { AudioLangs.canonical(it) } ?: on)?.takeIf { AudioLangs.isLanguage(it) }
+            ?: currentDub.takeIf { dubs.size > 1 && said.size < 2 }?.let { TrueSound.norm(AudioLangs.canonical(it)) } ?: on)?.takeIf { AudioLangs.isLanguage(it) }
     }
 
-    fun sounds(tracks: List<PlayerTrackOption>, streams: List<StreamOption>, playing: StreamOption, dubs: List<String>, currentDub: String): List<Sound> {
-        fun nameOf(t: PlayerTrackOption) = AudioLangs.canonical(t.label)
-        val inside = if (tracks.size > 1) tracks.groupBy(::nameOf).mapValues { (_, l) -> l.firstOrNull { it.selected } ?: l.first() } else emptyMap()
-        val copies = if (dubs.size > 1) dubs else emptyList()
-        val links = streams.groupBy { AudioLangs.canonical(it.audioLanguage) }
-        val heard = tracks.firstOrNull { it.selected }?.takeIf { inside.size > 1 }?.let(::nameOf)
-            ?: languagesOf(playing).singleOrNull()?.takeIf { it != "Original" || copies.isEmpty() }
-            ?: if (copies.isNotEmpty()) currentDub else AudioLangs.canonical(playing.audioLanguage)
-        // One link language next to MovieBox's copies is only the playing copy's own.
-        val linkNames = if (copies.isNotEmpty() && links.size < 2) emptySet() else links.keys
+    /** One name per sound of the video; one nobody knows keeps the player's own ("Audio 2"). */
+    fun trackNames(tracks: List<PlayerTrackOption>, playing: StreamOption?): List<String> {
+        val own = tracks.map { t -> AudioLangs.canonical(t.label).takeIf { t.label.isNotBlank() && AudioLangs.isLanguage(it) }?.let(TrueSound::norm).orEmpty() }
+        return (if (playing == null) own else TrueSound.tracks(playing, own)).mapIndexed { i, n -> n.ifBlank { tracks[i].label } }
+    }
+
+    /**
+     * Every language that has a video, once, one of them ticked: the player's Audio menu and the Dub sheet both
+     * show this. The sound inside the video is used first: it changes at once.
+     */
+    fun sounds(tracks: List<PlayerTrackOption>, streams: List<StreamOption>, playing: StreamOption?, dubs: List<String>, currentDub: String): List<Sound> {
+        val names = trackNames(tracks, playing)
         // Two sounds inside: with one name for both there is nothing to pick.
-        val insideNames = if (inside.size > 1) inside.keys else emptySet()
-        return AudioLangs.sorted((copies + linkNames + insideNames + heard).filter { it.isNotBlank() }.distinct()) { it }.map { n ->
-            // The one playing isn't offered again: it would change nothing.
-            val others = streams.filter { it.url != playing.url && it.url !in SilentStreams.urls }
+        val inside = if (tracks.size > 1) tracks.withIndex().groupBy({ names[it.index] }, { it.value }).mapValues { (_, l) -> l.firstOrNull { it.selected } ?: l.first() }.takeIf { it.size > 1 }.orEmpty() else emptyMap()
+        // The copies by the languages they are in; one that only says "Dual Audio" is no language.
+        val copies = LinkedHashMap<String, String>()
+        if (dubs.size > 1) dubs.forEach { d -> TrueSound.names(d).forEach { n -> copies.putIfAbsent(TrueSound.norm(n), d) } }
+        val said = playing?.let { TrueSound.of(it) }.orEmpty()
+        val heard = tracks.indexOfFirst { it.selected }.takeIf { it >= 0 && inside.isNotEmpty() }?.let { names[it] }
+            ?: heard(tracks, playing, dubs, currentDub)
+            ?: said.firstOrNull { it == SoundPick.language } ?: said.firstOrNull()
+            ?: if (playing == null) "" else if (QualityPlan.serverOf(playing) == 1) TrueSound.norm("Original") else UNKNOWN
+        val others = streams.filter { it.url != playing?.url && it.url !in SilentStreams.urls }
+        return AudioLangs.sorted((copies.keys + streams.flatMap { TrueSound.of(it) } + inside.keys + heard).filter { it.isNotBlank() }.distinct()) { it }.map { n ->
+            // The film's own language isn't known: a link that names its sounds is listed under those, not once more as "Original".
+            val from = if (n == "Original") others.filter { o -> TrueSound.of(o).let { it.isEmpty() || n in it } } else others
             Sound(
-                n, inside[n].takeIf { n in insideNames },
-                if (n == heard) playing else SoundPick.links(others, n).takeIf { it.isNotEmpty() }?.let { SoundPick.link(it, n, playing) } ?: links[n].orEmpty().firstOrNull { it.url != playing.url },
-                n.takeIf { it in copies }, n == heard
+                n, inside[n], if (n == heard) playing else SoundPick.links(from, n).takeIf { it.isNotEmpty() }?.let { SoundPick.link(it, n, playing) },
+                copies[n], n == heard
             )
             // The opened copy's own name, when the video doesn't have that sound: picking it would do nothing.
-        }.filter { it.on || it.track != null || it.stream != null || it.dub != currentDub }
+        }.filter { it.on || it.track != null || it.stream != null || (it.dub != null && it.dub != currentDub) }
     }
+
+    /** The one playing, when nobody says its language. */
+    const val UNKNOWN = "This audio"
 }
 
 /** 1080 for a 1920×800 film too: a wide picture is named after its width, as everywhere. 0 = not known. */

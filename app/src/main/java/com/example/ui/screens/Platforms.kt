@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -88,6 +89,7 @@ private fun OttCircle(p: OttPlatform, size: Dp, onClick: () -> Unit) {
         modifier = Modifier.width(size + 4.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).testTag("platform_${p.key}"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Box(Modifier.width(size + 4.dp), Alignment.TopCenter) {
         Box(
             modifier = Modifier
                 .size(size)
@@ -103,6 +105,14 @@ private fun OttCircle(p: OttPlatform, size: Dp, onClick: () -> Unit) {
             } else {
                 Text(p.label.lowercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
             }
+        }
+        // How many titles it has.
+        val count = PlatformCounts.of(p.key)
+        if (count > 0) androidx.compose.material3.Text(
+            count.toString(), color = Color.White, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Color(0xFFDC2430))
+                .border(1.5.dp, Color(0xFFFF8088), CircleShape).padding(horizontal = 7.dp, vertical = 3.dp).testTag("platform_count_${p.key}")
+        )
         }
         Spacer(Modifier.height(6.dp))
         Text(p.label, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

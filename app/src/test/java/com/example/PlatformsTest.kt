@@ -67,6 +67,22 @@ class PlatformsTest {
         assertEquals(listOf("Netflix", "", "Showmax"), opened)
     }
 
+    /** The number on a circle is the real length of its list; a failed or cut off count changes nothing. */
+    @Test
+    fun countsAreReadToTheEndAndKept() {
+        com.example.ui.screens.PlatformCounts.forget(); val c = rule.activity; val counts = com.example.ui.screens.PlatformCounts; var asked = 0
+        fun list(n: Int, page: Int) = if (page > 3) emptyList() else (0 until n / 3).map { MediaItem(id = "$page-$it", title = "T", posterUrl = "") }
+        val day = 24 * 3600_000L; val t = 1_800_000_000_000L
+        fun go(at: Long) = kotlinx.coroutines.runBlocking { counts.refresh(c, at, 0, { asked++; if ("2336" in it) error("offline") else 1500 }) { k, p -> asked++; when (k) { "Netflix" -> list(930, p); "Disney" -> list(9, p); "Hulu" -> error("offline"); else -> list(900, p) } } }
+        rule.setContent { CinePulseTheme { HomePlatforms { } } }
+        fun shown(k: String, n: Int) { rule.waitForIdle(); rule.onNodeWithTag("home_platforms").performScrollToNode(hasTestTag("platform_$k")); rule.onNodeWithTag("platform_count_$k", true).assertTextEquals(n.toString()) }
+        shown("Netflix", 917)
+        go(t); shown("Netflix", 930); shown("JioHotstar", 6971); shown("SonyLiv", 1500); shown("Disney", 335); shown("Hulu", 240)
+        asked = 0; go(t + day); assertTrue("Only what is missing is asked again: $asked", asked in 1..8)
+        counts.forget(); go(t + day); shown("Netflix", 930); asked = 0; go(t + 4 * day); assertTrue("$asked", asked > 30)
+        counts.forget()
+    }
+
     @Test
     fun allListThenOnePlatformAndOlderPages() {
         val asked = mutableListOf<Pair<String, Int>>()

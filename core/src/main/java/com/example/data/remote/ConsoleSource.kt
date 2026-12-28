@@ -383,6 +383,7 @@ object ConsoleSource {
         Waiting.update(root.optJSONObject("waiting"))
         Ultra.update(root.optJSONObject("ultra"))
         QualityPlan.update(root.optJSONObject("quality"))
+        TrueSound.update(root.optJSONObject("sounds"))
         return ConsoleConfig(
             login = root.optJSONObject("login").let { o ->
                 if (o == null) LoginConfig() else LoginConfig(

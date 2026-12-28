@@ -102,9 +102,11 @@ fun PetalFlower(pictures: List<String>, names: List<String>, picked: Int, size: 
     }
 }
 
-/** How far the song is: petals round the play ball that turn red one after another. They can be pulled round. */
+/**
+ * How far the song is: petals round the play ball that turn red one after another. They can be pulled round.
+ * With [middle] a square of that size stands in them instead of the ball ([content]); its touches are its own. */
 @Composable
-fun PetalSeek(progress: Float, playing: Boolean, busy: Boolean, size: Dp, onSeek: (Float) -> Unit, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+fun PetalSeek(progress: Float, playing: Boolean, busy: Boolean, size: Dp, onSeek: (Float) -> Unit, onToggle: () -> Unit, modifier: Modifier = Modifier, middle: Dp? = null, content: @Composable () -> Unit = {}) {
     var pull by remember { mutableStateOf<Float?>(null) }
     val seek by rememberUpdatedState(onSeek)
     val shown = (pull ?: progress).coerceIn(0f, 1f)
@@ -113,13 +115,13 @@ fun PetalSeek(progress: Float, playing: Boolean, busy: Boolean, size: Dp, onSeek
         modifier.size(size)
             .testTag("music_seek")
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f); setProgress { seek(it.coerceIn(0f, 1f)); true } }
-            .pointerInput(Unit) {
+            .pointerInput(middle) {
                 val c = Offset(this.size.width / 2f, this.size.height / 2f)
                 fun at(p: Offset): Float { val a = atan2((p.x - c.x).toDouble(), (c.y - p.y).toDouble()) / (2 * PI); return (if (a < 0) a + 1 else a).toFloat() }
                 awaitEachGesture {
                     val d = awaitFirstDown(requireUnconsumed = false)
                     // The ball in the middle is the play button.
-                    if (hypot(d.position.x - c.x, d.position.y - c.y) < this.size.width * 0.29f) return@awaitEachGesture
+                    if (middle?.let { m -> maxOf(kotlin.math.abs(d.position.x - c.x), kotlin.math.abs(d.position.y - c.y)) < m.toPx() / 2 } ?: (hypot(d.position.x - c.x, d.position.y - c.y) < this.size.width * 0.29f)) return@awaitEachGesture
                     d.consume(); var v = at(d.position); pull = v
                     while (true) {
                         val e = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break
@@ -134,7 +136,9 @@ fun PetalSeek(progress: Float, playing: Boolean, busy: Boolean, size: Dp, onSeek
                 }
             }
             .drawBehind {
-                val n = 24; val w = this.size.width; val pw = w * 0.071f; val ph = w * 0.165f; val gone = shown * n
+                val w = this.size.width; val n = if (middle == null) 24 else 36; val pw = w * (if (middle == null) 0.071f else 0.043f)
+                // They end where the round corners of the square begin.
+                val ph = if (middle == null) w * 0.165f else (w / 2 - middle.toPx() * 0.68f).coerceIn(w * 0.03f, w * 0.1f); val gone = shown * n
                 repeat(n) { i ->
                     val full = (gone - i).coerceIn(0f, 1f)
                     rotate((i + 0.5f) * 360f / n) {
@@ -146,7 +150,8 @@ fun PetalSeek(progress: Float, playing: Boolean, busy: Boolean, size: Dp, onSeek
             },
         contentAlignment = Alignment.Center
     ) {
-        MusicBall(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", size * 0.52f, Modifier.testTag("music_play"), busy, size * 0.25f, onToggle)
+        if (middle != null) Box(Modifier.size(middle)) { content() }
+        else MusicBall(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", size * 0.52f, Modifier.testTag("music_play"), busy, size * 0.25f, onToggle)
     }
 }
 

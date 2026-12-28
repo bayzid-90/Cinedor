@@ -207,6 +207,7 @@ Speed|गति|গতি|السرعة|Vitesse|Kecepatan|رفتار
 Lock|लॉक|লক|قفل|Verrouiller|Kunci|لاک
 Unlock|अनलॉक|আনলক|فتح القفل|Déverrouiller|Buka kunci|ان لاک
 Audio|ऑडियो|অডিও|الصوت|Audio|Audio|آڈیو
+Video|वीडियो|ভিডিও|الفيديو|Vidéo|Video|ویڈیو
 Subtitle|सबटाइटल|সাবটাইটেল|الترجمة|Sous-titres|Subtitle|سب ٹائٹل
 Subtitles|सबटाइटल|সাবটাইটেল|الترجمة|Sous-titres|Subtitle|سب ٹائٹل
 Quality|क्वालिटी|কোয়ালিটি|الجودة|Qualité|Kualitas|کوالٹی
@@ -676,3 +677,4 @@ More songs|और गाने|আরো গান|المزيد من الأغا�
 Sleep timer|स्लीप टाइमर|ঘুমের টাইমার|مؤقت النوم|Minuterie de sommeil|Timer tidur|سلیپ ٹائمر
 End of this song|इस गाने के बाद|এই গান শেষ হলে|نهاية هذه الأغنية|Fin de cette chanson|Setelah lagu ini|اس گانے کے بعد
 Small window|छोटी विंडो|ছোট জানালা|نافذة صغيرة|Petite fenêtre|Jendela kecil|چھوٹی ونڈو
+This audio|यह ऑडियो|এই অডিও|هذا الصوت|Cet audio|Audio ini|یہ آڈیو

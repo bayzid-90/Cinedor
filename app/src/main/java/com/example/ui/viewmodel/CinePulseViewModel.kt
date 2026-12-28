@@ -2141,6 +2141,9 @@ class CinePulseViewModel(
         val ready = warmer.take(item, season, episode)
         com.example.ui.components.PlayCalm.start()
         streamJob = viewModelScope.launch {
+            val truth = com.example.data.remote.TrueSound
+            if (dubSwitchFrom == null) truth.open(item)
+            launch { truth.askFilm(item) }
             _detailState.update { it.copy(isStreamLoading = true, streamError = null) }
             try {
                 ready?.join()
@@ -2195,7 +2198,9 @@ class CinePulseViewModel(
                         _toastMessage.value = "This language isn't available right now"
                         return@launch
                     }
-                    sound.language = want
+                    truth.open(item)
+                    // "Hindi + Tamil": the first of them.
+                    sound.language = truth.names(want).firstOrNull()?.let(truth::norm) ?: want
                     _detailState.update {
                         it.copy(
                             streams = all,
@@ -2251,7 +2256,7 @@ class CinePulseViewModel(
                     warmer.start(item, isMovie, season, episode, LinkWarmer.around(seasons.map { se -> se.seasonNumber to se.episodes.map { it.episode } }, season, episode)) { shownDubs }
                 }
                 // The other server's qualities join the list while the video is already playing.
-                if (resolvedStreams.isNotEmpty() && !forceRefresh) launch {
+                val others = if (resolvedStreams.isEmpty() || forceRefresh) null else launch {
                     com.example.ui.components.PlayCalm.wait()
                     val full = runCatching {
                         apiClient.getStreams(item = item, isMovie = isMovie, season = season, episode = episode, lang = lang)
@@ -2266,6 +2271,14 @@ class CinePulseViewModel(
                             captions = if (cur.captions.isEmpty()) full.second else cur.captions
                         )
                     }
+                }
+
+                // Then a few KB of each link are read: the languages written inside the videos.
+                if (resolvedStreams.isNotEmpty()) launch {
+                    others?.join()
+                    com.example.ui.components.PlayCalm.wait()
+                    val now = _detailState.value
+                    if (now.selectedItem?.id == item.id) truth.look(com.example.data.remote.QualityPlan.toWatch(now.streams), now.selectedStream)
                 }
 
                 // Load subtitles asynchronously in background so video playback starts with ZERO delay!
@@ -2371,6 +2384,7 @@ class CinePulseViewModel(
         detailJob?.cancel()
         streamJob?.cancel()
         _detailState.update { it.copy(selectedItem = null) }
+        com.example.data.remote.TrueSound.close()
     }
 
     /** Where the video on screen is now (for a dub switch to carry on from the same moment). */

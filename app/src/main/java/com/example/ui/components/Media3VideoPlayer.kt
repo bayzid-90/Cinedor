@@ -843,7 +843,8 @@ fun CinePulseVideoPlayer(
                             runCatching { java.util.Locale.forLanguageTag(it).displayLanguage }.getOrNull()?.ifBlank { null } ?: it
                         }
                         val n = (if (isAudio) audio.size else text.size) + 1
-                        val label = f.label?.takeIf { it.isNotBlank() } ?: langName ?: (if (isAudio) "Audio $n" else "Subtitle $n")
+                        val label = if (isAudio) AudioLangs.ofTrack(f.label.orEmpty(), f.language.orEmpty()).ifBlank { f.label?.takeIf { l -> l.isNotBlank() && '.' !in l && ':' !in l } ?: "Audio $n" }
+                            else f.label?.takeIf { it.isNotBlank() } ?: langName ?: "Subtitle $n"
                         val opt = PlayerTrackOption(
                             key = "${gi}_$ti",
                             label = label,
@@ -863,7 +864,7 @@ fun CinePulseVideoPlayer(
                             runCatching { java.util.Locale.forLanguageTag(l).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
                         }).joinToString(" ")
                     }
-                    val picked = SoundPick.language.takeIf { it.isNotBlank() && soundFirst.isEmpty() }?.let { want -> names.indexOfFirst { it.isNotBlank() && AudioLangs.canonical(it) == want }.takeIf { it >= 0 } }
+                    val picked = SoundPick.language.takeIf { it.isNotBlank() && soundFirst.isEmpty() }?.let { want -> LinkLists.trackNames(audio, stream).indexOf(want).takeIf { it >= 0 } }
                     val i = picked ?: soundFirst.firstNotNullOfOrNull { want ->
                         val name = java.util.Locale.forLanguageTag(want).getDisplayLanguage(java.util.Locale.ENGLISH)
                         names.indexOfFirst { it.contains(name, true) || (want == "bn" && it.contains("Bengali", true)) }.takeIf { it >= 0 }
@@ -878,6 +879,7 @@ fun CinePulseVideoPlayer(
                     }
                 }
                 audioTrackOptions = audio
+                if (audio.isNotEmpty() && !bare) SoundPick.found(stream, audio)
                 textTrackOptions = text
                 videoTrackOptions = video
                     .distinctBy { it.label }
@@ -1038,7 +1040,7 @@ fun CinePulseVideoPlayer(
         val want = SoundPick.language
         if (exoPlayer == null || want.isBlank() || soundFirst.isNotEmpty()) return@LaunchedEffect
         val t = audioTrackOptions.takeIf { it.size > 1 } ?: return@LaunchedEffect
-        val o = t.firstOrNull { AudioLangs.canonical(it.label) == want } ?: return@LaunchedEffect
+        val o = t.getOrNull(LinkLists.trackNames(t, stream).indexOf(want)) ?: return@LaunchedEffect
         val group = exoPlayer.currentTracks.groups.getOrNull(o.groupIndex)?.takeIf { it.type == C.TRACK_TYPE_AUDIO && o.trackIndex < it.length } ?: return@LaunchedEffect
         if (!group.isTrackSelected(o.trackIndex)) exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, o.trackIndex)).build()

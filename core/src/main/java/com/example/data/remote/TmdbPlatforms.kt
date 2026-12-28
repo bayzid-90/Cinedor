@@ -37,6 +37,11 @@ object TmdbPlatforms {
         }
     }
 
+    /** How many films and series the service has; it fails when one of the two is not known. */
+    suspend fun total(query: String): Int = withContext(Dispatchers.IO) {
+        listOf("movie", "tv").sumOf { JSONObject(read("/3/discover/$it?api_key=${TmdbUpcoming.KEY}&include_adult=false&page=1&$query")).getInt("total_results") }
+    }
+
     private fun read(path: String): String =
         runCatching { readHost("https://api.themoviedb.org$path") }.getOrElse { readHost("https://api.tmdb.org$path") }
 

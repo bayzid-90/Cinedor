@@ -90,6 +90,7 @@ import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -207,6 +208,8 @@ internal fun CinedorPlayerControlsOverlay(
     onPickDub: (String) -> Unit = {}
 ) {
     val ctx = LocalContext.current
+    // More is known about the links' languages a few seconds after the video starts.
+    val soundNews by com.example.data.remote.TrueSound.version.collectAsState()
     var containerHeightPx by remember { mutableIntStateOf(1) }
     var gestureHud by remember { mutableStateOf<Pair<ImageVector, Int>?>(null) }
     var gestureHudTick by remember { mutableIntStateOf(0) }
@@ -1194,7 +1197,7 @@ internal fun CinedorPlayerControlsOverlay(
                             TopOverlayActionItem(
                                 icon = Icons.Rounded.Translate,
                                 // The language that is heard; "Audio" while it isn't known.
-                                label = LinkLists.heard(audioTracks, selectedStream, dubLanguages, currentDub) ?: "Audio",
+                                label = LinkLists.heard(audioTracks, selectedStream, dubLanguages, currentDub).also { soundNews } ?: "Audio",
                                 name = "Audio",
                                 short = true,
                                 active = false,
@@ -1520,12 +1523,12 @@ internal fun CinedorPlayerControlsOverlay(
                                     }
                                 }
                                 PlayerPanel.AUDIO -> {
-                                    val sounds = LinkLists.sounds(audioTracks, streams, selectedStream, dubLanguages, currentDub)
+                                    val sounds = LinkLists.sounds(audioTracks, streams, selectedStream, dubLanguages, currentDub).also { soundNews }
                                     items(sounds, key = { "au_" + it.name }) { a ->
                                         PanelOptionCard(
                                             title = a.name,
                                             badge = null,
-                                            subtitle = if (sounds.size <= 1) "Only this audio for this video" else if (a.on) "Playing now" else if (a.name == "Original") "Original audio" else if (a.track != null) "Built-in audio" else "Dubbed",
+                                            subtitle = if (sounds.size <= 1) "Only this audio for this video" else if (a.on) "Playing now" else if (a.name == "Original" || a.name == com.example.data.remote.TrueSound.film) "Original audio" else if (a.track != null) "Built-in audio" else "Dubbed",
                                             selected = a.on,
                                             compact = !isFullscreen,
                                             onClick = {

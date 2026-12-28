@@ -103,18 +103,25 @@ rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b =
         rule.onNodeWithContentDescription("Close").performClick(); rule.waitForIdle(); assertFalse(MusicPage.playing)
         // Back: the same video goes on in the card, nothing starts again; another song takes its place in it.
         val web = web(); val video = box("music_video"); val card = box("music_mini"); val menu = box("music_songs")
-        assertTrue("$video", video.height >= 200 * 3 - 1 && video.width > video.height); assertTrue(card.contains(video.center)); assertTrue("$card $menu", card.bottom <= menu.top + 60)
+        assertTrue("$video", video.height >= 200 * 3 && video.width >= 200 * 3 && video.width <= 210 * 3); assertTrue("$video $card", video.bottom <= card.top); assertTrue("$card $menu", card.bottom <= menu.top + 60)
+        // The strip under the video pulls it anywhere on the screen, never off it; the song goes on.
+        fun pull(x: Float, y: Float) { rule.onNodeWithTag("music_float").performTouchInput { down(androidx.compose.ui.geometry.Offset(center.x, bottom - 20f)); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(x / 10, y / 10)) }; up() }; rule.waitForIdle() }
+        pull(-300f, -700f); val moved = box("music_video"); assertTrue("$video $moved", moved.left < video.left - 200 && moved.top < video.top - 500); assertTrue(box("music_float").contains(moved.center)); assertSame(web, web()); shot("8_mini_moved")
+        pull(-3000f, -6000f); box("music_float").let { assertTrue("$it", it.left >= 0 && it.top >= 0) }; pull(6000f, 9000f); box("music_float").let { assertTrue("$it", it.right <= 393 * 3 && it.bottom <= card.top) }
         assertTrue("No button over the video", rule.onAllNodesWithContentDescription("Pause").fetchSemanticsNodes().all { it.boundsInRoot.top >= video.bottom })
         shot("8_mini"); rule.onNodeWithTag("music_songs").assertExists()
         rule.runOnUiThread { val q = MusicStage.open!!.queue; MusicStage.play(q, 0) }; rule.waitForIdle(); assertTrue(MusicPage.playing); assertSame(web, web()); assertEquals("Saiyaara", MusicLibrary.recent.first().title)
-        assertTrue(box("music_video").top < video.top)
+        // Sound first: the video is small in the petals; Video makes it big in the same player, Audio small again.
+        val small = box("music_video"); assertTrue("$small", small.width in 600f..620f && small.height in 600f..620f); shot("8_audio")
+        rule.onNodeWithTag("music_Video").performClick(); rule.waitForIdle(); val large = box("music_video"); assertTrue("$large", large.width > 1050 && large.height < 640); assertSame(web, web()); shot("8_video")
+        rule.onNodeWithTag("music_Audio").performClick(); rule.waitForIdle(); assertEquals(small, box("music_video")); assertSame(web, web())
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); assertFalse(MusicPage.playing); assertNotNull(MusicStage.open); assertSame(web, web()); assertEquals(0, closed)
         rule.onNode(hasText("Saiyaara") and hasAnyAncestor(hasTestTag("music_mini")), true).performTouchInput { click() }; rule.waitForIdle(); assertTrue("A tap makes it big", MusicPage.playing)
         rule.runOnUiThread { MusicStage.shrink() }; rule.waitForIdle()
         // A film starts: the song ends. ✕ does the same.
         rule.runOnUiThread { MusicPlayer.pauseForVideo() }; rule.waitForIdle(); assertNull(MusicStage.open); rule.onNodeWithTag("music_video").assertDoesNotExist()
         rule.runOnUiThread { MusicStage.play(listOf(Track("yt_a", "A", "B", "", "yt:abcdefgh")), 0); MusicStage.shrink() }; rule.waitForIdle()
-        rule.onNodeWithContentDescription("Close").performClick(); rule.waitForIdle(); assertNull(MusicStage.open)
+        rule.onNodeWithTag("mini_close").performClick(); rule.waitForIdle(); assertNull(MusicStage.open); assertFalse(MusicStage.video)
         rule.onNodeWithContentDescription("Back").performClick(); assertEquals(1, closed)
     }
     private fun to(m: SemanticsMatcher) = rule.onNodeWithTag("music_list").performScrollToNode(m)
@@ -155,6 +162,14 @@ rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b =
         rule.onNodeWithContentDescription("Small window").performClick(); rule.waitForIdle(); assertFalse(MusicStage.big); assertNotNull(MusicStage.open)
     }
 
+    /** Ai's page has its writing field at the bottom: the capsule and the video stay at the top; a push to the side ends the song. */
+    @Test fun capsuleAtTheTopAndPushedOff() {
+        rule.setContent { CinePulseTheme { Box(Modifier.fillMaxSize()) { MusicStageHost(112.dp, atTop = true) } } }
+        rule.runOnUiThread { MusicStage.play(List(3) { Track("yt_$it", "Song $it", "S", "", "yt:abcdefgh$it") }, 0); MusicStage.shrink() }; rule.waitForIdle()
+        val bar = box("music_mini"); val v = box("music_video"); assertTrue("$bar $v", bar.top < 100 * 3 && v.top >= bar.bottom && v.bottom < 852 * 3 / 2)
+        rule.onNodeWithTag("music_mini").performTouchInput { swipeRight() }; rule.waitForIdle(); assertNull(MusicStage.open)
+    }
+
     @Test fun filmNamesInTitles() = kotlinx.coroutines.runBlocking {
         val s = com.example.data.remote.SongFilms
         assertEquals(listOf("Laal Singh Chaddha", "Pritam"), s.names("Tere Hawaale (Duet) | Laal Singh Chaddha | Aamir, Kareena | Pritam", "T-Series"))
@@ -177,7 +192,7 @@ rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b =
     @Test @Config(qualifiers = "w800dp-h1280dp-hdpi") fun flowerTablet() = flower("13_tablet", "Snow", "ar")
 
     @Test fun pipCard() {
-        rule.setContent { CinePulseTheme { Box(Modifier.size(170.dp)) { MusicPipCard(Track("a", "Rain Song", "Nodi", art?.let { "file://$it/guitar_b.jpg" } ?: "", "http://a")) } } }
+        rule.setContent { CinePulseTheme { Box(Modifier.size(220.dp, 110.dp)) { MusicPipCard(Track("a", "Rain Song", "Nodi", art?.let { "file://$it/guitar_b.jpg" } ?: "", "http://a")) } } }
         rule.waitForIdle(); rule.onNodeWithText("Rain Song").assertExists(); shot("12_pip")
     }
     private fun box(tag: String) = rule.onNodeWithTag(tag, true).fetchSemanticsNode().boundsInRoot
@@ -189,17 +204,17 @@ rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b =
         return w
     }
 
-    private fun player(name: String, theme: CinedorPalette, wide: Boolean = true, title: String = "Saiyaara") {
+    private fun player(name: String, theme: CinedorPalette, wide: Boolean = true, title: String = "Saiyaara", switch: Boolean = true) {
         ThemeState.current = theme; var on by mutableStateOf(true); var at by mutableStateOf(92_000L); var made = 0; var go = 0
         val t = Track("yt_a", title, "Faheem Abdullah", art?.let { "file://$it/guitar_b.jpg" } ?: "", "yt:a")
         val next = listOf(Triple("Kesariya", "brahma_b", 268), Triple("Tum Hi Ho", "aashiqui_b", 262), Triple("Bekhayali", "kabir_b", 371)).map { (n, p, d) -> t.copy(id = n, title = n, artist = "Arijit Singh", cover = art?.let { "file://$it/$p.jpg" } ?: "", durationSec = d) }
         rule.setContent { CinePulseTheme {
-            MusicPlayerPage(t, wide, on, false, at, 370_000L, { at = it }, { on = !on }, { go-- }, { go++ }, {}, upNext = next, onSmall = {}, shuffle = true, repeat = 0) { remember { made++ }; SongPicture(t.cover, Modifier.fillMaxSize()) }
+            MusicPlayerPage(t, wide, on, false, at, 370_000L, { at = it }, { on = !on }, { go-- }, { go++ }, {}, upNext = next, onSmall = {}, shuffle = true, repeat = 0, onVideo = if (switch) ({ }) else null) { remember { made++ }; SongPicture(t.cover, Modifier.fillMaxSize().testTag("v")) }
         } }
         rule.waitForIdle(); shot(name)
         // Pulled along the ring from the start to three quarters.
         rule.onNodeWithTag("music_seek").performTouchInput {
-            val c = center; val r = width * .43f; fun p(f: Double) = androidx.compose.ui.geometry.Offset(c.x + r * kotlin.math.sin(f * 2 * Math.PI).toFloat(), c.y - r * kotlin.math.cos(f * 2 * Math.PI).toFloat())
+            val c = center; val r = width * .46f; fun p(f: Double) = androidx.compose.ui.geometry.Offset(c.x + r * kotlin.math.sin(f * 2 * Math.PI).toFloat(), c.y - r * kotlin.math.cos(f * 2 * Math.PI).toFloat())
             down(p(.05)); for (k in 1..14) moveTo(p(.05 + k * .05)); up()
         }
         assertTrue("$at", at in 270_000L..285_000L)
@@ -210,25 +225,31 @@ rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b =
         }
         assertEquals(370_000L, at)
         rule.onNodeWithTag("music_play").performClick(); assertFalse(on); rule.onNodeWithContentDescription("Next").performClick(); assertEquals(1, go); assertEquals(1, made)
-        // Nothing falls off the page and the name stands above the ring.
+        // Nothing falls off the page; the name never lies on the ring. YouTube's picture is never under 200.
+        assertTrue(minOf(box("v").width, box("v").height) >= 200 * rule.activity.resources.displayMetrics.density); box("music_play").let { b -> val all = rule.onRoot().fetchSemanticsNode().boundsInRoot; assertTrue("$b", b.bottom <= all.bottom) }
         val seek = rule.onNodeWithTag("music_seek").fetchSemanticsNode().boundsInRoot
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot; assertTrue(seek.bottom <= root.bottom && seek.top >= 0)
-        assertTrue(rule.onNodeWithText("Faheem Abdullah").fetchSemanticsNode().boundsInRoot.bottom <= seek.top)
+        rule.onNodeWithText("Faheem Abdullah").fetchSemanticsNode().boundsInRoot.let { assertTrue(it.bottom <= seek.top || it.top >= seek.bottom - 1) }
     }
-    /** The card with a picture where YouTube's video is, on a page of the app; on a small phone it keeps YouTube's 200. */
+    /** The capsule with the video above it on a page of the app; on a small phone too it keeps YouTube's 200. */
     private fun card(name: String, theme: CinedorPalette) {
         ThemeState.current = theme; val t = Track("yt_a", "চাঁদ মামা", "SVF", art?.let { "file://$it/borbaad_b.jpg" } ?: "", "yt:a")
-        rule.setContent { CinePulseTheme { Box(Modifier.fillMaxSize()) { MusicScreen { }
-            MusicMiniCard(t, true, false, null, {}, {}, {}, {}, Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(bottom = 112.dp)) { SongPicture(t.cover, Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).testTag("v")) } } } }
-        wait("Dushtu Kokil"); shot(name); assertTrue(box("v").height >= 200 * rule.activity.resources.displayMetrics.density - 1); assertTrue(box("music_mini").top >= 0 && box("music_mini").left >= 0)
+        rule.setContent { CinePulseTheme { BoxWithConstraints(Modifier.fillMaxSize()) { MusicScreen { }
+            MusicFloatingVideo(30.dp, 184.dp, false) { SongPicture(t.cover, Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).testTag("v")) }
+            MusicCapsule(t, true, false, 40_000L, 228_000L, null, {}, {}, {}, Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 112.dp)) } } }
+        wait("Dushtu Kokil"); shot(name); assertTrue(box("v").height >= 200 * rule.activity.resources.displayMetrics.density); assertTrue(box("music_float").top >= 0 && box("music_float").left >= 0 && box("music_float").bottom <= box("music_mini").top)
     }
     @Test fun cardRed() = card("9_mini", CinedorPalettes.first { !it.isDark && it.accent.red > 0.7f })
     @Test fun cardDark() = card("9_mini_dark", CinedorPalettes.first { it.name == "Cinema" })
     @Test @Config(qualifiers = "w360dp-h592dp-xhdpi") fun cardSmallPhone() = card("9_mini_small", CinedorPalettes.first { it.name == "Gold" })
 
     @Test fun playerRed() = player("8_player", CinedorPalettes.first { !it.isDark && it.accent.red > 0.7f })
+    @Test fun audioRed() = player("8_audio_red", CinedorPalettes.first { !it.isDark && it.accent.red > 0.7f }, wide = false)
+    @Test @Config(qualifiers = "w360dp-h720dp-xhdpi") fun audioMiddlePhone() = player("8_audio_360", CinedorPalettes.first { it.name == "Cinema" }, wide = false, title = "A rather long name of a song here")
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun audioSmallPhone() = player("8_audio_320", CinedorPalettes.first { it.name == "Gold" }, wide = false)
+    @Test @Config(qualifiers = "w852dp-h393dp-land-xhdpi") fun audioSideways() = player("8_audio_side", CinedorPalettes.first { it.name == "Snow" }, wide = false)
     @Test fun playerDark() = player("8_player_dark", CinedorPalettes.first { it.name == "Cinema" }, title = "Kesariya from Brahmastra, the whole song")
-    @Test fun playerFree() = player("8_player_free", CinedorPalettes.first { it.name == "Snow" }, wide = false)
+    @Test fun playerFree() = player("8_player_free", CinedorPalettes.first { it.name == "Snow" }, wide = false, switch = false)
     @Test @Config(qualifiers = "w360dp-h592dp-xhdpi") fun playerSmallPhone() = player("8_player_small", CinedorPalettes.first { it.name == "Snow" }, title = "A rather long name of a song here")
     @Test @Config(qualifiers = "w852dp-h393dp-land-xhdpi") fun playerSideways() = player("8_player_side", CinedorPalettes.first { it.name == "Gold" })
 

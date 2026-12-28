@@ -288,8 +288,8 @@ class MainActivity : ComponentActivity() {
                 )
                 return android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), title, title, pi)
             }
-            // A free song: its picture as a square, with the buttons of a song.
-            if (com.example.ui.components.PipState.music) return@runCatching PictureInPictureParams.Builder().setAspectRatio(Rational(1, 1)).setActions(
+            // A free song: low and wide, with the buttons of a song.
+            if (com.example.ui.components.PipState.music) return@runCatching PictureInPictureParams.Builder().setAspectRatio(Rational(2, 1)).setActions(
                 listOf(
                     action(3, android.R.drawable.ic_media_previous, "Previous"),
                     if (com.example.music.MusicPlayer.isPlaying) action(4, android.R.drawable.ic_media_pause, "Pause") else action(4, android.R.drawable.ic_media_play, "Play"),
@@ -1048,6 +1048,9 @@ fun CinedorMainShell() {
                     }
                 }
 
+                // The numbers on the platforms, when Home has long been drawn.
+                val countIn = androidx.compose.ui.platform.LocalContext.current.applicationContext
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(12_000); com.example.ui.screens.PlatformCounts.refresh(countIn) { key, page -> viewModel.platformTitles(key, page) } }
                 val platform = platformOpen
                 if (platform != null && currentTab == CinedorTab.HOME) androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) {
                     com.example.ui.screens.PlatformScreen(
