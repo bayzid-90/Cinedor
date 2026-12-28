@@ -67,6 +67,7 @@ class ServiceClipTest {
         com.example.data.remote.Server2Client.startable(com.example.data.remote.Server2Client.Copy(l.toList(), sure), dub).map { it.quality }
 
     @Test fun anotherServerStartsOnlyWithTheSameVideoAndLanguage() {
+        com.example.data.remote.MultiNet.pretend = false
         val bangla = arrayOf(s2("1080p", "Bangla"), s2("720p", "Bangla"), s2("480p", "Bangla"), s2("720p"), s2("Best Quality", "Bangla"))
         assertEquals(listOf("1080p", "720p"), start(true, "Bangla", *bangla))
         // Next to Server 1's own 480p it is the one that starts, as the film's own sound.

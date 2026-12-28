@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.i18n.Text
 import com.example.music.*
+import com.example.ui.components.BlossomShape
 import com.example.ui.components.MusicBall
 import com.example.ui.components.MusicLook
 import com.example.ui.components.MusicTabItem
@@ -87,8 +88,6 @@ fun MusicHubBanner(onClick: () -> Unit) {
     }
 }
 
-/** What the YouTube player screen is playing. */
-private data class YtOpen(val queue: List<Track>, val start: Int, val playlistId: String?, val title: String)
 
 private val menu = listOf(
     MusicTabItem(Icons.Rounded.MusicNote, "Songs", "music_songs"), MusicTabItem(Icons.Outlined.StarOutline, "New", "music_new"),
@@ -104,20 +103,22 @@ fun MusicScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     remember { MusicLibrary.load(context); MusicSource.load(context) }
-    DisposableEffect(Unit) { MusicPage.open = true; onDispose { MusicPage.open = false; MusicPage.playing = false } }
+    DisposableEffect(Unit) { MusicPage.open = true; onDispose { MusicPage.open = false; MusicPage.free = false } }
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var lang by rememberSaveable { mutableStateOf(SongLang.BANGLA.code) }
     var genre by rememberSaveable { mutableStateOf("All") }
     var artist by remember { mutableStateOf<Artist?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var ytOpen by remember { mutableStateOf<YtOpen?>(null) }
     var playerOpen by remember { mutableStateOf(false) }
+    // "All" of the ten, or a mood: a page of its own with songs.
+    var shelf by remember { mutableStateOf<Shelf?>(null) }
+    val films = remember { mutableStateMapOf<String, List<Pair<Track, com.example.data.model.MediaItem>>>() }
     // YouTube songs come once the worker or the admin's key answers; until then the free ones.
     var youTube by remember { mutableStateOf(context.getSharedPreferences("cinedor_music", 0).getBoolean("yt", false)) }
     var tick by remember { mutableIntStateOf(0) }
     val lists = remember { mutableStateMapOf<String, List<Track>>() }
-    SideEffect { MusicPage.playing = ytOpen != null || playerOpen }
+    SideEffect { MusicPage.free = playerOpen && MusicPlayer.current != null }
 
     val config = com.example.ui.components.RemoteConsole.config
     val adminSongs = remember(config) { MusicApi.adminTracks() }
@@ -127,13 +128,13 @@ fun MusicScreen(onBack: () -> Unit) {
         val t = list.getOrNull(i) ?: return
         val same = list.filter { it.isYouTube == t.isYouTube }
         val at = same.indexOfFirst { it.id == t.id }.coerceAtLeast(0)
-        if (t.isYouTube) ytOpen = YtOpen(same, at, null, "") else {
+        if (t.isYouTube) MusicStage.play(same, at) else {
             if (MusicPlayer.current?.id != t.id || !MusicPlayer.isPlaying) MusicPlayer.play(context, same, at)
             playerOpen = true
         }
     }
 
-    BackHandler { when { searching -> searching = false; artist != null -> artist = null; tab != 0 -> tab = 0; else -> onBack() } }
+    BackHandler { when { searching -> searching = false; shelf != null -> shelf = null; artist != null -> artist = null; tab != 0 -> tab = 0; else -> onBack() } }
 
     suspend fun freeOf(code: String) = runCatching {
         when (code) { "bn" -> MusicApi.search("bangla song"); "hi" -> MusicApi.search("hindi song"); else -> MusicApi.trending() }
@@ -160,6 +161,22 @@ fun MusicScreen(onBack: () -> Unit) {
         if (got.isNotEmpty() || k !in lists) lists[k] = got
     }
     LaunchedEffect(key, tick) { withContext(Dispatchers.Main) { if (key.isNotEmpty() && lists[key].isNullOrEmpty()) { lists.remove(key); fetch(key, false) } } }
+    // The films of the songs, one after the other, once the songs are there.
+    val filmOf = if (tab == 0 && youTube) SongLang.entries.firstOrNull { it.code == lang } else null
+    val ready = !lists["songs_$lang"].isNullOrEmpty()
+    LaunchedEffect(filmOf, ready) {
+        val l = filmOf ?: return@LaunchedEffect
+        if (!ready || films[l.code]?.isNotEmpty() == true) return@LaunchedEffect
+        withContext(Dispatchers.Main) {
+            val songs = lists["songs_" + l.code].orEmpty() + (if (l == SongLang.HINDI) emptyList() else MusicSource.search(l.filmWords))
+            val got = mutableListOf<Pair<Track, com.example.data.model.MediaItem>>()
+            for (t in songs.distinctBy { it.id }.take(40)) {
+                val m = com.example.data.remote.SongFilms.of(t.full, t.artist, l.code) ?: continue
+                if (got.none { it.second.id == m.id }) { got += t to m; films[l.code] = got.toList() }
+                if (got.size >= 8) break
+            }
+        }
+    }
     LaunchedEffect(MusicPlayer.isPlaying) { while (MusicPlayer.isPlaying) { MusicPlayer.tick(); delay(500) } }
 
     val again = com.example.ui.components.rememberRefresher(key) {
@@ -167,12 +184,13 @@ fun MusicScreen(onBack: () -> Unit) {
         com.example.ui.components.RemoteConsole.refresh()
         if (key.isNotEmpty()) withContext(Dispatchers.Main) { fetch(key, true) }
     }
-    val bottom = (if (MusicPlayer.current != null) 196.dp else 122.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottom = (if (MusicStage.open != null) 410.dp else if (MusicPlayer.current != null) 196.dp else 122.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val barTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Box(Modifier.fillMaxSize().background(MusicLook.page)) {
         when {
             searching -> MusicSearch(bottom, { searching = false }) { l, i -> play(l, i) }
+            shelf != null -> ShelfPage(shelf!!, bottom, { shelf = null }) { l, i -> play(l, i) }
             artist != null -> ArtistPage(artist!!, bottom, { artist = null }) { l, i -> play(l, i) }
             else -> com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = barTop) {
                 val states = List(4) { rememberLazyListState() }
@@ -180,7 +198,7 @@ fun MusicScreen(onBack: () -> Unit) {
                     when (tab) {
                         0, 1 -> {
                             val list = lists[key]
-                            item("hero") { SongHero(songsNow()?.firstOrNull(), onBack, { searching = true }) { play(songsNow().orEmpty(), 0) } }
+                            item("hero") { FlowerHero(key, songsNow().orEmpty(), if (tab == 0) "Music" else "New", onBack, { searching = true }) { play(songsNow().orEmpty(), it) } }
                             item("chips") {
                                 MusicChips(
                                     if (tab == 1 && !youTube) MusicApi.genres.map { it to it } else SongLang.entries.map { it.code to it.label } + (if (youTube && tab == 0) listOf(FREE to "Free songs") else emptyList()),
@@ -191,7 +209,37 @@ fun MusicScreen(onBack: () -> Unit) {
                             when {
                                 list == null -> item("wait") { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { CircularProgressIndicator(color = MusicLook.accent) } }
                                 list.isEmpty() -> item("none") { MusicNote("Songs are not loading", "Check your internet and try again.", "Try again") { lists.remove(key); MusicSource.forget(); tick++ } }
-                                else -> songRows(list, 1) { play(songsNow() ?: list, it) }
+                                tab == 1 -> songRows(list, 0) { play(songsNow() ?: list, it) }
+                                else -> {
+                                    item("top_t") { MusicHeading("Top 10", "See all") { shelf = Shelf("Top 10") { songsNow().orEmpty().take(10) } } }
+                                    item("top") {
+                                        LazyRow(Modifier.testTag("music_top"), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                            itemsIndexed(songsNow().orEmpty().take(10), key = { i, t -> "${i}_${t.id}" }) { i, t -> TopSong(i + 1, t) { play(songsNow() ?: list, i) } }
+                                        }
+                                    }
+                                    item("mood_t") { MusicHeading("Mood") }
+                                    item("mood") {
+                                        MoodRow { m ->
+                                            val l = SongLang.entries.firstOrNull { it.code == lang }
+                                            shelf = Shelf(m.label) { (if (youTube && l != null) MusicSource.mood(m, l) else emptyList()).ifEmpty { runCatching { MusicApi.search(m.free) }.getOrDefault(emptyList()) } }
+                                        }
+                                    }
+                                    val rec = MusicLibrary.recent
+                                    if (rec.isNotEmpty()) {
+                                        item("again_t") { MusicHeading("Play again", "Clear") { MusicLibrary.clearRecent(context) } }
+                                        songRows(rec.take(3), 0, "again") { play(MusicLibrary.recent, it) }
+                                    }
+                                    val from = films[lang].orEmpty()
+                                    if (youTube && from.isNotEmpty()) {
+                                        item("film_t") { MusicHeading("Songs from films") }
+                                        item("film") {
+                                            LazyRow(Modifier.testTag("music_films"), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                items(from, key = { it.second.id }) { (t, m) -> FilmTicket(t, m.title, m.backdropUrl, { play(from.map { it.first }, from.indexOfFirst { it.first.id == t.id }) }) { MusicStage.close(); MusicPage.openFilm?.invoke(m) } }
+                                            }
+                                        }
+                                    }
+                                    if (list.size > 10) { item("more_t") { MusicHeading("More songs") }; songRows(list, 10) { play(songsNow() ?: list, it) } }
+                                }
                             }
                             if (tab == 0 && playlists.isNotEmpty()) {
                                 item("pl_t") { MusicHeading("Playlists") }
@@ -201,7 +249,7 @@ fun MusicScreen(onBack: () -> Unit) {
                                             Column(Modifier.width(168.dp).clip(RoundedCornerShape(22.dp)).clickable {
                                                 scope.launch {
                                                     val songs = MusicSource.playlist(pl.id)
-                                                    ytOpen = if (songs.isNotEmpty()) YtOpen(songs, 0, null, pl.title) else YtOpen(emptyList(), 0, pl.id, pl.title)
+                                                    MusicStage.play(songs, 0, if (songs.isEmpty()) pl.id else null, pl.title)
                                                 }
                                             }) {
                                                 SongPicture(pl.cover, Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(22.dp)))
@@ -238,11 +286,10 @@ fun MusicScreen(onBack: () -> Unit) {
             }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            MusicPlayer.current?.let { SmallPlayer(it) { playerOpen = true } }
-            if (!searching) MusicWaveMenu(menu, tab) { artist = null; if (tab == it && it < 2) scope.launch { again.start() }; tab = it }
+            if (MusicStage.open == null) MusicPlayer.current?.let { SmallPlayer(it) { playerOpen = true } }
+            if (!searching) MusicWaveMenu(menu, tab) { artist = null; shelf = null; if (tab == it && it < 2) scope.launch { again.start() }; tab = it }
         }
         if (playerOpen) MusicPlayer.current?.let { BackHandler { playerOpen = false }; FreeSongPage(it) { playerOpen = false } }
-        ytOpen?.let { o -> YouTubePlayerScreen(o.queue, o.start, o.playlistId, o.title) { ytOpen = null } }
     }
 }
 
@@ -255,7 +302,7 @@ private fun LazyListScope.artistRows(list: List<Artist>, onOpen: (Artist) -> Uni
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
             three.forEach { a ->
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { onOpen(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(4.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(MusicLook.ribbon)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(2.dp).clip(BlossomShape).background(MusicLook.ribbon)) {
                         AsyncImage(a.photo, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
                     }
                     androidx.compose.material3.Text(a.name, color = MusicLook.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 5.dp))
@@ -266,11 +313,105 @@ private fun LazyListScope.artistRows(list: List<Artist>, onOpen: (Artist) -> Uni
     }
 }
 
-/** The first song: its picture with the red wave under it and the play ball on the wave. */
+/** A page of songs that opens over Music. */
+private class Shelf(val title: String, val load: suspend () -> List<Track>)
+
 @Composable
-private fun SongHero(t: Track?, onBack: () -> Unit, onSearch: () -> Unit, onPlay: () -> Unit) {
-    val high: Dp = (LocalConfiguration.current.screenHeightDp * 0.51f).dp.coerceIn(300.dp, 470.dp) + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    HeroPicture(t?.cover.orEmpty(), t?.title.orEmpty(), t?.artist.orEmpty(), high, onBack, onSearch, t != null, onPlay)
+private fun ShelfPage(s: Shelf, bottom: Dp, onBack: () -> Unit, onPlay: (List<Track>, Int) -> Unit) {
+    var songs by remember(s) { mutableStateOf<List<Track>?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(s, tick) { withContext(Dispatchers.Main) { songs = null; songs = s.load() } }
+    LazyColumn(Modifier.fillMaxSize().testTag("music_shelf"), contentPadding = PaddingValues(bottom = bottom)) {
+        val l = songs
+        item("head") { WaveHead(s.title, onBack, null) }
+        when {
+            l == null -> item("wait") { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { CircularProgressIndicator(color = MusicLook.accent) } }
+            l.isEmpty() -> item("none") { MusicNote("Songs are not loading", "Check your internet and try again.", "Try again") { MusicSource.forget(); tick++ } }
+            else -> songRows(l, 0) { onPlay(l, it) }
+        }
+    }
+}
+
+/** The first six songs as a flower. A tap on a petal turns it to the top, the ball plays that song. */
+@Composable
+private fun FlowerHero(of: String, songs: List<Track>, title: String, onBack: () -> Unit, onSearch: () -> Unit, onPlay: (Int) -> Unit) {
+    var picked by rememberSaveable(of) { mutableIntStateOf(0) }
+    val six = if (songs.isEmpty()) emptyList() else List(6) { it % songs.size }
+    val at = six.getOrElse(picked) { 0 }
+    val t = songs.getOrNull(at)
+    val conf = LocalConfiguration.current
+    val size = minOf(conf.screenWidthDp.dp - 8.dp, (conf.screenHeightDp * 0.46f).dp, 440.dp)
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(bottom = 14.dp).testTag("music_hero"), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), contentAlignment = Alignment.Center) {
+            Text(title, color = MusicLook.ink, fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 22.sp, maxLines = 1)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                SoftButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
+                SoftButton(Icons.Rounded.Search, "Search", onClick = onSearch)
+            }
+        }
+        com.example.ui.components.PetalFlower(six.map { songs[it].cover }, six.map { songs[it].title }, picked, size, { if (songs.isNotEmpty()) picked = it }) {
+            MusicBall(Icons.Rounded.PlayArrow, "Play", size * 0.25f, iconSize = size * 0.13f) { if (t != null) onPlay(at) }
+        }
+        val name = t?.title.orEmpty(); val n = name.length
+        androidx.compose.material3.Text(
+            name, color = MusicLook.ink, fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+            fontSize = when { n <= 16 -> 36.sp; n <= 30 -> 26.sp; else -> 21.sp }, lineHeight = when { n <= 16 -> 43.sp; n <= 30 -> 32.sp; else -> 27.sp },
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 26.dp).padding(top = 4.dp)
+        )
+        androidx.compose.material3.Text(t?.artist.orEmpty(), color = MusicLook.sub, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 26.dp).padding(top = 3.dp))
+    }
+}
+
+@Composable
+private fun TopSong(rank: Int, t: Track, onClick: () -> Unit) {
+    Column(Modifier.width(140.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        com.example.ui.components.BlossomPicture(t.cover, 140.dp, rank)
+        androidx.compose.material3.Text(t.title, color = MusicLook.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp).padding(top = 6.dp))
+        androidx.compose.material3.Text(t.artist, color = MusicLook.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp).padding(top = 2.dp, bottom = 6.dp))
+    }
+}
+
+@Composable
+private fun MoodRow(onPick: (SongMood) -> Unit) {
+    Row(Modifier.padding(horizontal = 12.dp).widthIn(max = 520.dp).fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        SongMood.entries.forEach { m ->
+            val base = m.colour?.let { Color(it) } ?: MusicLook.accent
+            Box(
+                Modifier.weight(1f).aspectRatio(1f).clip(BlossomShape).background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(base, Color.White, 0.22f), base))).clickable { onPick(m) }.testTag("mood_" + m.name),
+                Alignment.Center
+            ) { Text(m.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
+        }
+    }
+}
+
+/** A ticket with two round cuts at [cut] from its end. */
+private class TicketShape(private val cut: Dp) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+        val d = density.density; val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) cut.value * d else size.width - cut.value * d; val r = 9 * d; val c = androidx.compose.ui.geometry.CornerRadius(22 * d)
+        val card = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, c)) }
+        val holes = androidx.compose.ui.graphics.Path().apply { for (y in listOf(0f, size.height)) addOval(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset(x, y), r)) }
+        return androidx.compose.ui.graphics.Outline.Generic(androidx.compose.ui.graphics.Path().apply { op(card, holes, androidx.compose.ui.graphics.PathOperation.Difference) })
+    }
+}
+
+/** A song with its film: left plays the song, right opens the film. */
+@Composable
+private fun FilmTicket(t: Track, film: String, picture: String, onSong: () -> Unit, onFilm: () -> Unit) {
+    val shape = remember { TicketShape(90.dp) }
+    Row(Modifier.size(300.dp, 114.dp).clip(shape).background(MusicLook.card)) {
+        Box(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onSong)) {
+            SongPicture(picture, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.78f)))))
+            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                androidx.compose.material3.Text(t.title, color = Color.White, fontFamily = OutfitFontFamily, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                androidx.compose.material3.Text(film, color = Color.White.copy(alpha = 0.88f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            }
+        }
+        Column(Modifier.width(90.dp).fillMaxHeight(), Arrangement.Center, Alignment.CenterHorizontally) {
+            MusicBall(Icons.Rounded.PlayArrow, "Open the film", 46.dp, iconSize = 25.dp, onClick = onFilm)
+            Text("Film", color = MusicLook.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
+        }
+    }
 }
 
 @Composable

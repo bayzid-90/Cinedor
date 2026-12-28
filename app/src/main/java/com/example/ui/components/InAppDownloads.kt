@@ -593,6 +593,7 @@ fun OfflinePlayerScreen(record: DownloadRecord, onOpenShow: (String) -> Unit = {
         }
     }
     var offlineCaption by remember(offlineCaptions) { mutableStateOf(offlineCaptions.firstOrNull()) }
+    LaunchedEffect(record.filePath) { com.example.music.MusicPlayer.pauseForVideo() }
     val player = remember(record.filePath) {
         ExoPlayer.Builder(context).build().apply {
             val subs = subFiles.mapIndexed { i, f ->

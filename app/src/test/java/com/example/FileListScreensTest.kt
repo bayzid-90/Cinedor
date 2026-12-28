@@ -109,9 +109,41 @@ class FileListScreensTest {
     @Test @Config(qualifiers = "w915dp-h412dp-land-xhdpi") fun aFileChangesToAnotherFile() { player(false, "player_quality_button"); rule.onNodeWithText("Auto").assertExists(); rule.onNodeWithText("720p").performClick(); settle(); assertEquals(listOf("720p • Server 2"), chosen) }
     @Test @Config(qualifiers = "w915dp-h412dp-land-xhdpi") fun soundOnce() {
         player(true, "player_audio_button"); shot("a1")
-        assertEquals(1, texts().count { it == "Hindi" }); assertEquals(1, rule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals("Once in the menu, once on the button", 2, texts().count { it == "Hindi" }); rule.onNode(hasText("Hindi") and hasTestTag("player_audio_button")).assertExists(); assertEquals(1, rule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true).fetchSemanticsNodes().size)
         rule.onNodeWithText("English").performClick(); settle(); assertEquals(listOf("sound English"), chosen)
     }
+    private val saying = androidx.compose.runtime.mutableStateOf("Bangla")
+    private var says: String get() = saying.value; set(v) { saying.value = v }
+    private fun bar(next: Boolean, shotName: String) {
+        AppSettings.reset(rule.activity); AppSettings.setSnow(rule.activity, false); ThemeState.current = CinedorPalettes[1]; rule.mainClock.autoAdvance = false
+        val p = pic()?.let { Bitmap.createBitmap(it, 0, 130, it.width, it.width * 9 / 20).asImageBitmap() }
+        rule.setContent { CinePulseTheme { Box(Modifier.fillMaxSize().background(Color.Black)) {
+            if (p != null) Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            val s = StreamOption(id = "a", label = "Auto", quality = "Auto", url = "https://localhost/a.m3u8", format = "HLS", audioLanguage = says)
+            CinedorPlayerControlsOverlay(title = "Spider-Man: Brand New Day [$says]", isPlaying = false, isBuffering = false, currentPositionMs = { 1_335_000L }, bufferedPositionMs = { 1_600_000L }, durationMs = 3_655_000L, isFullscreen = true, playbackSpeed = 1f, resizeOption = VideoResizeOption.FIT,
+                streams = listOf(s), selectedStream = s, captions = emptyList(), selectedCaption = null, nextEpisodeLabel = if (next) "S1 E10" else null, onNextEpisode = if (next) ({}) else null,
+                onBack = {}, onTogglePlayPause = {}, onSeekTo = {}, onSeekBy = {}, onCycleSpeed = {}, onCycleResize = {}, onToggleFullscreen = {}, onSelectStream = {}, onSelectCaption = {})
+        } } }
+        settle()
+        listOf("Bangla", "Brazilian Portuguese", "Dual Audio").forEach { l ->
+            rule.runOnUiThread { says = l; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; settle(); shot(shotName + "_" + l.take(4))
+            val name = when (l) { "Bangla" -> "Bangla"; "Dual Audio" -> "Audio"; else -> "Portuguese" }
+            rule.onNode(hasText(name) and hasTestTag("player_audio_button")).assertExists()
+            // Everything in the bar is whole and nothing lies on its neighbour.
+            val d = rule.activity.resources.displayMetrics.density
+            val b = listOf("lock", "zoom", "quality", "audio", "caption", "next_episode", "fullscreen").mapNotNull { rule.onAllNodesWithTag("player_${it}_button").fetchSemanticsNodes().firstOrNull()?.let { n -> it to n } }
+            assertEquals(if (next) 7 else 6, b.size)
+            b.zipWithNext { (_, x), (k, y) -> assertTrue("$k", x.boundsInRoot.right <= y.boundsInRoot.left + 1) }
+            assertTrue(b.last().second.boundsInRoot.right <= rule.activity.window.decorView.width)
+            listOf("Lock", "Resize · Fit", "Quality", "Subtitles", "Exit").forEach { t -> val r = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                rule.onNodeWithText(t, useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+                assertTrue("$t is cut", r.single().getLineRight(0) - r.single().getLineLeft(0) <= r.single().size.width + d) }
+        }
+    }
+    @Test @Config(qualifiers = "w892dp-h401dp-land-xhdpi") fun theAudioButtonSaysTheLanguage() = bar(false, "lang")
+    @Test @Config(qualifiers = "w892dp-h401dp-land-xhdpi") fun alsoWithTheNextEpisode() = bar(true, "lang_next")
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun alsoOnASmallPhone() = bar(true, "lang_small")
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun alsoOnASmallPhoneFilm() = bar(false, "lang_smallf")
     @Test fun smallPlayerMenu() {
         player(true, "player_quality_button"); shot("q_small"); rule.onNodeWithText("Auto · 720p").assertExists()
     }

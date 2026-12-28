@@ -176,6 +176,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        com.example.ui.components.PipState.refresh = { updatePipParams() }
+        com.example.ui.screens.MusicPage.floating = {
+            if (!enterPipIfAllowed(music = true)) com.example.i18n.Toast.makeText(this, "Picture-in-picture is off for Cinedor in the phone's settings", com.example.i18n.Toast.LENGTH_LONG).show()
+        }
+
         // Lazy Coil ImageLoaderFactory: avoids synchronous DiskCache I/O on Main Thread during onCreate
         // Fast poster loading: many parallel image requests, large memory + disk cache,
         // RGB565 bitmaps (half the memory) and a very short fade-in.
@@ -261,6 +266,9 @@ class MainActivity : ComponentActivity() {
                 0 -> com.example.ui.components.PipState.seekBy?.invoke(-10_000L)
                 1 -> com.example.ui.components.PipState.togglePlay?.invoke()
                 2 -> com.example.ui.components.PipState.seekBy?.invoke(10_000L)
+                3 -> com.example.music.MusicPlayer.previous()
+                4 -> com.example.music.MusicPlayer.toggle()
+                5 -> com.example.music.MusicPlayer.next()
             }
             // Refresh the play / pause icon once the player has changed state.
             window.decorView.postDelayed({ updatePipParams() }, 250)
@@ -280,6 +288,14 @@ class MainActivity : ComponentActivity() {
                 )
                 return android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), title, title, pi)
             }
+            // A free song: its picture as a square, with the buttons of a song.
+            if (com.example.ui.components.PipState.music) return@runCatching PictureInPictureParams.Builder().setAspectRatio(Rational(1, 1)).setActions(
+                listOf(
+                    action(3, android.R.drawable.ic_media_previous, "Previous"),
+                    if (com.example.music.MusicPlayer.isPlaying) action(4, android.R.drawable.ic_media_pause, "Pause") else action(4, android.R.drawable.ic_media_play, "Play"),
+                    action(5, android.R.drawable.ic_media_next, "Next")
+                )
+            ).build()
             val playing = com.example.ui.components.PipState.videoPlaying
             PictureInPictureParams.Builder()
                 .setAspectRatio(Rational(16, 9))
@@ -305,9 +321,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /** True when the floating window opened. */
-    private fun enterPipIfAllowed(): Boolean {
+    private fun enterPipIfAllowed(music: Boolean = false): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         if (!com.example.ui.components.AppSettings.pipEnabled) return false
+        com.example.ui.components.PipState.music = music
         return runCatching {
             val params = buildPipParams() ?: PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
             if (!pipReceiverOn) {
@@ -318,7 +335,7 @@ class MainActivity : ComponentActivity() {
                 pipReceiverOn = true
             }
             enterPictureInPictureMode(params)
-        }.getOrDefault(false)
+        }.getOrDefault(false).also { if (!it) com.example.ui.components.PipState.music = false }
     }
 
     /** Remote control: channel keys / numbers on live TV, media keys and left-right seek while a video plays. */
@@ -335,12 +352,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (com.example.ui.components.PipState.videoPlaying && !com.example.kids.KidsMode.on) enterPipIfAllowed()
+        if (com.example.kids.KidsMode.on) return
+        if (com.example.ui.components.PipState.videoPlaying) enterPipIfAllowed()
+        else if (com.example.music.MusicPlayer.isPlaying) enterPipIfAllowed(music = true)
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         com.example.ui.components.PipState.inPip = isInPictureInPictureMode
+        if (!isInPictureInPictureMode && com.example.ui.components.PipState.music) {
+            com.example.ui.components.PipState.music = false
+            // ✕ on the window: the song ends too. Made big again: the app is on the screen and it goes on.
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) com.example.music.MusicPlayer.pauseFree()
+        }
     }
 }
 
@@ -452,7 +476,9 @@ fun CinedorMainShell() {
     var platformFromAll by rememberSaveable { mutableStateOf(false) }
     // "Recently Added", over Home.
     var recentOpen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(currentTab) { if (currentTab != CinedorTab.HOME) { platformOpen = null; recentOpen = false } }
+    // "Cinedor Ultra", over Home the same way.
+    var ultraOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(currentTab) { if (currentTab != CinedorTab.HOME) { platformOpen = null; recentOpen = false; ultraOpen = false } }
     LaunchedEffect(recentOpen) { if (recentOpen) viewModel.openRecent() }
     // An actor's page. Opened from a title's cast it lies over that title; once a film is picked there it
     // goes under the new title, so Back comes to it again.
@@ -496,13 +522,14 @@ fun CinedorMainShell() {
     val closePlatform = { platformOpen = if (platformFromAll && !platformOpen.isNullOrEmpty()) "" else null; platformFromAll = false }
     androidx.activity.compose.BackHandler(enabled = platformOpen != null) { closePlatform() }
     androidx.activity.compose.BackHandler(enabled = recentOpen) { recentOpen = false }
+    androidx.activity.compose.BackHandler(enabled = ultraOpen) { ultraOpen = false }
     androidx.activity.compose.BackHandler(enabled = actorOpen != null && !actorOnTop) { actorOpen = null }
     // A poster was tapped: the link the Admin panel put on it, or the title itself.
     val posterContext = androidx.compose.ui.platform.LocalContext.current
     val openPoster: (MediaItem) -> Unit = { item ->
         if (com.example.ui.components.PosterLinks.open(posterContext, item)) {
             // A page of the app: nothing may stay lying over it.
-            if (com.example.ui.components.PushLink.pending != null) { viewModel.closeDetail(); platformOpen = null; recentOpen = false; actorOpen = null }
+            if (com.example.ui.components.PushLink.pending != null) { viewModel.closeDetail(); platformOpen = null; recentOpen = false; ultraOpen = false; actorOpen = null }
         } else if (com.example.ui.components.PipState.inAppMini && detailState.selectedItem?.let { it.id == item.id && it.source == item.source } == true) {
             // The title in the mini player: its page comes back, the video goes on.
             com.example.ui.components.PipState.inAppMini = false
@@ -537,7 +564,7 @@ fun CinedorMainShell() {
             if (pushLink.startsWith("cinedor://open")) {
                 // The page must not open under a title's page (a video in the bar over the menu goes on).
                 if (!com.example.ui.components.PipState.inAppMini) viewModel.closeDetail()
-                platformOpen = null; recentOpen = false; actorOpen = null
+                platformOpen = null; recentOpen = false; ultraOpen = false; actorOpen = null
                 when (val page = param("page").lowercase()) {
                     "home" -> currentTab = CinedorTab.HOME
                     // Quick-access notification buttons
@@ -812,7 +839,7 @@ fun CinedorMainShell() {
                                 NavigationRailItem(
                                     selected = selected,
                                     onClick = {
-                                        if (selected && platformOpen == null && !recentOpen && actorOpen == null &&
+                                        if (selected && platformOpen == null && !recentOpen && !ultraOpen && actorOpen == null &&
                                             (tab == CinedorTab.TV || tab == CinedorTab.ME || tab == CinedorTab.HOME && homeState.selectedTab == "All")
                                         ) { com.example.ui.components.TabTaps.again(); return@NavigationRailItem }
                                         if (tab == CinedorTab.HOME) {
@@ -852,6 +879,7 @@ fun CinedorMainShell() {
                                 onOpenLiveTv = { currentTab = CinedorTab.TV },
                                 onOpenPlatform = { platformFromAll = false; platformOpen = it },
                                 onOpenRecent = { recentOpen = true },
+                                onOpenUltra = { ultraOpen = true },
                                 homeState = homeState,
                                 preferences = preferences,
                                 watchlist = watchlist,
@@ -1032,7 +1060,7 @@ fun CinedorMainShell() {
                 }
 
                 val actorHere = actorOpen != null && !actorOnTop
-                if (recentOpen && currentTab == CinedorTab.HOME || actorHere) androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) {
+                if ((recentOpen || ultraOpen) && currentTab == CinedorTab.HOME || actorHere) androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) {
                     if (recentOpen && currentTab == CinedorTab.HOME) com.example.ui.screens.RecentAddedScreen(
                         state = recentState,
                         onLoadMore = { viewModel.loadMoreRecent() },
@@ -1041,11 +1069,16 @@ fun CinedorMainShell() {
                         onOpenMedia = openPoster,
                         onBack = { recentOpen = false }
                     )
+                    if (ultraOpen && currentTab == CinedorTab.HOME) com.example.ui.screens.UltraScreen(
+                        onSearch = { exploreFromMe = false; currentTab = CinedorTab.EXPLORE },
+                        onOpenMedia = openPoster,
+                        onBack = { ultraOpen = false }
+                    )
                     if (actorHere) actorPage()
                 }
 
                 // Winter snow over every page: above it, under the bottom bar and the small player.
-                if (currentTab != CinedorTab.REELS && !homeCovered && !com.example.ui.screens.MusicPage.playing && !com.example.ui.components.CinedorAi.overlayOpen) com.example.ui.components.WinterSnowOverlay(plain = platform != null || recentOpen || actorHere)
+                if (currentTab != CinedorTab.REELS && !homeCovered && !com.example.ui.screens.MusicPage.playing && !com.example.ui.components.CinedorAi.overlayOpen) com.example.ui.components.WinterSnowOverlay(plain = platform != null || recentOpen || ultraOpen || actorHere)
 
                 // Premium 3D Sculpted 5-Tab Bottom Bar with Raised Domed-Glass Center "Shorts" Orb
                 if (!useNavRail && !com.example.ui.components.CinedorAi.isOpen && !com.example.ui.screens.MusicPage.open) {
@@ -1068,7 +1101,7 @@ fun CinedorMainShell() {
                         shortsThumbUrl = shortsThumbUrl,
                         onSelectDestination = { dest ->
                             // The open page's own icon: back to its top, or a refresh when already there.
-                            if (dest == activeDestination && platformOpen == null && !recentOpen && actorOpen == null &&
+                            if (dest == activeDestination && platformOpen == null && !recentOpen && !ultraOpen && actorOpen == null &&
                                 (dest == CinedorNavDestination.K_DRAMA || dest == CinedorNavDestination.C_DRAMA || dest == CinedorNavDestination.ANIME ||
                                     dest == CinedorNavDestination.TV || dest == CinedorNavDestination.ME && currentTab == CinedorTab.ME ||
                                     dest == CinedorNavDestination.HOME && homeState.selectedTab == "All")
@@ -1092,7 +1125,7 @@ fun CinedorMainShell() {
                             }
                             collectionSel = null
                             platformOpen = null
-                            recentOpen = false
+                            recentOpen = false; ultraOpen = false
                             actorOpen = null
                             exploreFromMe = false
                             // Home always opens on "For You" at the top, whichever tab (Movies, Series…) was open.
@@ -1166,7 +1199,7 @@ fun CinedorMainShell() {
         val miniAllowed = com.example.ui.components.MiniPlayer.allowed(selectedDetail) && shownItem?.item?.let { com.example.ui.components.MiniPlayer.allowed(it) } != false
         androidx.compose.runtime.SideEffect { com.example.ui.components.PipState.miniAllowed = miniAllowed && com.example.ui.account.MyControls.on("mini") }
         // Never two sounds at once: Shorts and Music close the mini player.
-        val otherSound = currentTab == CinedorTab.REELS || com.example.music.MusicPlayer.isPlaying || com.example.ui.screens.MusicPage.playing
+        val otherSound = currentTab == CinedorTab.REELS || com.example.music.MusicPlayer.isPlaying || com.example.ui.screens.MusicPage.playing || com.example.music.MusicStage.open != null
         LaunchedEffect(mini, otherSound) { if (mini && otherSound) viewModel.closeDetail() }
         // The poster preview plays its own video: the mini player waits meanwhile.
         val peeking = com.example.ui.components.PosterPeek.item != null
@@ -1241,7 +1274,21 @@ fun CinedorMainShell() {
             com.example.ui.components.WinterSnowOverlay(plain = true)
         }
     }
+    // A YouTube song, big or as a card over any page. Shorts and the poster preview have their own sound.
+    val otherVideo = currentTab == CinedorTab.REELS || com.example.ui.components.PosterPeek.item != null
+    LaunchedEffect(otherVideo) { if (otherVideo) com.example.music.MusicStage.close() }
+    val aiOpen = com.example.ui.components.CinedorAi.isOpen || com.example.ui.components.CinedorAi.overlayOpen
+    Box(Modifier.fillMaxSize().zIndex(1f)) {
+        val noMenu = selectedDetail != null && !com.example.ui.components.PipState.inAppMini || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600 && !com.example.ui.screens.MusicPage.open
+        com.example.music.MusicStageHost(bottom = if (noMenu) 14.dp else 112.dp, atTop = aiOpen)
+    }
+    androidx.compose.runtime.SideEffect { com.example.ui.screens.MusicPage.openFilm = openFilm }
     filmLookup?.let { com.example.ui.screens.FilmLookupSheet(it) { filmLookup = null } }
+    // Android's floating window with a free song.
+    if (com.example.ui.components.PipState.music && com.example.ui.components.PipState.inPip) {
+        LaunchedEffect(com.example.music.MusicPlayer.isPlaying) { com.example.ui.components.PipState.refresh?.invoke() }
+        com.example.music.MusicPlayer.current?.let { t -> Box(Modifier.fillMaxSize().zIndex(5f)) { com.example.ui.screens.MusicPipCard(t) } }
+    }
     // Long-press on a poster: the film plays in a pop-up card over the blurred screen.
     androidx.compose.runtime.SideEffect {
         com.example.ui.components.PosterPeek.streamsOf = { m ->
@@ -1264,7 +1311,7 @@ fun CinedorMainShell() {
             "player" in com.example.ui.components.AppGuide.spots -> com.example.ui.components.AppGuide.Page.PLAYER
             else -> com.example.ui.components.AppGuide.Page.TITLE
         }
-        platformOpen != null || recentOpen || actorOpen != null -> null
+        platformOpen != null || recentOpen || ultraOpen || actorOpen != null -> null
         currentTab == CinedorTab.HOME && homeState.selectedTab == "All" -> com.example.ui.components.AppGuide.Page.HOME
         currentTab == CinedorTab.TV -> com.example.ui.components.AppGuide.Page.TV
         currentTab == CinedorTab.ME -> com.example.ui.components.AppGuide.Page.ME

@@ -117,6 +117,19 @@ class FanCardTest {
         rule.onNodeWithText("CD 635 253").assertExists(); rule.onNodeWithTag("months_3").performClick(); settle(); rule.onNodeWithText("Pro, ৳150").assertExists(); shot("fc_pay.png")
         rule.onNodeWithTag("pay_to_code").performScrollTo().performClick(); settle(); rule.onNodeWithTag("code_field").assertExists(); shot("fc_code.png")
     }
+    /** A narrow phone with big letters: every word under the numbers is whole, on every plan. */
+    @Test @Config(qualifiers = "w360dp-h780dp-xxhdpi", fontScale = 1.15f) fun factsAreNeverCut() {
+        config(on); set(Account, "user", me); page(11)
+        listOf("basic", "pro", "promax", "lifetime").forEach { w ->
+            rule.onNodeWithTag("plan_$w").performScrollTo().performClick(); settle(); shot("fc_facts_$w.png")
+            listOf("where available", "downloads at once", if (w == "basic") "phone" else "phones").forEach { t ->
+                val l = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                rule.onNodeWithText(t).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(l)
+                val r = l.single(); val end = r.getLineEnd(r.lineCount - 1, true)
+                assertEquals("$w: $t", t.length, end); assertFalse("$w: $t ${r.size} ${r.multiParagraph.width}x${r.multiParagraph.height}", r.multiParagraph.didExceedMaxLines || (0 until r.lineCount).any { r.getLineRight(it) - r.getLineLeft(it) > r.size.width + 1 })
+            }
+        }
+    }
     @Test fun nothingForSaleWhileOff() { config("""{"login":{"enabled":true,"email":true},"plans":{"enabled":false}}"""); page(3); rule.onNodeWithTag("get_plan").assertDoesNotExist(); rule.onNodeWithTag("have_code").assertExists(); shot("fc_page_off.png") }
     private val Int.dp get() = androidx.compose.ui.unit.Dp(toFloat())
 }

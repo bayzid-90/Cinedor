@@ -97,6 +97,7 @@ import androidx.compose.material3.Surface
 import com.example.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -271,14 +272,20 @@ fun DetailPlayerScreen(
         initialValue = com.example.data.remote.TitleVersions.of(versionsItem),
         versionsItem.id, versionsItem.title
     ) { copiesFound = false; value = runCatching { onFindVersions(versionsItem) }.getOrDefault(value); copiesFound = true }
-    val versions = remember(versionsItem, titleDubs, foundCopies, state.selectedSeason) {
+    val allVersions = remember(versionsItem, titleDubs, foundCopies, state.selectedSeason) {
         com.example.data.remote.TitleVersions.merge(versionsItem, titleDubs, foundCopies, state.selectedSeason)
+    }
+    // Only the languages that have a video.
+    val videoNews by com.example.data.remote.VideoFirst.version.collectAsState()
+    val noVideo = com.example.ui.components.SoundPick.missing
+    val versions = remember(allVersions, videoNews, noVideo) {
+        com.example.ui.components.SoundPick.real(allVersions, versionsItem, com.example.data.remote.VideoFirst.closed, noVideo)
     }
     LaunchedEffect(versions) { onDubsShown(versions) }
     val versionLabels = remember(versions) { versions.map { com.example.data.remote.TitleVersions.versionLabel(it, versions) } }
 
     // Every copy that was found, not one per language as in the Dub list.
-    val copies = remember(versions, foundCopies) { (versions + foundCopies).distinctBy { it.source + ":" + it.id } }
+    val copies = remember(allVersions, foundCopies) { (allVersions + foundCopies).distinctBy { it.source + ":" + it.id } }
     val latestCopies by androidx.compose.runtime.rememberUpdatedState(copies)
     // The Download list waits (a little) until the other copies are found.
     val copyFiles: suspend (MediaItem, Int, Int) -> List<StreamOption> = { m, se, ep ->

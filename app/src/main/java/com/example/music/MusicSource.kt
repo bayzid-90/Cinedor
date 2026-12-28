@@ -19,6 +19,14 @@ val Track.youTubeId: String get() = streamUrl.removePrefix("yt:")
 
 enum class SongLang(val code: String, val label: String, val region: String) { BANGLA("bn", "Bangla", "BD"), HINDI("hi", "Hindi", "IN"), ENGLISH("en", "English", "US") }
 
+/** The words that find film songs; Hindi lists are full of them already. */
+internal val SongLang.filmWords: String get() = when (this) { SongLang.BANGLA -> "bangla movie song official"; SongLang.HINDI -> "hindi movie song official"; SongLang.ENGLISH -> "movie soundtrack song official video" }
+
+/** [colour] null: the theme's own. [free]: how it is looked for among the free songs. */
+enum class SongMood(val label: String, val word: String, val free: String, val colour: Long?) {
+    ROMANTIC("Romantic", "romantic", "love", null), SAD("Sad", "sad", "sad", 0xFF46609E), PARTY("Party", "party dance", "party", 0xFFE8702A), RAIN("Rain", "rain", "rain", 0xFF2B8A88)
+}
+
 /** A singer with a picture from TMDB. */
 data class Artist(val name: String, val photo: String)
 
@@ -63,6 +71,9 @@ object MusicSource {
         return (own + search(first + " song").filter { it.title.contains(first, true) || it.artist.contains(first, true) || it.full.contains(first, true) }).distinctBy { it.id }
     }
     suspend fun search(q: String) = list("/search?q=" + enc(q.trim().lowercase()), false) { YouTubeMusic.search(q) }
+    /** The same few questions for everybody, so the worker has the answers ready. */
+    suspend fun mood(m: SongMood, l: SongLang) = search("${l.label} ${m.word} song").let { all -> all.filterNot { COPY.containsMatchIn(it.full) }.ifEmpty { all } }
+    private val COPY = Regex("""slowed|reverb|lo-?fi|jukebox|mash-?up|karaoke|nonstop|non-stop|status|ringtone|8d audio|\bdj\b""", RegexOption.IGNORE_CASE)
     suspend fun playlist(id: String) = list("/playlist?id=" + enc(id), false) { YouTubeMusic.playlist(id) }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

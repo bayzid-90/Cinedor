@@ -45,6 +45,8 @@ object QualityLadder {
         val heard = playable.filter { it.url !in SilentStreams.urls }.ifEmpty { playable }
         val pool = preferAudio?.let { a -> heard.filter { it.audioLanguage == a }.ifEmpty { heard } } ?: heard
         val withValue = pool.map { it to valueOf(it) }
+        // "Auto" was playing: another Auto, else the usual quality; never the smallest one.
+        if (target <= 0) return withValue.firstOrNull { it.second <= 0 }?.first ?: pick(pool, 1080)
         val exact = withValue.firstOrNull { stepFor(it.second)?.value == target }
         if (exact != null) return exact.first
         val below = withValue.filter { it.second in 1 until target }.maxByOrNull { it.second }

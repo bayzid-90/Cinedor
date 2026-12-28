@@ -617,12 +617,14 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     rankNumber: Int? = null,
     /** Under the name: when it was added (else the day it came out), and on a series what came last. */
-    timed: Boolean = false
+    timed: Boolean = false,
+    /** "4K" / "2K" in the corner, on Cinedor Ultra. */
+    sharp: String = ""
 ) {
     // Each title gets its own card: when a list changes under the finger while it loads (new titles
     // come in, copies fold together), a tap that began on one poster never opens the one that took its place.
     androidx.compose.runtime.key(item.source, item.id, item.title) {
-        PosterCardContent(item, onClick, modifier, rankNumber, timed)
+        PosterCardContent(item, onClick, modifier, rankNumber, timed, sharp)
     }
 }
 
@@ -632,7 +634,8 @@ private fun PosterCardContent(
     onClick: () -> Unit,
     modifier: Modifier,
     rankNumber: Int?,
-    timed: Boolean
+    timed: Boolean,
+    sharp: String
 ) {
     val posterWidth = 106.dp
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -720,6 +723,13 @@ private fun PosterCardContent(
                             .padding(6.dp)
                     )
                 }
+                if (sharp.isNotBlank()) androidx.compose.material3.Text(
+                    text = sharp,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 13.sp),
+                    color = Color.White, maxLines = 1,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape).background(CinetorRed)
+                        .padding(horizontal = 8.dp, vertical = 2.dp).testTag("sharp_$sharp")
+                )
             }
             val (cleanTitle, tag) = remember(item.title) { splitTitleTag(item.title) }
             androidx.compose.material3.Text(

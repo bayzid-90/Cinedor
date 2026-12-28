@@ -1132,6 +1132,9 @@ internal fun CinedorPlayerControlsOverlay(
                     }
                     // Full screen: player buttons in one bar under the seek bar, with labels.
                     if (isFullscreen) {
+                    // A narrow phone, or one more button for the next episode: a little closer together, so no name is cut.
+                    val tight = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < if (onNextEpisode != null) 830 else 700
+                    androidx.compose.runtime.CompositionLocalProvider(LocalTightBar provides tight) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = if (isFullscreen) 6.dp else 2.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1190,7 +1193,10 @@ internal fun CinedorPlayerControlsOverlay(
                         if (streams.isNotEmpty() || audioTracks.isNotEmpty() || dubLanguages.size > 1) {
                             TopOverlayActionItem(
                                 icon = Icons.Rounded.Translate,
-                                label = "Audio",
+                                // The language that is heard; "Audio" while it isn't known.
+                                label = LinkLists.heard(audioTracks, selectedStream, dubLanguages, currentDub) ?: "Audio",
+                                name = "Audio",
+                                short = true,
                                 active = false,
                                 onClick = {
                                     interactionTick++
@@ -1240,6 +1246,7 @@ internal fun CinedorPlayerControlsOverlay(
                             showLabel = isFullscreen,
                             testTag = "player_fullscreen_button"
                         )
+                    }
                     }
                     }
                 }
@@ -1524,10 +1531,11 @@ internal fun CinedorPlayerControlsOverlay(
                                             onClick = {
                                                 openPanel = null
                                                 interactionTick++
+                                                // Inside the video first (at once), then a link that is here already, then a copy that has to be asked for.
                                                 if (!a.on) when {
-                                                    a.track != null -> onSelectTrack(a.track)
+                                                    a.track != null -> { SoundPick.language = a.name; onSelectTrack(a.track) }
+                                                    a.stream != null -> { SoundPick.language = a.name; onSelectStream(a.stream) }
                                                     a.dub != null -> onPickDub(a.dub)
-                                                    a.stream != null -> onSelectStream(a.stream)
                                                 }
                                             }
                                         )
@@ -1750,6 +1758,9 @@ internal fun CinedorPlayerControlsOverlay(
     }
 }
 
+/** The bar of the full screen on a phone too narrow for it. */
+private val LocalTightBar = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 private fun TopOverlayActionItem(
     icon: ImageVector,
@@ -1761,8 +1772,13 @@ private fun TopOverlayActionItem(
     round: Boolean = false,
     small: Boolean = false,
     expanded: Boolean? = null,
-    onBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null
+    onBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    /** What it is called when [label] is its value. */
+    name: String = label,
+    /** A long label ends in "…". */
+    short: Boolean = false
 ) {
+    val tight = LocalTightBar.current
     if (round) {
         Box(
             modifier = Modifier
@@ -1786,16 +1802,18 @@ private fun TopOverlayActionItem(
             .clip(RoundedCornerShape(12.dp))
             .background(if (open) Color.White.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = if (showLabel) 10.dp else 6.dp, vertical = 8.dp)
+            .padding(horizontal = if (showLabel && !tight) 10.dp else if (showLabel) 3.dp else 6.dp, vertical = 8.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(if (showLabel) 22.dp else 20.dp))
+        Icon(imageVector = icon, contentDescription = name, tint = tint, modifier = Modifier.size(if (showLabel && !tight) 22.dp else if (showLabel) 18.dp else 20.dp))
         if (showLabel) {
-            Spacer(Modifier.width(7.dp))
-            Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Spacer(Modifier.width(if (tight) 4.dp else 7.dp))
+            val size = if (tight) 11.5.sp else 13.sp
+            val most = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 5.2f).toDp() }
+            Text(label, color = tint, fontSize = size, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = if (short) Modifier.widthIn(max = most) else Modifier)
             if (expanded != null) {
-                Spacer(Modifier.width(3.dp))
+                Spacer(Modifier.width(if (tight) 0.dp else 3.dp))
                 Icon(
                     imageVector = if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                     contentDescription = null,

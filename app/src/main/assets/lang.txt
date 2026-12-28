@@ -661,3 +661,18 @@ This song does not play here right now.|यह गाना अभी यहा�
 If a song stops when the screen is off, set the battery to No restrictions.|स्क्रीन बंद होने पर गाना रुके तो बैटरी को No restrictions करें।|স্ক্রিন বন্ধ করলে গান থামলে ব্যাটারি No restrictions করে দিন।|إذا توقفت الأغنية عند إطفاء الشاشة، اجعل البطارية بلا قيود.|Si la chanson s'arrête écran éteint, réglez la batterie sur Sans restriction.|Jika lagu berhenti saat layar mati, atur baterai ke Tanpa batasan.|سکرین بند ہونے پر گانا رکے تو بیٹری کو No restrictions کریں۔
 Shuffle|शफ़ल|এলোমেলো|عشوائي|Aléatoire|Acak|شفل
 Repeat|दोहराएं|বারবার|تكرار|Répéter|Ulangi|دہرائیں
+Slow internet: smaller quality now|इंटरनेट धीमा है: अब छोटी क्वालिटी|নেট স্লো: এখন ছোট কোয়ালিটি|الإنترنت بطيء: جودة أقل الآن|Internet lent : qualité réduite|Internet lambat: kualitas lebih kecil|انٹرنیٹ سست ہے: اب کم کوالٹی
+Top 10|टॉप 10|সেরা 10|أفضل 10|Top 10|10 teratas|ٹاپ 10
+Mood|मूड|মুড|المزاج|Ambiance|Suasana|موڈ
+Romantic|रोमांटिक|রোমান্টিক|رومانسي|Romantique|Romantis|رومانوی
+Sad|उदास|মন খারাপ|حزين|Triste|Sedih|اداس
+Party|पार्टी|পার্টি|حفلة|Fête|Pesta|پارٹی
+Rain|बारिश|বৃষ্টি|مطر|Pluie|Hujan|بارش
+Play again|फिर सुनें|আবার শুনুন|استمع مجددًا|Réécouter|Putar lagi|دوبارہ سنیں
+Songs from films|फ़िल्मों के गाने|মুভির গান|أغانٍ من الأفلام|Chansons de films|Lagu dari film|فلموں کے گانے
+Film|फ़िल्म|মুভি|الفيلم|Film|Film|فلم
+Open the film|फ़िल्म खोलें|মুভি খুলুন|افتح الفيلم|Ouvrir le film|Buka film|فلم کھولیں
+More songs|और गाने|আরো গান|المزيد من الأغاني|Plus de chansons|Lagu lainnya|مزید گانے
+Sleep timer|स्लीप टाइमर|ঘুমের টাইমার|مؤقت النوم|Minuterie de sommeil|Timer tidur|سلیپ ٹائمر
+End of this song|इस गाने के बाद|এই গান শেষ হলে|نهاية هذه الأغنية|Fin de cette chanson|Setelah lagu ini|اس گانے کے بعد
+Small window|छोटी विंडो|ছোট জানালা|نافذة صغيرة|Petite fenêtre|Jendela kecil|چھوٹی ونڈو

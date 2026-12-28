@@ -1813,6 +1813,7 @@ class CinePulseViewModel(
         if (keepPlaying == null) {
             dubSwitchFrom = null
             shownDubs = emptyList()
+            com.example.ui.components.SoundPick.reset()
             // A new title opens as a full page (a language change goes on where it is).
             com.example.ui.components.PipState.inAppMini = false
         }
@@ -2047,11 +2048,16 @@ class CinePulseViewModel(
         .map { (_, same) -> same.first().copy(episodes = same.flatMap { it.episodes }.distinctBy { it.episode }.sortedBy { it.episode }) }
         .sortedBy { if (it.seasonNumber <= 0) Int.MAX_VALUE else it.seasonNumber })
 
-    private val warmer = LinkWarmer(viewModelScope) { m, movie, se, ep ->
+    private val warmer = LinkWarmer(viewModelScope, calm = { com.example.ui.components.PlayCalm.wait() }) { m, movie, se, ep ->
         apiClient.getStreams(item = m, isMovie = movie, season = se, episode = ep, lang = preferences.value.language.forServers, fast = true)
             // The very next episode: its lists of pieces too, so it starts at once.
             .first.let { l ->
                 val now = _detailState.value
+                // MovieBox names languages it has no video for: those leave the lists.
+                val sound = com.example.ui.components.SoundPick
+                val want = com.example.data.remote.TitleVersions.languageOf(m)
+                if (com.example.data.remote.TitleVersions.serverOf(m) == 1 && l.isNotEmpty() && now.selectedItem?.let { it.id != m.id || it.source != m.source } == true && shownDubs.any { it.id == m.id && it.source == m.source } &&
+                    sound.link(l, want, now.selectedStream, m) == null) sound.missing = sound.missing + sound.keyOf(m)
                 if (!movie && m.id == now.selectedItem?.id && (se == now.selectedSeason && ep == now.selectedEpisode + 1 || se == now.selectedSeason + 1 && ep == 1))
                     com.example.ui.components.PremiumAccess.preferred(l)?.let { com.example.data.remote.PlaylistWarmer.warm(it) }
             }
@@ -2133,6 +2139,7 @@ class CinePulseViewModel(
         streamJob?.cancel()
         // The one being got ready is the one picked: its links are waited for. Any other stops, so the net is free.
         val ready = warmer.take(item, season, episode)
+        com.example.ui.components.PlayCalm.start()
         streamJob = viewModelScope.launch {
             _detailState.update { it.copy(isStreamLoading = true, streamError = null) }
             try {
@@ -2167,21 +2174,32 @@ class CinePulseViewModel(
                 // A dub switch: the language picked from the Audio menu now takes over the player.
                 val switching = dubSwitchFrom?.takeIf { _detailState.value.selectedItem?.id == item.id }
                 if (switching != null) {
+                    val want = dubWanted
+                    val sound = com.example.ui.components.SoundPick
+                    val old = switching.selectedStream
+                    var pick = sound.link(resolvedStreams, want, old, item)
+                    var all = resolvedStreams
+                    if (pick == null) {
+                        // The quick look brought other languages only: every server is asked before giving up.
+                        val full = runCatching { apiClient.getStreams(item = item, isMovie = isMovie, season = season, episode = episode, lang = lang).first }
+                            .onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
+                        all = (full + resolvedStreams).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } }
+                        pick = sound.link(all, want, old, item)
+                    }
                     dubSwitchFrom = null
-                    if (resolvedStreams.isEmpty()) {
+                    if (pick == null) {
+                        sound.missing = sound.missing + sound.keyOf(item)
                         // That language has no video right now: the one playing simply goes on.
                         detailJob?.cancel()
                         _detailState.value = switching
                         _toastMessage.value = "This language isn't available right now"
                         return@launch
                     }
-                    val p = switching.selectedStream
-                    val pick = p?.let { com.example.ui.components.QualityLadder.pick(com.example.data.remote.QualityPlan.toWatch(resolvedStreams), com.example.ui.components.QualityLadder.valueOf(it)) }
-                        ?.takeIf { !com.example.ui.components.PremiumAccess.isLocked(it) }
+                    sound.language = want
                     _detailState.update {
                         it.copy(
-                            streams = resolvedStreams,
-                            selectedStream = pick ?: com.example.ui.components.PremiumAccess.preferred(resolvedStreams),
+                            streams = all,
+                            selectedStream = pick,
                             failedStreamUrls = emptySet(),
                             captions = captions,
                             selectedCaption = null,
@@ -2234,6 +2252,7 @@ class CinePulseViewModel(
                 }
                 // The other server's qualities join the list while the video is already playing.
                 if (resolvedStreams.isNotEmpty() && !forceRefresh) launch {
+                    com.example.ui.components.PlayCalm.wait()
                     val full = runCatching {
                         apiClient.getStreams(item = item, isMovie = isMovie, season = season, episode = episode, lang = lang)
                     }.getOrNull() ?: return@launch
@@ -2359,6 +2378,8 @@ class CinePulseViewModel(
 
     /** The player state before a dub switch, kept until the new language's video is ready. */
     private var dubSwitchFrom: DetailUiState? = null
+    /** The language picked for it. */
+    private var dubWanted = ""
 
     /** True once, right after a dub switch (so changing the language shows no full-screen ad). */
     private var dubSwitchAdSkip = false
@@ -2374,6 +2395,7 @@ class CinePulseViewModel(
         val playing = cur.selectedItem ?: return
         if (playing.id == version.id && playing.source == version.source) return
         dubSwitchAdSkip = true
+        dubWanted = com.example.data.remote.TitleVersions.languageOf(version)
         dubSwitchFrom = cur.takeIf { it.selectedStream != null }
         openMediaDetail(
             version,
@@ -2382,6 +2404,8 @@ class CinePulseViewModel(
             resumeMs = livePositionMs,
             keepPlaying = dubSwitchFrom
         )
+        // Picked before anything played: its video begins in that language.
+        if (dubSwitchFrom == null) com.example.ui.components.SoundPick.language = dubWanted
     }
 
     fun onPlaybackProgress(positionMs: Long, durationMs: Long) {

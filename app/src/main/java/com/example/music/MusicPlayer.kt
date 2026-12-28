@@ -61,7 +61,7 @@ object MusicPlayer {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         p.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing; if (playing) MusicStage.close() }
             override fun onPlaybackStateChanged(state: Int) {
                 isBuffering = state == Player.STATE_BUFFERING
                 if (p.duration > 0) durationMs = p.duration
@@ -71,6 +71,9 @@ object MusicPlayer {
                 index = p.currentMediaItemIndex
                 durationMs = 0L
                 current?.let { t -> appContext?.let { MusicLibrary.played(it, t) } }
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) SleepTimer.songEnded()
             }
             override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
                 error = "This song does not play here right now."
@@ -112,6 +115,7 @@ object MusicPlayer {
         ensureService(context)
         queue = list
         index = start.coerceIn(0, list.lastIndex)
+        p.pauseAtEndOfMediaItems = SleepTimer.picked == SleepTimer.SONG
         p.setMediaItems(list.map { it.toItem() }, index, 0L)
         p.prepare()
         p.play()
@@ -121,6 +125,17 @@ object MusicPlayer {
     fun toggle() { player?.let { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } } }
     fun next() { player?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() } }
     fun previous() { player?.let { if (it.currentPosition > 4_000 || !it.hasPreviousMediaItem()) it.seekTo(0) else it.seekToPreviousMediaItem() } }
+    /** Another song of the list that is on. */
+    fun jump(i: Int) { player?.let { if (i in 0 until it.mediaItemCount) { it.seekTo(i, 0L); it.play() } } }
+    /** What comes after this song, in the order it will really play. */
+    fun upNext(): List<Int> {
+        val p = player ?: return emptyList(); val line = p.currentTimeline
+        if (line.isEmpty) return emptyList()
+        val out = mutableListOf<Int>(); var i = p.currentMediaItemIndex
+        while (out.size < 60) { i = line.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, p.shuffleModeEnabled); if (i == C.INDEX_UNSET) break; out += i }
+        return out
+    }
+    internal fun stopAfterThis(on: Boolean) { player?.pauseAtEndOfMediaItems = on }
     fun seekTo(ms: Long) { player?.seekTo(ms); positionMs = ms }
     fun toggleShuffle() { player?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
     fun cycleRepeat() {
@@ -137,7 +152,9 @@ object MusicPlayer {
     fun tick() { player?.let { positionMs = it.currentPosition.coerceAtLeast(0L); if (it.duration > 0) durationMs = it.duration } }
 
     /** A movie started: stop the music so both don't play at once. */
-    fun pauseForVideo() { player?.takeIf { it.isPlaying }?.pause() }
+    fun pauseForVideo() { MusicStage.close(); pauseFree() }
+    /** A YouTube song begins. */
+    fun pauseFree() { player?.takeIf { it.playWhenReady }?.pause() }
 
     fun stop() {
         player?.stop()

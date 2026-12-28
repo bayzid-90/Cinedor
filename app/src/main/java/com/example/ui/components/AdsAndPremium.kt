@@ -87,13 +87,28 @@ object PremiumAccess {
             .minByOrNull { it.playRank!! }?.let { return it }
         // The film's own sound always plays first; dubs are picked from the Audio menu.
         val list = AudioLangs.originalFirst(plan.toWatch(all)) { downloadLangOf(it) }
-        if (list.isEmpty() || unlocked) return list.firstOrNull()
+        if (list.isEmpty()) return null
+        if (com.example.data.remote.MultiNet.onMobile()) return quickest(list)
+        if (unlocked) return list.first()
         val allowed = list.filter { val v = QualityLadder.valueOf(it); v in 1..maxQuality }
         if (allowed.isNotEmpty()) {
             return allowed.maxByOrNull { QualityLadder.valueOf(it) }
         }
         // Nothing at or below the limit exists: play the lowest one so the video still works.
         return list.filter { QualityLadder.valueOf(it) > 0 }.minByOrNull { QualityLadder.valueOf(it) } ?: list.first()
+    }
+
+    /**
+     * What starts soonest: a link that adapts by itself, else on mobile data a file of 720p or less and
+     * elsewhere the best one the user may watch.
+     */
+    fun quickest(list: List<com.example.data.model.StreamOption>, mobile: Boolean = com.example.data.remote.MultiNet.onMobile()): com.example.data.model.StreamOption? {
+        val plan = com.example.data.remote.QualityPlan
+        val files = list.filter { plan.watch(it) == com.example.data.remote.QualityPlan.Watch.PLAYER }.ifEmpty { list }
+        files.firstOrNull { QualityLadder.valueOf(it) <= 0 && it.format.equals("HLS", true) }?.let { return it }
+        val top = if (mobile) minOf(720, maxQuality) else maxQuality
+        return files.filter { QualityLadder.valueOf(it) in 1..top }.maxByOrNull { QualityLadder.valueOf(it) }
+            ?: files.filter { QualityLadder.valueOf(it) > 0 }.minByOrNull { QualityLadder.valueOf(it) } ?: files.firstOrNull()
     }
 
     /** Opens the Premium page (used when a locked quality is tapped). */

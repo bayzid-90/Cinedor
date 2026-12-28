@@ -168,7 +168,8 @@ fun HomeScreen(
     onOpenLiveTv: () -> Unit = {},
     modifier: Modifier = Modifier,
     onOpenPlatform: (String) -> Unit = {},
-    onOpenRecent: () -> Unit = {}
+    onOpenRecent: () -> Unit = {},
+    onOpenUltra: () -> Unit = {}
 ) {
     val watchlistIds = watchlist.map { it.contentId }.toSet() + watchlist.map { it.id }.toSet()
     val reminderIds = reminders.map { it.contentId }.toSet() + reminders.map { it.id }.toSet()
@@ -706,6 +707,23 @@ fun HomeScreen(
                                     }
                                     Spacer(modifier = Modifier.height(18.dp))
                                 }
+                            }
+
+                            // Cinedor Ultra: the titles with a 2K or 4K video, right under Recently Added.
+                            val ultra = com.example.ui.components.RemoteConsole.rawJson.let { com.example.data.remote.Ultra.row() }
+                            if (ultra.isNotEmpty()) item(key = "cinedor_ultra") {
+                                SectionHeaderRow(title = "Cinedor Ultra", actionLabel = "All", onActionClick = onOpenUltra)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                LazyRow(
+                                    modifier = Modifier.testTag("ultra_row"),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(ultra, key = { "ultra_" + it.source + it.id }) { item ->
+                                        PosterCard(item = item, onClick = { onOpenMedia(item) }, sharp = item.qualityBadge)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(18.dp))
                             }
 
                             // Every title sorted into its language automatically (বাংলা, Hindi, English…)

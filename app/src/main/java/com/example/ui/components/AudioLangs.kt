@@ -51,6 +51,9 @@ object AudioLangs {
         return clean.ifBlank { raw.trim() }.replaceFirstChar { it.uppercase() }
     }
 
+    /** False for "Track 1" and the like. */
+    fun isLanguage(name: String): Boolean = name == "Original" || names.any { it.first == name }
+
     /** Languages films are usually dubbed into here. */
     private val dubLangs = setOf("Hindi", "Tamil", "Telugu", "Bangla", "Malayalam", "Kannada", "Urdu")
 

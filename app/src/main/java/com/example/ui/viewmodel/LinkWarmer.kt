@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
  * episode, the ones around it, and the other languages of this one. One at a time, so the video
  * that is playing keeps the net. [fetch] keeps the links in the stream cache.
  */
-class LinkWarmer(private val scope: CoroutineScope, private val fetch: suspend (MediaItem, Boolean, Int, Int) -> Unit) {
+class LinkWarmer(private val scope: CoroutineScope, private val calm: suspend () -> Unit = {}, private val fetch: suspend (MediaItem, Boolean, Int, Int) -> Unit) {
     data class Pick(val source: String, val id: String, val season: Int, val episode: Int)
 
     private class Run { @Volatile var stop = false; @Volatile var pick: Pick? = null; @Volatile var one: Job? = null; var all: Job? = null }
@@ -32,6 +32,7 @@ class LinkWarmer(private val scope: CoroutineScope, private val fetch: suspend (
                 one.join()
             }
             delay(START_MS)
+            calm()
             if (!isMovie) for ((i, p) in nearby.withIndex()) { get(item, p.first, p.second); if (i == 0) delay(GAP_MS) }
             // The other languages are found a few seconds after the page opens.
             var waited = 0

@@ -381,6 +381,7 @@ object ConsoleSource {
         }
         TitleEdits.update(root.optJSONObject("titleEdits"))
         Waiting.update(root.optJSONObject("waiting"))
+        Ultra.update(root.optJSONObject("ultra"))
         QualityPlan.update(root.optJSONObject("quality"))
         return ConsoleConfig(
             login = root.optJSONObject("login").let { o ->

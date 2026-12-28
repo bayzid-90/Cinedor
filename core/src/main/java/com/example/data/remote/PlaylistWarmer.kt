@@ -17,11 +17,59 @@ object PlaylistWarmer {
     class Page(val body: ByteArray, val url: String, val at: Long = System.currentTimeMillis())
 
     private const val KEEP_MS = 10 * 60_000L
-    private const val MOST = 9
+    private const val MOST = 14
     private const val MAX_BYTES = 4L * 1024 * 1024
     private val pages = ConcurrentHashMap<String, Future<Page?>>()
     private val order = java.util.concurrent.ConcurrentLinkedQueue<String>()
     private val pool = Executors.newFixedThreadPool(3) { r -> Thread(r, "playlists").apply { isDaemon = true } }
+
+    /** What a size really needs, read from its index: the list itself often says far less. */
+    class Sizes(val bitrates: Map<Int, Int>, val pieceSeconds: Double)
+    private val real = ConcurrentHashMap<String, Sizes>()
+
+    /** The real numbers of an "Auto" video by the bitrate its list gives; what isn't read yet is missing. */
+    fun sizesOf(url: String): Sizes? = real[url]
+
+    /** The bitrate (bits a second) nine of ten pieces stay under, and the usual length of a piece; null = the index has no sizes. */
+    fun measure(index: String): Pair<Int, Double>? {
+        val lengths = ArrayList<Double>(); val rates = ArrayList<Double>()
+        var seconds = 0.0
+        index.lineSequence().forEach { l ->
+            if (l.startsWith("#EXTINF:")) { seconds = l.substring(8).substringBefore(',').trim().toDoubleOrNull() ?: 0.0; if (seconds > 0) lengths += seconds }
+            else if (l.startsWith("#EXT-X-BYTERANGE:") && seconds > 1) l.substring(17).substringBefore('@').trim().toLongOrNull()?.let { rates += it * 8 / seconds }
+        }
+        if (lengths.isEmpty() || rates.size < 3) return null
+        rates.sort(); lengths.sort()
+        return rates[(rates.size * 9 / 10).coerceAtMost(rates.lastIndex)].toInt() to lengths[lengths.size / 2]
+    }
+
+    private fun learn(master: String, bandwidth: Int, page: Page) {
+        val (rate, seconds) = measure(String(page.body)) ?: return
+        synchronized(real) {
+            if (real.size > 40) real.clear()
+            val old = real[master]
+            real[master] = Sizes(old?.bitrates.orEmpty() + (bandwidth to rate), old?.pieceSeconds ?: seconds)
+        }
+    }
+
+    /** The indexes of the bigger sizes, once the video runs: climbing then costs nothing, and their real needs are known. */
+    fun warmRest(o: StreamOption) {
+        if (!fits(o)) return
+        val f = pages[o.url] ?: return
+        val master = runCatching { if (f.isDone) f.get() else null }.getOrNull() ?: return
+        sizes(String(master.body)).drop(1).take(3).forEach { (bw, uri) ->
+            master.url.toHttpUrlOrNull()?.resolve(uri)?.toString()?.let { start(it, o) { p -> learn(o.url, bw, p); p } }
+        }
+    }
+
+    /** Bandwidth and address of each size, in the list's order. */
+    private fun sizes(master: String): List<Pair<Int, String>> {
+        val lines = master.lines()
+        return lines.indices.filter { lines[it].startsWith("#EXT-X-STREAM-INF") }.mapNotNull { i ->
+            val uri = lines.drop(i + 1).firstOrNull { it.isNotBlank() && !it.startsWith("#") }?.trim() ?: return@mapNotNull null
+            (Regex("[:,]BANDWIDTH=(\\d+)").find(lines[i])?.groupValues?.get(1)?.toIntOrNull() ?: 0) to uri
+        }
+    }
 
     /** Which of these sounds is the film's own (set by the app; -1 = can't be told). */
     @Volatile var originalAudio: (List<String>) -> Int = { -1 }
@@ -36,7 +84,7 @@ object PlaylistWarmer {
             val text = String(page.body)
             if (!text.contains("#EXT-X-STREAM-INF")) return@start page
             val sorted = originalSound(smallFirst(text), originalAudio)
-            firstUrl(sorted, page.url)?.let { start(it, o) { p -> p } }
+            firstUrl(sorted, page.url)?.let { u -> val bw = sizes(sorted).firstOrNull()?.first ?: 0; start(u, o) { p -> learn(o.url, bw, p); p } }
             soundUrl(sorted, page.url)?.let { start(it, o) { p -> p } }
             Page(sorted.toByteArray(), page.url)
         }

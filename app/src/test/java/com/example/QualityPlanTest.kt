@@ -40,7 +40,9 @@ class QualityPlanTest {
     private fun mark(item: MediaItem = film(), list: List<StreamOption> = links, movie: Boolean = true, s: Int = 0, e: Int = 0) =
         QualityPlan.mark(item, movie, s, e, list)
 
+    @org.junit.Before fun onWifi() { com.example.data.remote.MultiNet.pretend = false }
     @After fun clear() {
+        com.example.data.remote.MultiNet.pretend = null
         ConsoleSource.parse("{}")
         ConsoleSource.cacheDir = null
         // The Premium lock of one test doesn't reach the next.

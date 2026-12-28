@@ -390,6 +390,20 @@ private fun describePlaybackError(error: PlaybackException): Triple<String, Stri
     }
 }
 
+/** How long the wheel may turn before something lighter is tried. */
+private const val WAIT_MS = 12_000L
+
+/** Counts the bytes a video has brought. */
+@OptIn(UnstableApi::class)
+internal class ByteCount : androidx.media3.datasource.TransferListener {
+    @Volatile var total = 0L
+        private set
+    override fun onTransferInitializing(source: DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) = Unit
+    override fun onTransferStart(source: DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) = Unit
+    @Synchronized override fun onBytesTransferred(source: DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean, bytesTransferred: Int) { total += bytesTransferred }
+    override fun onTransferEnd(source: DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) = Unit
+}
+
 /** A Server 4 file link (download only: see [CinePulseVideoPlayer]). */
 internal fun isServer4File(s: StreamOption): Boolean =
     QualityLadder.serverOf(s) == 4 && !s.format.equals(com.example.data.remote.Server4Client.FORMAT_PAGE, true)
@@ -513,9 +527,6 @@ fun CinePulseVideoPlayer(
         pinchScale = 1f
     }
     var audioTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
-    // Files with two sounds (e.g. Hindi + English): start on the film's own sound once. If the viewer
-    // then picks another sound, it is left alone, also after a quality change.
-    var originalAudioPicked by remember { mutableStateOf(false) }
     var textTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
     var videoTrackOptions by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
     // Another link starts on Auto again.
@@ -535,6 +546,8 @@ fun CinePulseVideoPlayer(
     val isWebViewMode = activeProfile.engine == TransportEngine.CHROMIUM_WEBVIEW
     val effectiveCaption = if (captionBypassed) null else caption
 
+    /** Counts what arrives, to tell a slow internet from a link that gives nothing. */
+    val arrived = remember { ByteCount() }
     val exoPlayer = remember(stream.url, effectiveCaption?.url, profileIndex, retryNonce, isWebViewMode) {
         if (isWebViewMode) {
             null
@@ -590,7 +603,7 @@ fun CinePulseVideoPlayer(
             // The first try of an "Auto" video reads its lists from what was fetched ahead (see PlaylistWarmer).
             val warmed = profileIndex == 0 && retryNonce == 0 && com.example.data.remote.PlaylistWarmer.fits(stream)
             if (warmed) com.example.data.remote.PlaylistWarmer.warm(stream)
-            val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, if (warmed) WarmPlaylistSource.Factory(dataSourceFactory) else dataSourceFactory))
+            val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, if (warmed) WarmPlaylistSource.Factory(dataSourceFactory) else dataSourceFactory).setTransferListener(arrived))
                 .setLoadErrorHandlingPolicy(CinedorLoadErrorHandlingPolicy())
             // Smooth playback: start after ~1.5 s of video, keep up to 2 minutes ahead, and after a stall
             // wait for 3 s of video so it doesn't stop again right away.
@@ -615,7 +628,7 @@ fun CinePulseVideoPlayer(
                 .build()
 
             ExoPlayer.Builder(context)
-                .apply { if (warmed) QuickStartPlayer.setUp(this, context) }
+                .apply { if (warmed) QuickStartPlayer.setUp(this, context, stream.url) }
                 .setMediaSourceFactory(mediaSourceFactory)
                 .setLoadControl(fastLoadControl)
                 .build()
@@ -687,6 +700,8 @@ fun CinePulseVideoPlayer(
             return@DisposableEffect onDispose { }
         }
         val stallTimes = ArrayDeque<Long>()
+        // Files with several sounds: each new video starts once in the language the viewer picked, else in the film's own.
+        var soundSet = false
         var returnedAt = 0L
         var wasReady = false
         // Loading right after a skip (±10 s, double-tap or dragging the bar) is not slow internet,
@@ -840,15 +855,16 @@ fun CinePulseVideoPlayer(
                         if (isAudio) audio.add(opt) else text.add(opt)
                     }
                 }
-                if (!originalAudioPicked && audio.size >= 2) {
-                    originalAudioPicked = true
+                if (!soundSet && audio.size >= 2) {
+                    soundSet = true
                     val names = audio.map { o ->
                         val f = tracks.groups[o.groupIndex].getTrackFormat(o.trackIndex)
                         listOfNotNull(f.label, f.language?.takeIf { it != "und" }?.let { l ->
                             runCatching { java.util.Locale.forLanguageTag(l).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
                         }).joinToString(" ")
                     }
-                    val i = soundFirst.firstNotNullOfOrNull { want ->
+                    val picked = SoundPick.language.takeIf { it.isNotBlank() && soundFirst.isEmpty() }?.let { want -> names.indexOfFirst { it.isNotBlank() && AudioLangs.canonical(it) == want }.takeIf { it >= 0 } }
+                    val i = picked ?: soundFirst.firstNotNullOfOrNull { want ->
                         val name = java.util.Locale.forLanguageTag(want).getDisplayLanguage(java.util.Locale.ENGLISH)
                         names.indexOfFirst { it.contains(name, true) || (want == "bn" && it.contains("Bengali", true)) }.takeIf { it >= 0 }
                     } ?: AudioLangs.originalIndex(names)
@@ -1017,6 +1033,48 @@ fun CinePulseVideoPlayer(
         }
     }
 
+    // Another copy was picked that is this very video: only its sound changes.
+    LaunchedEffect(exoPlayer, SoundPick.language) {
+        val want = SoundPick.language
+        if (exoPlayer == null || want.isBlank() || soundFirst.isNotEmpty()) return@LaunchedEffect
+        val t = audioTrackOptions.takeIf { it.size > 1 } ?: return@LaunchedEffect
+        val o = t.firstOrNull { AudioLangs.canonical(it.label) == want } ?: return@LaunchedEffect
+        val group = exoPlayer.currentTracks.groups.getOrNull(o.groupIndex)?.takeIf { it.type == C.TRACK_TYPE_AUDIO && o.trackIndex < it.length } ?: return@LaunchedEffect
+        if (!group.isTrackSelected(o.trackIndex)) exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, o.trackIndex)).build()
+    }
+
+    // The wheel never turns for ever: a file too big for the internet gives way to a smaller one, a link that
+    // sends nothing to another server's. (Twice at most for a video, so a very weak internet isn't sent round and round.)
+    val moves = remember(title) { intArrayOf(0) }
+    LaunchedEffect(exoPlayer) {
+        if (exoPlayer == null || stream.label.contains("Live", ignoreCase = true)) return@LaunchedEffect
+        var since = 0L; var bytes = 0L
+        while (moves[0] < 2) {
+            delay(500)
+            if (exoPlayer.playbackState != Player.STATE_BUFFERING || !exoPlayer.playWhenReady || !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+                !com.example.data.remote.NetworkErrors.isOnline(context)) { since = 0L; continue }
+            if (since == 0L) { since = System.currentTimeMillis(); bytes = arrived.total; continue }
+            if (System.currentTimeMillis() - since < WAIT_MS) continue
+            val got = arrived.total - bytes
+            since = 0L
+            val lighter = StuckVideo.lighter(streams, stream)
+            if (lighter != null) {
+                moves[0]++
+                com.example.i18n.Toast.makeText(context, "Slow internet: smaller quality now", com.example.i18n.Toast.LENGTH_SHORT).show()
+                onSelectStream(lighter)
+                return@LaunchedEffect
+            }
+            if (got < 32 * 1024) { moves[0]++; if (latestOnStreamExhausted(stream, null)) return@LaunchedEffect }
+        }
+    }
+    // Once it runs, the lists of the bigger sizes are read, with what they really need.
+    LaunchedEffect(exoPlayer) {
+        if (exoPlayer == null || bare || !com.example.data.remote.PlaylistWarmer.fits(stream)) return@LaunchedEffect
+        PlayCalm.wait()
+        com.example.data.remote.PlaylistWarmer.warmRest(stream)
+    }
+
     // Smooth 250ms timeline ticker for custom Compose seekbar + 10s watch-history persistence
     LaunchedEffect(exoPlayer) {
         if (exoPlayer == null) return@LaunchedEffect
@@ -1029,6 +1087,7 @@ fun CinePulseVideoPlayer(
             bufferedPositionMs = buf
             if (dur > 0L) durationMs = dur
             if (pos > 0L) preservedPositionMs = pos
+            PlayCalm.report(exoPlayer.playbackState == Player.STATE_READY, buf - pos)
 
             val now = System.currentTimeMillis()
             if (exoPlayer.isPlaying && dur > 0L && now - lastSavedAtMs >= 10_000L) {

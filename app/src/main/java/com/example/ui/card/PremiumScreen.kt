@@ -144,7 +144,7 @@ fun PremiumScreen(posters: List<String>, onBack: () -> Unit, bottom: Dp = 24.dp)
                     else -> "৳${priceOf(shown, cfg)} a month"
                 }, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, modifier = Modifier.testTag("plan_price")
             )
-            if (shown != Plan.FREE) Row(Modifier.padding(horizontal = 18.dp).padding(top = 22.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (shown != Plan.FREE) Row(Modifier.padding(horizontal = 18.dp).padding(top = 22.dp).fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Fact(if (shown.quality == 1440) "2K" else "4K", "where available"); Rule()
                 Fact("${shown.downloads}", "downloads at once"); Rule()
                 Fact("${shown.phones}", if (shown.phones == 1) "phone" else "phones")
@@ -230,7 +230,8 @@ private fun Orb(film: String?, metal: Color) {
 @Composable
 private fun RowScope.Fact(big: String, small: String) = Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
     Text(big, color = Color.White, style = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 25.sp))
-    Text(small, color = Color.White.copy(alpha = 0.72f), fontSize = 12.5.sp, maxLines = 1)
+    // On a narrow phone or with big letters it goes on in a second line, never cut.
+    Text(small, color = Color.White.copy(alpha = 0.72f), fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 2, textAlign = TextAlign.Center, style = androidx.compose.material3.LocalTextStyle.current.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), modifier = Modifier.padding(horizontal = 4.dp))
 }
 
 @Composable

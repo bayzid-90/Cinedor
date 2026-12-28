@@ -190,3 +190,49 @@ internal fun recentSections(all: List<MediaItem>, kind: String, now: Long = Syst
         .let { times -> once.zip(times) }.sortedByDescending { it.second }
         .groupBy({ AddedTime.section(it.second, now) }, { it.first }).toList()
 }
+
+/** Cinedor Ultra: every title with a 2K or 4K video, the newest first. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UltraScreen(onSearch: () -> Unit, onOpenMedia: (MediaItem) -> Unit, onBack: () -> Unit) {
+    val settings = com.example.ui.components.RemoteConsole.rawJson
+    var kind by rememberSaveable { mutableStateOf("All") }
+    var all by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var again by remember { mutableIntStateOf(0) }
+    var pulled by remember { mutableStateOf(false) }
+    val grid = rememberLazyGridState()
+    LaunchedEffect(settings, again) { all = com.example.data.remote.Ultra.all(force = again > 0); pulled = false }
+    LaunchedEffect(kind) { grid.scrollToItem(0) }
+    fun of(k: String) = all.orEmpty().filter { m -> when (k) { "4K", "2K" -> m.qualityBadge == k; "Movies" -> !m.isSeriesLike; "Series" -> m.isSeriesLike; else -> true } }
+    // Only the chips that lead somewhere.
+    val kinds = remember(all) { listOf("All", "4K", "2K", "Movies", "Series").filter { it == "All" || of(it).isNotEmpty() } }
+    LaunchedEffect(kinds) { if (all != null && kind !in kinds) kind = "All" }
+    val shown = remember(all, kind) { of(kind) }
+
+    OverPage("Cinedor Ultra", "ultra_screen", onBack, onSearch) {
+        if (kinds.size > 1) Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) { kinds.forEach { k -> PageChip(k, k == kind) { kind = k } } }
+        PullToRefreshBox(isRefreshing = pulled, onRefresh = { pulled = true; again++ }, modifier = Modifier.fillMaxSize()) {
+            LazyVerticalGrid(
+                state = grid,
+                columns = GridCells.Adaptive(106.dp),
+                modifier = Modifier.fillMaxSize().testTag("ultra_titles"),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 120.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(shown, key = { "${it.source}:${it.id}" }) { m ->
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { PosterCard(item = m, onClick = { onOpenMedia(m) }, sharp = m.qualityBadge) }
+                }
+                if (shown.isEmpty()) item(key = "end", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                        if (all == null) CircularProgressIndicator(color = CinetorRed, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                        else Text("Nothing here yet", color = TextSecondary, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+}

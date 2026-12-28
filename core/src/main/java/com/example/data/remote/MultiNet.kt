@@ -62,6 +62,11 @@ object MultiNet : Interceptor {
         }
     }
 
+    /** True while the phone is on mobile data (false also when that can't be told). */
+    fun onMobile(): Boolean = pretend ?: runCatching { activeIsWifi() == false }.getOrDefault(false)
+    /** For tests. */
+    @Volatile var pretend: Boolean? = null
+
     /** The network that is NOT the default one (mobile data when on Wi-Fi, and the reverse). */
     private fun otherNetwork(): Network? = when (activeIsWifi()) {
         true -> cellular

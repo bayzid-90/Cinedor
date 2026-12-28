@@ -163,6 +163,10 @@ object PipState {
     var videoPlaying by mutableStateOf(false)
     /** True while the activity is shown in picture-in-picture. */
     var inPip by mutableStateOf(false)
+    /** The floating window shows a free song, not a video. */
+    var music by mutableStateOf(false)
+    /** Set by the activity: the buttons of the floating window are made anew. */
+    var refresh: (() -> Unit)? = null
     /** True while the player is a small floating window inside the app. */
     var inAppMini by mutableStateOf(false)
     /** Set by the player so the PiP button can request PiP. */

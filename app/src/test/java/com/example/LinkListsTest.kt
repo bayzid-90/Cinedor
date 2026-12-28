@@ -103,5 +103,14 @@ class LinkListsTest {
         assertEquals(1, LinkLists.sounds(emptyList(), listOf(playing), playing, emptyList(), "").size)
     }
 
+    @Test fun theLanguageThatIsHeard() {
+        fun t(l: String, on: Boolean) = PlayerTrackOption(l, l, true, on, 0, 0)
+        val none = emptyList<String>(); val dubs = listOf("Original", "Hindi", "Bangla")
+        assertEquals("Bangla", LinkLists.heard(emptyList(), f("1080p", 1, "Bangla"), none, "")); assertEquals("Hindi", LinkLists.heard(listOf(t("Hindi", true), t("English", false)), f("1080p", 1, "Hindi + English"), dubs, "Original"))
+        assertNull("Not told yet", LinkLists.heard(emptyList(), f("1080p", 1, "Hindi + English"), dubs, "Original")); assertNull(LinkLists.heard(emptyList(), f("1080p", 1, ""), none, "Original"))
+        assertNull(LinkLists.heard(listOf(t("Track 1", true), t("Track 2", false)), f("1080p", 1, "Dual Audio"), none, "")); assertEquals("Bangla", LinkLists.heard(emptyList(), f("1080p", 1, ""), dubs, "Bangla"))
+        assertEquals("Portuguese", LinkLists.heard(emptyList(), f("1080p", 1, "Brazilian Portuguese"), none, "")); assertNull(LinkLists.heard(emptyList(), null, none, ""))
+    }
+
     @Test fun wideFilmsKeepTheirName() { assertEquals(1080, pictureHeight(1920, 800)); assertEquals(1080, pictureHeight(1440, 1080)); assertEquals(720, pictureHeight(720, 1280)); assertEquals(0, pictureHeight(0, 0)) }
 }
