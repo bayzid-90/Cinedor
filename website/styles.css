@@ -193,6 +193,14 @@ html[lang="bn"] h1 { line-height: 1.22; letter-spacing: -0.01em; }
 .perm-x { flex: none; position: relative; width: 22px; height: 22px; border-radius: 50%; background: rgba(255,45,61,.16); border: 1px solid rgba(255,45,61,.45); }
 .perm-x::before, .perm-x::after { content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 2px; border-radius: 2px; background: var(--red-hi); transform: translate(-50%, -50%) rotate(45deg); }
 .perm-x::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.lg-steps { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.lg-steps li { display: flex; gap: 14px; padding: 18px; border-radius: 22px; }
+.lg-steps li > * { position: relative; z-index: 1; }
+.lg-n { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; font-weight: 800; color: #fff; background: linear-gradient(180deg, #ff5a68, #c40a1e); box-shadow: inset 0 1px 0 rgba(255,255,255,.45); }
+.lg-steps b { display: block; font-size: 16px; color: #fff; }
+.lg-steps p { margin: 4px 0 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+@media (max-width: 900px) { .lg-steps { grid-template-columns: 1fr; gap: 10px; } }
+@media (max-width: 420px) { #login .perm-never { grid-template-columns: 1fr 1fr; } #login .perm-never li { padding: 9px 9px; gap: 8px; font-size: 13px; } }
 .perm-note { margin: 16px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
 @media (max-width: 900px) { .perm { grid-template-columns: 1fr; } }
 @media (max-width: 420px) { .perm-col { padding: 18px; } .perm-never { grid-template-columns: 1fr; } }
