@@ -402,24 +402,9 @@ fun WebPagePlayer(
         val playing = stream.url.startsWith("http")
         val ours = playing && !sitePlayer && (gotVideo || !needTap)
 
-        // Next Episode near the end (credits): one tap starts the next one.
+        // The credits are running: the controls show the big Next Episode button.
         val inCredits by remember(stream.url) {
             androidx.compose.runtime.derivedStateOf { durationMs > 180_000L && durationMs - positionMs in 1L..60_000L }
-        }
-        if (ours && onNextEpisode != null && !videoEnded && error == null && inCredits && !small) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = if (isFullscreen) 110.dp else 64.dp)
-                    .glassAccent(RoundedCornerShape(50))
-                    .clickable { latestNext?.invoke() }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Next Episode" + (nextEpisodeLabel?.let { " · $it" } ?: ""), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            }
         }
 
         // Auto next episode: a 5-second countdown when an episode ends (Cancel stays on this one).
@@ -494,6 +479,7 @@ fun WebPagePlayer(
             CinedorPlayerControlsOverlay(
                 nextEpisodeLabel = nextEpisodeLabel,
                 onNextEpisode = onNextEpisode?.let { { latestNext?.invoke() } },
+                inCredits = inCredits && !videoEnded,
                 dubLanguages = dubLanguages,
                 currentDub = currentDub,
                 onPickDub = onPickDub,

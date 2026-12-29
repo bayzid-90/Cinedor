@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import kotlinx.coroutines.launch
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -28,6 +29,8 @@ import java.net.URL
 object CinedorPush {
     const val CHANNEL_ID = "cinedor_news"
     const val TOPIC_ALL = "all"
+    /** Silent messages only: "the Admin settings changed". Apps from before it never get them. */
+    const val TOPIC_CONFIG = "config"
     private const val TAG = "CinedorPush"
 
     // Firebase project "cinedor-60aac". Used when the app has no google-services.json resource.
@@ -70,7 +73,19 @@ object CinedorPush {
         runCatching {
             FirebaseMessaging.getInstance().subscribeToTopic(TOPIC_ALL)
                 .addOnCompleteListener { t -> Log.i(TAG, "Subscribed to '$TOPIC_ALL': ${t.isSuccessful}") }
+            FirebaseMessaging.getInstance().subscribeToTopic(TOPIC_CONFIG)
         }.onFailure { Log.w(TAG, "FCM subscribe failed: ${it.message}") }
+    }
+
+    /** True when this message is only for the app itself: nothing is shown. */
+    fun isSilent(data: Map<String, String>): Boolean = data["type"] == "config"
+
+    /** Tells the open app to read the Admin settings again. */
+    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+    fun settingsChanged() {
+        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+            runCatching { RemoteConsole.changed() }
+        }
     }
 
     private fun loadBitmap(url: String?): Bitmap? {
@@ -351,6 +366,7 @@ object PushLink {
 /** Receives FCM messages. Poster (image) notifications are shown with a big picture. */
 class CinedorMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
+        if (CinedorPush.isSilent(message.data)) { CinedorPush.settingsChanged(); return }
         if (!com.example.ui.account.MyControls.on("notifications")) return
         val n = message.notification
         val data = message.data
@@ -363,6 +379,6 @@ class CinedorMessagingService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
-        runCatching { FirebaseMessaging.getInstance().subscribeToTopic(CinedorPush.TOPIC_ALL) }
+        runCatching { FirebaseMessaging.getInstance().subscribeToTopic(CinedorPush.TOPIC_ALL); FirebaseMessaging.getInstance().subscribeToTopic(CinedorPush.TOPIC_CONFIG) }
     }
 }

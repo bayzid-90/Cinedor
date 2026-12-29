@@ -1,15 +1,15 @@
-- New: Premium — watch in 1080p, 2K and 4K (free stays up to 720p). Plans from ৳25 a month, pay with bKash or Nagad
-- New: Invite a friend and you both get 3 free Premium days
-- New: 18+ Zone looks like Home, with banners, rows and search
-- In-app update: tapping Install opens the Install screen right away
-- Player: Next episode starts much faster
-- Player: one tap on Resize changes the picture — Fit, Full screen, Zoom, Crop
-- Player: Speed moved to the top in full screen, so Next and Exit always fit
-- Player: smaller brightness and volume bars, and volume swipes are smooth now
-- Live TV works on Wi-Fi and mobile data together: if one is slow, the other takes over
-- Cinedor voice plays only at the start of a video, in step with it
-- Drag the Cinedor Ai bubble onto ✕ to hide it, turn it back on from Me
-- Picture-in-picture can be resized on Android 12 and newer
-- No more "network problem" after leaving the app minimised for a long time
-- Fixed crashes on older phones and TV boxes, and on long high-quality videos
+- Videos start faster, and more titles play
+- Next Episode button at the end of an episode works with one tap
+- New look: title page, Me, Settings and the bottom menu
+- New: Cinedor Music, with YouTube playlists and a small player
+- New: Cinedor Ultra, a row of 2K and 4K titles
+- New: Kids Mode
+- New: sign in with Google to keep My List and watch progress. You can also go on as a guest
+- New: Fan Card, Home screen widgets, actor pages and Recently Added
+- See all in every row: K-Drama, C-Drama, Anime and more
+- Audio menu and downloads show the languages more truly
+- Downloads are kept together by series, and the next episode plays offline too
+- Watch in a small window while you look around in the app
+- More Live TV channels
+- Community page with all our links
 - Faster, smoother and more stable

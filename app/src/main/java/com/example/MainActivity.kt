@@ -131,8 +131,14 @@ class MainActivity : ComponentActivity() {
         handlePushIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        com.example.ui.components.RemoteConsole.onScreen = true
+    }
+
     override fun onStop() {
         super.onStop()
+        com.example.ui.components.RemoteConsole.onScreen = false
         // Leaving the app: save My List and watch progress to the account (if signed in and it's time).
         com.example.ui.account.Account.saveInBackground(applicationContext)
         com.example.widget.CinedorWidgets.refresh(applicationContext)

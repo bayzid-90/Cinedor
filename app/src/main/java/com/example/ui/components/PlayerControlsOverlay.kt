@@ -205,7 +205,9 @@ internal fun CinedorPlayerControlsOverlay(
     /** Other dubs of this title kept as their own videos; picking one opens that copy. */
     dubLanguages: List<String> = emptyList(),
     currentDub: String = "Original",
-    onPickDub: (String) -> Unit = {}
+    onPickDub: (String) -> Unit = {},
+    /** The credits are running: the big Next Episode button shows, also while the other controls are hidden. */
+    inCredits: Boolean = false
 ) {
     val ctx = LocalContext.current
     // More is known about the links' languages a few seconds after the video starts.
@@ -1657,6 +1659,27 @@ internal fun CinedorPlayerControlsOverlay(
                         Text(lbl, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = if (sel) Color.Black else Color.White)
                     }
                 }
+            }
+        }
+
+        // Next Episode near the end (credits), like Netflix: one tap starts the next one. It has to be in here:
+        // this layer takes every touch, so a button under it is seen but can't be tapped.
+        if (inCredits && onNextEpisode != null && !isLocked) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = if (isFullscreen) 110.dp else 64.dp)
+                    .glassAccent(RoundedCornerShape(50))
+                    .clickable { onNextEpisode() }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Next Episode" + (nextEpisodeLabel?.let { " · $it" } ?: ""),
+                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold
+                )
             }
         }
 

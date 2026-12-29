@@ -111,10 +111,23 @@ object RemoteConsole {
     }
 
     private var lastRefresh = 0L
+    /** Set by the main screen: the app is open in front of somebody. */
+    @Volatile var onScreen = false
 
-    /** On coming back to the app: fetch the Admin settings again (at most once a minute). */
+    /** On coming back to the app: fetch the Admin settings again (at most every two minutes). */
     suspend fun refreshIfOld() {
-        if (System.currentTimeMillis() - lastRefresh < 10 * 60_000L) return
+        if (System.currentTimeMillis() - lastRefresh < 2 * 60_000L) return
+        refresh()
+    }
+
+    /**
+     * The Admin app saved something. With the app on screen the new settings are read at once, a moment
+     * apart from phone to phone; otherwise only when the app is opened again, so nobody's data is used for nothing.
+     */
+    suspend fun changed(spreadMs: Long = 3_000L) {
+        lastRefresh = 0L
+        if (!onScreen) return
+        if (spreadMs > 0) kotlinx.coroutines.delay(kotlin.random.Random.nextLong(spreadMs))
         refresh()
     }
 

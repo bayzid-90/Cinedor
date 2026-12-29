@@ -1223,7 +1223,7 @@ fun CinePulseVideoPlayer(
             )
         }
 
-        // Next Episode button near the end (credits), like Netflix: one tap starts the next one.
+        // The credits are running: the controls show the big Next Episode button.
         // Changes only when the credits start or end, not with every tick of the clock.
         val inCredits by remember(stream.url) {
             androidx.compose.runtime.derivedStateOf { durationMs > 180_000L && durationMs - currentPositionMs in 1L..60_000L }
@@ -1231,27 +1231,6 @@ fun CinePulseVideoPlayer(
         val atVeryEnd by remember(stream.url) {
             androidx.compose.runtime.derivedStateOf { durationMs > 180_000L && durationMs - currentPositionMs in 0L..2_500L }
         }
-        if (onNextEpisode != null && !bare && !videoEnded && playbackError == null &&
-            inCredits && !PipState.inPip && !PipState.inAppMini
-        ) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = if (isFullscreen) 110.dp else 64.dp)
-                    .glassAccent(RoundedCornerShape(50))
-                    .clickable { latestOnNextEpisode?.invoke() }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "Next Episode" + (nextEpisodeLabel?.let { " · $it" } ?: ""),
-                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
         // Some files never say "ended": they stop and keep loading in the last second or two.
         // An episode stuck like that for 4 seconds counts as finished.
         val stuckAtEnd = onNextEpisode != null && !videoEnded && atVeryEnd && isBuffering
@@ -1412,6 +1391,7 @@ fun CinePulseVideoPlayer(
             CinedorPlayerControlsOverlay(
                 nextEpisodeLabel = nextEpisodeLabel,
                 onNextEpisode = onNextEpisode?.let { { latestOnNextEpisode?.invoke() } },
+                inCredits = inCredits && !videoEnded,
                 dubLanguages = dubLanguages,
                 currentDub = currentDub,
                 onPickDub = onPickDub,
@@ -1531,6 +1511,7 @@ fun CinePulseVideoPlayer(
             CinedorPlayerControlsOverlay(
                 nextEpisodeLabel = nextEpisodeLabel,
                 onNextEpisode = onNextEpisode?.let { { latestOnNextEpisode?.invoke() } },
+                inCredits = inCredits && !videoEnded,
                 dubLanguages = dubLanguages,
                 currentDub = currentDub,
                 onPickDub = onPickDub,
