@@ -711,5 +711,23 @@ html[lang="bn"] .launch h2 { line-height: 1.25; letter-spacing: 0; }
   .ls-item > span:last-child { justify-content: center; }
   .ls-ic { width: 42px; height: 42px; border-radius: 14px; }
 }
+/* the small card: the official address and two numbers */
+.launch { padding: 14px; border-radius: 28px; }
+.launch-stats { margin-top: 12px; padding-top: 12px; gap: 6px; }
+.ls-item { flex: 1; flex-direction: row; justify-content: center; gap: 8px; min-width: 0; text-align: left; }
+.ls-item > span:last-child { display: grid; grid-template-columns: auto 1fr; justify-content: start; }
+.launch .addr-url { text-align: center; }
+.ls-item b { font-size: 21px; line-height: 1.1; }
+.ls-item small { grid-column: 1 / -1; margin-top: 2px; font-size: 12px; }
+.ls-ic { width: 36px; height: 36px; border-radius: 12px; }
+.ls-ic .ic { width: 17px; height: 17px; }
+.launch-wrap + .hero { padding-top: 30px; }
+@media (max-width: 370px) { .ls-item b { font-size: 18px; } .ls-ic { width: 30px; height: 30px; } .ls-item small { font-size: 11px; } }
+@media (min-width: 861px) {
+  .launch { display: flex; align-items: center; gap: 28px; padding: 16px 28px 16px 16px; }
+  .launch .addr { flex: 1.1; }
+  .launch-stats { flex: 1; margin: 0; padding: 0; border: 0; }
+  .ls-item b { font-size: 26px; }
+}
 @media (prefers-reduced-motion: reduce) { .launch::before, .launch-glow, .caret { animation: none; } }
 html.lite .launch-glow { animation: none; }
