@@ -354,9 +354,11 @@ object ConsoleSource {
         // Servers switched on / off from the Admin panel ("serversOn"). Cinedor 4 is on unless turned off;
         // Cinedor 3 (Server 4) and Cinedor 5 stay off until the Admin panel turns them on.
         val on = root.optJSONObject("serversOn")
-        Server3Client.allowed = on?.optBoolean("server3", true) ?: true
-        Server4Client.allowed = on?.optBoolean("server4", false) ?: false
-        Server5Client.allowed = on?.optBoolean("server5", false) ?: false
+        // The TV plays files and HLS only: web-page players (3, 5) and files that can only be saved (4) stay off there.
+        val phone = platform == Platform.PHONE
+        Server3Client.allowed = phone && (on?.optBoolean("server3", true) ?: true)
+        Server4Client.allowed = phone && (on?.optBoolean("server4", false) ?: false)
+        Server5Client.allowed = phone && (on?.optBoolean("server5", false) ?: false)
         Server6Client.allowed = on?.optBoolean("server6", true) ?: true
         Server7Client.allowed = on?.optBoolean("server7", true) ?: true
         // Servers added in the Admin app with a link and a key.

@@ -118,6 +118,9 @@ object TvHealth {
         return ok
     }
 
+    /** True when at least one link of the channel worked at its last check. */
+    fun isUp(ch: TvChannel): Boolean = ch.sources.any { known(it.url) == true }
+
     /** True when every link of the channel failed its last check (the channel is still shown). */
     fun isDown(ch: TvChannel): Boolean = ch.sources.isNotEmpty() && ch.sources.all { known(it.url) == false }
 
@@ -155,6 +158,7 @@ object TvHealth {
     suspend fun check(
         context: Context,
         channels: List<TvChannel>,
+        every: Int = 40,
         onProgress: suspend (done: Int, total: Int, current: List<TvChannel>) -> Unit
     ): List<TvChannel> = withContext(Dispatchers.IO) {
         loadSaved(context)
@@ -168,7 +172,7 @@ object TvHealth {
                     gate.withPermit {
                         ch.sources.firstOrNull { alive(it) }
                         val d = done.incrementAndGet()
-                        if (d % 40 == 0 || d == total) onProgress(d, total, current())
+                        if (d % every == 0 || d == total) onProgress(d, total, current())
                     }
                 }
             }.awaitAll()
@@ -181,7 +185,7 @@ object TvHealth {
      * Checks extra channels (the ones of the group being looked at) without touching the saved main
      * list. Already checked links answer from memory. [onProgress] is told when the order may change.
      */
-    suspend fun checkMore(context: Context, channels: List<TvChannel>, onProgress: suspend (done: Int, total: Int) -> Unit) =
+    suspend fun checkMore(context: Context, channels: List<TvChannel>, every: Int = 40, onProgress: suspend (done: Int, total: Int) -> Unit) =
         withContext(Dispatchers.IO) {
             loadSaved(context)
             val todo = channels.filter { ch -> ch.sources.none { tested(it.url) == true } && !(ch.sources.isNotEmpty() && ch.sources.all { tested(it.url) == false }) }
@@ -195,7 +199,7 @@ object TvHealth {
                             gate.withPermit {
                                 ch.sources.firstOrNull { alive(it) }
                                 val d = done.incrementAndGet()
-                                if (d % 40 == 0 || d == todo.size) onProgress(d, todo.size)
+                                if (d % every == 0 || d == todo.size) onProgress(d, todo.size)
                             }
                         }
                     }.awaitAll()

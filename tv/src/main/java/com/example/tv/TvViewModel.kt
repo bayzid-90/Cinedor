@@ -28,9 +28,12 @@ import com.example.data.remote.Server2Client
 import com.example.data.remote.TitleVersions
 import com.example.data.remote.TvChannel
 import com.example.data.remote.TvChannels
+import com.example.data.remote.TvHealth
+import com.example.data.remote.TvOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -58,8 +61,15 @@ data class PlayRequest(
     val isLive: Boolean = false,
     /** Live TV: the channel's number in the list (1, 2, 3 …), shown on screen and used by the remote. */
     val channelNumber: Int = 0,
-    /** A series: the episode after this one ("S1 E4"), or "" at the last one. */
-    val nextLabel: String = ""
+    /** Asking for the same thing again starts it again. */
+    val asked: Long = System.nanoTime()
+)
+
+/** What the other servers add while a title already plays. [done] = nobody is being asked any more. */
+data class MoreLinks(
+    val streams: List<StreamOption> = emptyList(),
+    val captions: List<CaptionTrack> = emptyList(),
+    val done: Boolean = true
 )
 
 data class DetailUi(
@@ -81,7 +91,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     private val api = CinePulseApiClient()
 
-    // Server 3 plays in a web page, which the TV player doesn't have: keep it out of the TV app.
+    // Server 3 plays in a web page, which the TV player doesn't have (see ConsoleSource.parse).
     init { com.example.data.remote.Server3Client.allowed = false }
     private val db = CinePulseDatabase.getInstance(app)
     private val library = LocalLibraryRepository(db.libraryDao())
@@ -117,7 +127,19 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _channels = MutableStateFlow<Load<List<TvChannel>>>(Load.Loading)
     val channels: StateFlow<Load<List<TvChannel>>> = _channels.asStateFlow()
+    private val _channelCheck = MutableStateFlow("")
+    /** "Checking channels 40 of 210" while they are being tested, else empty. */
+    val channelCheck: StateFlow<String> = _channelCheck.asStateFlow()
+    private var channelJob: Job? = null
+    private var groupJob: Job? = null
+    @Volatile private var allChannels: List<TvChannel> = emptyList()
+    private var channelsAt = 0L
 
+    private val _more = MutableStateFlow(MoreLinks())
+    val more: StateFlow<MoreLinks> = _more.asStateFlow()
+
+    private var playJob: Job? = null
+    private var moreJob: Job? = null
     private var homeJob: Job? = null
     private var detailJob: Job? = null
     private var searchJob: Job? = null
@@ -127,15 +149,64 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         com.example.data.remote.TitleEdits.init(app.filesDir)
         com.example.data.remote.Waiting.init(app.filesDir)
         com.example.data.remote.ConsoleSource.cacheDir = app.filesDir
+        com.example.data.remote.VideoFirst.init(app.filesDir)
         viewModelScope.launch {
             refreshConsole()
             loadHome()
         }
     }
 
+    private var consoleAt = 0L
+    private var consoleJob: Job? = null
+    private var serversSeen = ""
+
+    /** Which servers are on, and with which links: when the admin changes one, the lists are made again. */
+    private fun serversNow(): String = listOf(
+        Server2Client.baseUrl, com.example.data.remote.Server6Client.enabled, com.example.data.remote.Server7Client.enabled,
+        com.example.data.remote.ApiServers.all.filter { it.works }.map { "${it.n} ${it.link} ${it.news}" }
+    ).toString()
+
+    val updater = TvUpdater(getApplication())
+    private var updateAt = 0L
+    /** "Later" holds until the app is started again. */
+    val updateHidden = MutableStateFlow(false)
+    /** What Settings says after "Check for updates". */
+    val updateNote = MutableStateFlow("")
+
+    fun lookForUpdate() = viewModelScope.launch {
+        updateNote.value = "Checking…"
+        val ok = updater.check()
+        updateNote.value = if (!ok) "Couldn't check. Try again in a moment." else if (updater.update.value == null) "You have the newest version" else ""
+        if (updater.update.value != null) updateHidden.value = false
+    }
+
+    fun downloadUpdate() = viewModelScope.launch { updater.download() }
+
     suspend fun refreshConsole() {
+        consoleAt = System.currentTimeMillis()
         val fetched = runCatching { ConsoleSource.fetch() }.getOrNull() ?: return
-        _console.value = ConsoleSource.parse(fetched.json, ConsoleSource.Platform.TV)
+        _console.value = ConsoleSource.parse(fetched.json, ConsoleSource.Platform.TV) ?: return
+        val now = serversNow()
+        val changed = serversSeen.isNotEmpty() && now != serversSeen
+        serversSeen = now
+        if (changed) {
+            loadHome(force = true)
+            _catalog.value.keys.forEach { loadCatalog(it, force = true) }
+        }
+    }
+
+    /** While the app is on screen the Admin settings are read again every few minutes, like on the phone. */
+    fun onScreen(on: Boolean) {
+        consoleJob?.cancel()
+        if (!on) return
+        consoleJob = viewModelScope.launch {
+            while (true) {
+                if (System.currentTimeMillis() - consoleAt >= 2 * 60_000L) refreshConsole()
+                runCatching { api.checkMovieBox() }
+                if (System.currentTimeMillis() - updateAt >= 6 * 3_600_000L && updater.check()) updateAt = System.currentTimeMillis()
+                kotlinx.coroutines.delay(5 * 60_000L)
+            }
+        }
     }
 
     private fun feedKey(p: UserPreferences) = "tv:${p.source.apiValue}:${p.language.code}:${p.safeMode}"
@@ -151,7 +222,12 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     fun loadHome(force: Boolean = false) {
         homeJob?.cancel()
         homeJob = viewModelScope.launch {
-            val p = prefsRepo.preferencesFlow.first()
+            var p = prefsRepo.preferencesFlow.first()
+            // A server that can't play on a TV was chosen before: all of them instead.
+            if (p.source in setOf(ContentSource.BDHD, ContentSource.MOVIENEST, ContentSource.RTALLY)) {
+                prefsRepo.setSource(ContentSource.ALL)
+                p = p.copy(source = ContentSource.ALL)
+            }
             val key = feedKey(p)
             if (!force) {
                 runCatching { feedCache.read(key) }.getOrNull()?.takeIf { it.sections.isNotEmpty() }?.let {
@@ -160,7 +236,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (_home.value !is Load.Ready) _home.value = Load.Loading
             try {
-                val feed = api.getHome(p.source, p.language, p.safeMode, force)
+                val feed = withApiNews(api.getHome(p.source, p.language, p.safeMode, force), p)
                 _home.value = Load.Ready(folded(feed))
                 runCatching { feedCache.write(key, feed) }
             } catch (e: CancellationException) {
@@ -173,31 +249,72 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** New titles of the API servers the admin added (only those with a list of new titles). */
+    private suspend fun withApiNews(feed: HomeFeed, p: UserPreferences): HomeFeed {
+        if (p.source != ContentSource.ALL) return feed
+        val news = kotlinx.coroutines.withTimeoutOrNull(6_000L) { runCatching { com.example.data.remote.ApiServers.newest() }.getOrNull() }.orEmpty()
+            .filterNot { com.example.data.remote.CinePulseJsonParser.isAdult(it) }
+        return if (news.isEmpty()) feed
+        else feed.copy(sections = listOf(com.example.data.model.HomeSection("api_new", "Just added", news.take(40))) + feed.sections)
+    }
+
+    private val catalogPage = HashMap<String, Int>()
+    private val catalogJobs = HashMap<String, Job>()
+
     /** Movies / Series / Anime pages: [kind] is "movies", "tv", "anime" or "drama". */
     fun loadCatalog(kind: String, force: Boolean = false) {
         if (!force && _catalog.value[kind] is Load.Ready) return
+        catalogJobs[kind]?.cancel()
         _catalog.update { it + (kind to Load.Loading) }
-        viewModelScope.launch {
+        catalogJobs[kind] = viewModelScope.launch {
             val p = prefsRepo.preferencesFlow.first()
-            val result = runCatching {
-                (1..2).flatMap { page ->
-                    runCatching { api.filterCatalog(p.source, kind, "", "", page, p.safeMode, p.language.code) }
-                        .getOrDefault(emptyList())
-                }.distinctBy { it.source + it.id + it.title }
-                    .filter { m ->
-                        when (kind) {
-                            "movies" -> m.kind == com.example.data.model.ContentKind.MOVIE
-                            "tv" -> m.isSeriesLike && m.kind != com.example.data.model.ContentKind.ANIME
-                            "anime" -> m.kind == com.example.data.model.ContentKind.ANIME
-                            else -> true
-                        }
-                    }
-            }
+            val list = (1..2).map { page -> async { catalogOf(p, kind, page) } }.flatMap { it.await() }
+            catalogPage[kind] = 2
             _catalog.update {
-                it + (kind to result.fold(
-                    onSuccess = { list -> if (list.isEmpty()) Load.Failed("Nothing here yet.") else Load.Ready(TitleVersions.collapse(list)) },
-                    onFailure = { e -> Load.Failed(e.message ?: "Couldn't load.") }
-                ))
+                it + (kind to if (list.isEmpty()) Load.Failed("Nothing here yet. Check the internet and try again.") else Load.Ready(TitleVersions.collapse(list.distinctBy(::idOf))))
+            }
+        }
+    }
+
+    /** The end of the grid is near: the next page of every server is added under it. */
+    fun moreCatalog(kind: String) {
+        val now = (_catalog.value[kind] as? Load.Ready)?.data ?: return
+        if (catalogJobs[kind]?.isActive == true) return
+        val page = (catalogPage[kind] ?: 2) + 1
+        if (page > 40) return
+        catalogJobs[kind] = viewModelScope.launch {
+            val p = prefsRepo.preferencesFlow.first()
+            val fresh = catalogOf(p, kind, page)
+            catalogPage[kind] = if (fresh.isEmpty()) 41 else page
+            // What is on screen keeps its place; only titles that aren't there yet come after it.
+            val have = now.mapTo(HashSet()) { TitleVersions.key(it.title) + "|" + it.year.take(4) }
+            val add = TitleVersions.collapse(fresh.distinctBy(::idOf)).filter { have.add(TitleVersions.key(it.title) + "|" + it.year.take(4)) }
+            if (add.isNotEmpty()) _catalog.update { it + (kind to Load.Ready(now + add)) }
+        }
+    }
+
+    private fun idOf(m: MediaItem) = m.source.lowercase() + ":" + m.id
+
+    /** One page of a kind from the chosen server, or from all of them taken in turn. */
+    private suspend fun catalogOf(p: UserPreferences, kind: String, page: Int): List<MediaItem> = coroutineScope {
+        val lists: List<suspend () -> List<MediaItem>> =
+            if (p.source != ContentSource.ALL) listOf({ api.filterCatalog(p.source, kind, "", "", page, p.safeMode, p.language.code) })
+            else listOf(
+                // MovieBox itself: the mixed list of "All" has music and other clips between the films.
+                { api.filterCatalog(ContentSource.MOVIEBOX, kind, "", "", page, p.safeMode, p.language.code) },
+                { if (Server2Client.enabled) api.filterCatalog(ContentSource.MOVIELINKBD, kind, "", "", page, p.safeMode, p.language.code).filter { it.source.equals(Server2Client.SOURCE, true) } else emptyList() },
+                { if (com.example.data.remote.Server6Client.enabled) com.example.data.remote.Server6Client.catalog(kind, page) else emptyList() },
+                { if (com.example.data.remote.Server7Client.enabled) com.example.data.remote.Server7Client.catalog(kind, page) else emptyList() }
+            )
+        val got = lists.map { load -> async { kotlinx.coroutines.withTimeoutOrNull(12_000L) { runCatching { load() }.getOrNull() }.orEmpty() } }.map { it.await() }
+        buildList {
+            for (i in 0 until (got.maxOfOrNull { it.size } ?: 0)) got.forEach { l -> l.getOrNull(i)?.let(::add) }
+        }.filter { m ->
+            !com.example.data.remote.Waiting.isAdult(m) && when (kind) {
+                "movies" -> m.kind == com.example.data.model.ContentKind.MOVIE
+                "tv" -> m.isSeriesLike && m.kind != com.example.data.model.ContentKind.ANIME
+                "anime" -> m.kind == com.example.data.model.ContentKind.ANIME
+                else -> true
             }
         }
     }
@@ -239,6 +356,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                 TitleVersions.remember(runCatching { api.languageCopies(item, p.safeMode, p.language.code) }.getOrDefault(emptyList()))
                 val found = TitleVersions.of(item)
                 _detail.update { if (it != null && it.item.id == item.id) it.copy(versions = found) else it }
+                detailJob?.join()
+                fillSeasons(item.id, found, p)
             }
         }
         detailJob = viewModelScope.launch {
@@ -254,6 +373,12 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                         season = d.seasons.firstOrNull()?.seasonNumber ?: 1
                     )
                 }
+                // The links are looked up while the page is being read, so Play starts at once.
+                kotlinx.coroutines.delay(600)
+                val saved = history.value.firstOrNull { it.contentId == item.id }
+                val se = if (isMovie) 0 else saved?.season ?: d.seasons.firstOrNull()?.seasonNumber ?: 1
+                val ep = if (isMovie) 0 else saved?.episode ?: d.seasons.firstOrNull()?.episodes?.firstOrNull()?.episode ?: 1
+                launch { runCatching { api.getStreams(d.item, isMovie, se, ep, p.language.code, fast = true) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -262,53 +387,76 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** MovieBox doesn't list the episodes of a new series yet: the ones another server has are shown. */
+    private suspend fun fillSeasons(id: String, copies: List<MediaItem>, p: UserPreferences) {
+        fun open(): MediaDetail? = _detail.value?.takeIf { it.item.id == id && !it.isMovie }?.let { (it.detail as? Load.Ready)?.data }
+        if (open()?.seasons?.isEmpty() != true) return
+        for (c in copies.filter { it.id != id && it.isSeriesLike }.take(4)) {
+            val seasons = runCatching { api.getDetails(c, p.safeMode, p.language.code).seasons }.getOrDefault(emptyList())
+            if (seasons.none { it.episodes.isNotEmpty() }) continue
+            val now = open() ?: return
+            _detail.update { it?.copy(detail = Load.Ready(now.copy(seasons = seasons)), season = seasons.first().seasonNumber) }
+            return
+        }
+    }
+
     fun closeDetail() {
         detailJob?.cancel()
+        versionsJob?.cancel()
+        playJob?.cancel()
         _detail.value = null
     }
 
     fun selectSeason(season: Int) = _detail.update { it?.copy(season = season) }
 
-    /** Finds streams for the title (or episode) and opens the player. */
-    fun play(item: MediaItem, isMovie: Boolean, season: Int, episode: Int, startPositionMs: Long = 0L) {
-        viewModelScope.launch {
+    /**
+     * Every server and every API server is asked at the same moment and the first right video plays
+     * (see QuickRace). The others' links join the player's list while it plays.
+     */
+    fun play(item: MediaItem, isMovie: Boolean, season: Int, episode: Int, startPositionMs: Long = 0L, again: Boolean = false) {
+        playJob?.cancel()
+        moreJob?.cancel()
+        playJob = viewModelScope.launch {
             _detail.update { it?.copy(streamLoading = true, streamError = null) }
-            val p = prefsRepo.preferencesFlow.first()
-            try {
-                val (streams, captions) = api.getStreams(item, isMovie, season, episode, p.language.code)
-                val fallback = (_detail.value?.detail as? Load.Ready)?.data?.streams.orEmpty()
-                val list = streams.ifEmpty { fallback }
-                if (list.isEmpty()) {
-                    _detail.update {
-                        it?.copy(
-                            streamLoading = false,
-                            streamError = if (isMovie) "No playable stream yet for this title."
-                            else "No stream found for S$season E$episode. Try another episode."
-                        )
-                    }
-                    return@launch
-                }
-                // The TV player plays files and HLS only: web-page players (Cinedor 4 / 5) are left out, and so
-                // are Server 4's files (they can't be streamed, only downloaded on the phone).
-                val playable = list.filter { s ->
-                    s.url.isNotBlank() && !s.format.equals(com.example.data.remote.Server3Client.FORMAT_WEB, true) &&
-                        !s.format.equals("EMBED", true) && !s.format.equals(com.example.data.remote.Server4Client.FORMAT_PAGE, true) &&
-                        !Regex("Server\\s*4\\b", RegexOption.IGNORE_CASE).containsMatchIn(s.label)
-                }
-                if (playable.isEmpty()) {
-                    _detail.update { it?.copy(streamLoading = false, streamError = "This version can't be streamed. Pick another language, or download it in the Cinedor phone app.") }
-                    return@launch
-                }
-                _detail.update { it?.copy(streamLoading = false) }
-                val name = TitleVersions.displayTitle(item.title)
-                val title = if (isMovie) name else "$name · S$season E$episode"
-                val next = if (isMovie) null else nextEpisode(season, episode)
-                _player.value = PlayRequest(title, playable, captions, item, season, episode, startPositionMs,
-                    nextLabel = next?.let { (s, e) -> "S$s E$e" }.orEmpty())
+            val lang = prefsRepo.preferencesFlow.first().language.code
+            var trouble: Throwable? = null
+            suspend fun ask(fast: Boolean, fresh: Boolean = false): Pair<List<StreamOption>, List<CaptionTrack>> = try {
+                val (l, c) = api.getStreams(item, isMovie, season, episode, lang, forceRefresh = fresh, fast = fast)
+                TvOrder.of(item, l) to c
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _detail.update { it?.copy(streamLoading = false, streamError = e.message ?: "Couldn't start playback.") }
+                trouble = e
+                emptyList<StreamOption>() to emptyList()
+            }
+            var (streams, captions) = ask(fast = true, fresh = again)
+            var everyone = false
+            if (streams.isEmpty()) {
+                // Nobody was quick: everyone is heard out once more, with new links.
+                val all = ask(fast = false, fresh = true)
+                streams = all.first; captions = all.second; everyone = true
+            }
+            // The page's own links belong to its first episode.
+            if (streams.isEmpty() && (isMovie || episode <= 1)) streams = TvOrder.of(item, (_detail.value?.detail as? Load.Ready)?.data?.streams.orEmpty())
+            if (streams.isEmpty()) {
+                _detail.update {
+                    it?.copy(streamLoading = false, streamError = when {
+                        trouble is java.io.IOException -> "Couldn't reach the servers. Check the internet and try again."
+                        isMovie -> "No video for this title on Cinedor right now. Please try again later."
+                        else -> "No video for S$season E$episode on Cinedor right now. Try another episode, or come back later."
+                    })
+                }
+                return@launch
+            }
+            _detail.update { it?.copy(streamLoading = false) }
+            val name = TitleVersions.displayTitle(item.title)
+            _more.value = MoreLinks(done = everyone)
+            _player.value = PlayRequest(if (isMovie) name else "$name · S$season E$episode", streams, captions, item, season, episode, startPositionMs)
+            if (!everyone) moreJob = viewModelScope.launch {
+                // The video gets the internet to itself while it starts.
+                kotlinx.coroutines.delay(1_500)
+                val all = ask(fast = false)
+                _more.value = MoreLinks(all.first, all.second, done = true)
             }
         }
     }
@@ -323,9 +471,15 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         return nextSeason.seasonNumber to nextSeason.episodes.minOf { it.episode }
     }
 
+    /** "S1 E4": the episode after the one that plays, or "" at the last one (and for a film). */
+    fun nextLabel(req: PlayRequest): String =
+        if (req.item == null || req.season <= 0) "" else nextEpisode(req.season, req.episode)?.let { (s, e) -> "S$s E$e" }.orEmpty()
+
     /** A video sent from the Cinedor phone app on the same Wi-Fi: plays right away. */
     fun playCast(c: LanReceiver.Cast) {
         _playerMenu.value = false
+        playJob?.cancel(); moreJob?.cancel()
+        _more.value = MoreLinks()
         _player.value = PlayRequest(c.title, c.streams, c.captions, null, startPositionMs = c.positionMs)
     }
 
@@ -351,6 +505,28 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         play(item, isMovie, if (isMovie) 0 else h.season, if (isMovie) 0 else h.episode, h.positionMs)
     }
 
+    /** Play on Home's big picture: goes on where it was left, or starts the film or the first episode. */
+    fun playNow(item: MediaItem) {
+        history.value.firstOrNull { it.contentId == item.id && it.progressFraction in 0.02f..0.95f }?.let { resume(it); return }
+        openDetail(item)
+        if (item.mediaType == MediaCategoryType.MOVIE) return play(item, true, 0, 0)
+        viewModelScope.launch {
+            // Which episode is the first is known once the page is ready.
+            val page = _detail.first { it == null || it.item.id != item.id || it.detail !is Load.Loading } ?: return@launch
+            if (page.item.id != item.id || page.streamLoading || _player.value != null) return@launch
+            val season = (page.detail as? Load.Ready)?.data?.seasons?.firstOrNull { it.seasonNumber == page.season }
+            if (page.isMovie) play(page.item, true, 0, 0) else play(page.item, false, page.season, season?.episodes?.firstOrNull()?.episode ?: 1)
+        }
+    }
+
+    /** Channel up / down goes through the list the channel was picked from (Sports stays in Sports). */
+    private var zapKeys: List<String> = emptyList()
+
+    fun playChannel(channel: TvChannel, from: List<TvChannel>) {
+        zapKeys = from.map { it.id }
+        playChannel(channel)
+    }
+
     fun playChannel(channel: TvChannel) {
         val streams = channel.sources.mapIndexed { i, s ->
             StreamOption(
@@ -368,7 +544,9 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         if (streams.isEmpty()) return
         val list = (_channels.value as? Load.Ready)?.data.orEmpty()
         val idx = list.indexOf(channel).let { if (it >= 0) it else list.indexOfFirst { c -> c.id == channel.id } }
-        currentChannelIdx = idx
+        currentChannelId = channel.id
+        playJob?.cancel(); moreJob?.cancel()
+        _more.value = MoreLinks()
         _player.value = PlayRequest(channel.name, streams, isLive = true, channelNumber = if (idx >= 0) idx + 1 else 0)
         if (idx >= 0) showBanner("${idx + 1}  ·  ${channel.name}")
     }
@@ -378,7 +556,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     val channelInput: StateFlow<String> = _channelInput.asStateFlow()
     private val _channelBanner = MutableStateFlow<String?>(null)
     val channelBanner: StateFlow<String?> = _channelBanner.asStateFlow()
-    private var currentChannelIdx = -1
+    private var currentChannelId = ""
     private var zapJob: Job? = null
     private var bannerJob: Job? = null
     /** Set by the player screen: true while its on-screen controls are showing. */
@@ -391,9 +569,11 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun zap(delta: Int) {
-        val list = (_channels.value as? Load.Ready)?.data.orEmpty()
-        if (list.isEmpty()) return
-        val cur = currentChannelIdx.takeIf { it in list.indices } ?: if (delta > 0) -1 else 0
+        val every = (_channels.value as? Load.Ready)?.data.orEmpty()
+        if (every.isEmpty()) return
+        val byId = every.associateBy { it.id }
+        val list = zapKeys.mapNotNull { byId[it] }.ifEmpty { every }
+        val cur = list.indexOfFirst { it.id == currentChannelId }.takeIf { it >= 0 } ?: if (delta > 0) -1 else 0
         playChannel(list[((cur + delta) % list.size + list.size) % list.size])
     }
 
@@ -440,6 +620,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closePlayer() {
+        playJob?.cancel(); moreJob?.cancel()
+        _detail.update { it?.copy(streamLoading = false) }
         _player.value = null
         _playerMenu.value = false
         _channelInput.value = ""
@@ -460,18 +642,48 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { library.toggleWatchlist(item, inList) }
     }
 
+    private fun showOnAir(now: List<TvChannel>) {
+        val up = now.filter { TvHealth.isUp(it) }
+        if (up.isNotEmpty()) _channels.value = Load.Ready(up)
+    }
+
+    /** The group being looked at is tested first, not when its turn comes. */
+    fun checkGroup(group: String) {
+        groupJob?.cancel()
+        if (channelJob?.isActive != true) return
+        val ctx = getApplication<Application>()
+        groupJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            TvHealth.checkMore(ctx, allChannels.filter { group in it.tags }, every = 6) { _, _ -> showOnAir(TvHealth.applyKnown(ctx, allChannels)) }
+        }
+    }
+
     fun loadChannels(force: Boolean = false) {
-        if (!force && _channels.value is Load.Ready) return
-        _channels.value = Load.Loading
-        viewModelScope.launch {
+        if (!force && _channels.value is Load.Ready && System.currentTimeMillis() - channelsAt < 60 * 60_000L) return
+        if (channelJob?.isActive == true) return
+        if (_channels.value !is Load.Ready) _channels.value = Load.Loading
+        channelJob = viewModelScope.launch {
             val ctx = getApplication<Application>()
-            _channels.value = try {
-                val list = TvChannels.load(ctx, force)
-                Load.Ready(runCatching { TvChannels.withLogos(ctx, list) }.getOrDefault(list))
+            try {
+                val loaded = TvChannels.load(ctx, force)
+                val list = runCatching { TvChannels.withLogos(ctx, loaded) }.getOrDefault(loaded)
+                // Tested from this TV and its own internet: only channels that are on air now are listed, in every group.
+                allChannels = list
+                showOnAir(TvHealth.applyKnown(ctx, list))
+                // Answers from last time stay on screen until the new test of that channel is done.
+                TvHealth.testAgain()
+                TvHealth.check(ctx, list, every = 10) { done, total, now ->
+                    showOnAir(now)
+                    _channelCheck.value = if (done < total) "Checking channels  $done of $total" else ""
+                }
+                channelsAt = System.currentTimeMillis()
+                val up = TvHealth.applyKnown(ctx, list).filter { TvHealth.isUp(it) }
+                _channels.value = if (up.isEmpty()) Load.Failed("No channel is on air right now. Check the internet and try again.") else Load.Ready(up)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Load.Failed(e.message ?: "Couldn't load channels.")
+                if (_channels.value !is Load.Ready) _channels.value = Load.Failed(e.message ?: "Couldn't load channels.")
+            } finally {
+                _channelCheck.value = ""
             }
         }
     }

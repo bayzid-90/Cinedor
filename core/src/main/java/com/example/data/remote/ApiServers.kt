@@ -12,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -34,12 +36,18 @@ object ApiServers {
         val works: Boolean get() = on && linkOk(link)
     }
 
-    data class Ask(val title: String, val year: String, val series: Boolean, val season: Int, val episode: Int)
+    data class Ask(val title: String, val year: String, val series: Boolean, val season: Int, val episode: Int, /** A song or trailer, not a film. */ val clip: Boolean = false)
 
     class Reply(val code: Int, val body: String)
 
-    /** [named] = the answer says which title it is and it is this one; [other] = it is another title. */
-    class Found(val streams: List<StreamOption>, val captions: List<CaptionTrack>, val named: Boolean, val other: Boolean = false)
+    /**
+     * [named] = the answer says which title it is and it is this one; [other] = it is another title.
+     * [doubt] = videos of a slightly other length than the film's (see [VideoLength]).
+     */
+    class Found(
+        val streams: List<StreamOption>, val captions: List<CaptionTrack>, val named: Boolean, val other: Boolean = false,
+        val doubt: List<StreamOption> = emptyList()
+    )
 
     const val FIRST = 8
     const val LAST = 19
@@ -248,12 +256,12 @@ object ApiServers {
     private val resting = ConcurrentHashMap<Int, Long>()
 
     fun askFor(item: MediaItem, isMovie: Boolean, season: Int, episode: Int) =
-        Ask(TitleVersions.searchName(item.title).ifBlank { item.title.trim() }, item.year.take(4), !isMovie, season.coerceAtLeast(1), episode.coerceAtLeast(1))
+        Ask(TitleVersions.searchName(item.title).ifBlank { item.title.trim() }, item.year.take(4), !isMovie, season.coerceAtLeast(1), episode.coerceAtLeast(1), item.mediaType == MediaCategoryType.SHORT)
 
     /** One server's links, kept for 25 minutes. A server that failed three times in a row is left alone for 3 minutes. */
     suspend fun ask(s: Server, a: Ask): Found? {
         val id = "${s.n}|$a"
-        kept[id]?.let { (t, f) -> if (now() - t < (if (f.streams.isEmpty()) KEEP_NONE_MS else KEEP_MS)) return f }
+        kept[id]?.let { (t, f) -> if (now() - t < (if (f.streams.isEmpty() || f.doubt.isNotEmpty()) KEEP_NONE_MS else KEEP_MS)) return f }
         if (now() < (resting[s.n] ?: 0L)) return null
         val found = try {
             val r = runInterruptible(Dispatchers.IO) { send(urlFor(s, a), s.key) }
@@ -261,20 +269,31 @@ object ApiServers {
             if (r.code == 404) Found(emptyList(), emptyList(), false) else if (r.code in 200..299) read(s, a, r.body) else null
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
         if (found == null) {
+            // Another server won the race and this question was dropped: that isn't the server's fault.
+            currentCoroutineContext().ensureActive()
             if (misses.merge(s.n, 1, Int::plus)!! >= 3) { resting[s.n] = now() + REST_MS; misses.remove(s.n) }
             return null
         }
         misses.remove(s.n)
+        val right = rightOnes(a, found)
         if (kept.size > 300) kept.clear()
-        kept[id] = now() to found
-        return found
+        kept[id] = now() to right
+        return right
+    }
+
+    /** Without the videos whose length says that they are another film or episode. */
+    private suspend fun rightOnes(a: Ask, f: Found): Found {
+        if (a.clip || f.streams.isEmpty()) return f
+        val sorted = VideoLength.sort(a, f.streams, VideoLength.real(a))
+        val good = sorted[VideoLength.Verdict.GOOD].orEmpty(); val doubt = sorted[VideoLength.Verdict.DOUBT].orEmpty()
+        return Found(good, if (good.isEmpty() && doubt.isEmpty()) emptyList() else f.captions, f.named, doubt = doubt)
     }
 
     /** Every API server that is on, together: for the full list of qualities. */
-    suspend fun links(item: MediaItem, isMovie: Boolean, season: Int, episode: Int): Pair<List<StreamOption>, List<CaptionTrack>> = coroutineScope {
+    suspend fun links(item: MediaItem, isMovie: Boolean, season: Int, episode: Int): Found = coroutineScope {
         val a = askFor(item, isMovie, season, episode)
         val got = all.filter { it.works }.map { s -> async { ask(s, a) } }.awaitAll().filterNotNull()
-        got.flatMap { it.streams } to got.flatMap { it.captions }
+        Found(got.flatMap { it.streams }, got.flatMap { it.captions }, named = true, doubt = got.flatMap { it.doubt })
     }
 
     // ---------- The Admin app's Test button ----------

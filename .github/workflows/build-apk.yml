@@ -192,6 +192,11 @@ jobs:
         run: |
           gradle :tv:assembleDebug --no-daemon --stacktrace
           cp tv/build/outputs/apk/debug/tv-debug.apk CinedorTV.apk
+          # What the TV app reads to know there is a newer version (tv/NOTES.txt = its "what is new" lines).
+          jq -n --argjson code "$GITHUB_RUN_NUMBER" --arg sha "$(sha256sum CinedorTV.apk | cut -d' ' -f1)" \
+            --argjson size "$(stat -c%s CinedorTV.apk)" --rawfile notes tv/NOTES.txt \
+            '{versionCode: $code, versionName: "1.0.\($code)", size: $size, sha256: $sha, notes: ($notes | split("\n") | map(select(length > 0)))}' > tv.json
+          cat tv.json
 
       - name: Publish TV APK (fixed link for the website)
         if: ${{ inputs.app == 'tv' }}
@@ -204,3 +209,10 @@ jobs:
           make_latest: "false"
           overwrite_files: true
           files: CinedorTV.apk
+
+      # After the APK, so a TV is never told about a version that isn't there yet.
+      - name: Publish the TV version number
+        if: ${{ inputs.app == 'tv' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload tv-latest tv.json --clobber --repo "$GITHUB_REPOSITORY"

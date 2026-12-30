@@ -41,5 +41,7 @@ dependencies {
   api(libs.kotlinx.coroutines.android)
   api(libs.kotlinx.coroutines.core)
   api(libs.okhttp)
+  // On-device subtitle translation (models download once per language): phone and TV
+  api("com.google.mlkit:translate:17.0.3")
   "ksp"(libs.androidx.room.compiler)
 }

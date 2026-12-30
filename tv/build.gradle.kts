@@ -54,6 +54,8 @@ android {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
+  // The subtitle translator brings a library for each kind of processor (PCs and Chromebooks too): kept small in the APK.
+  packaging { jniLibs { useLegacyPackaging = true } }
   buildFeatures {
     compose = true
     buildConfig = true

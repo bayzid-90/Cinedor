@@ -17,12 +17,14 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class ApiServersTest {
     private val send = ApiServers.send; private val opens = ApiServers.opens
+    private val real = VideoLength.real; private val minutes = VideoLength.minutes
+    @Before fun lengths() { VideoLength.real = { listOf(50) }; VideoLength.minutes = { 50 } }
     private val s = Server(8, "Mine", "https://api.example.com/v", "secret", true)
     private val film = Ask("Money Heist", "2017", false, 1, 1); private val ep = film.copy(series = true, season = 2, episode = 3)
     private fun body(title: String = "Money Heist", year: String = "2017") =
         """{"title":"$title","year":"$year","streams":[{"url":"https://v.example.com/a.m3u8"},{"url":"https://v.example.com/b","quality":"1080","type":"mp4","language":"Hindi"},{"url":"https://v.example.com/p.html"},{"url":"http://v.example.com/c.mp4"}],"subtitles":[{"url":"https://v.example.com/bn.vtt","language":"Bangla"}]}"""
     private fun config(on: Boolean = true) = JSONArray("""[{"n":8,"name":"Mine","link":"https://api.example.com/v","key":"secret","on":$on},{"n":3,"link":"https://x.example.com","on":true}]""")
-    @After fun back() { ApiServers.send = send; ApiServers.opens = opens; ApiServers.now = System::currentTimeMillis; ApiServers.configure(null) }
+    @After fun back() { VideoLength.real = real; VideoLength.minutes = minutes; ApiServers.send = send; ApiServers.opens = opens; ApiServers.now = System::currentTimeMillis; ApiServers.configure(null) }
 
     @Test fun theLinkIsBuilt() {
         assertEquals("https://api.example.com/v?title=Money%20Heist&year=2017&type=movie", ApiServers.urlFor(s, film))
@@ -49,7 +51,7 @@ class ApiServersTest {
         repeat(3) { assertEquals(2, ApiServers.ask(s, film)!!.streams.size) }; assertEquals(1, asked)
         code = 500; repeat(6) { assertNull(ApiServers.ask(s, ep)) }; assertEquals(4, asked)
         time += 4 * 60_000L; code = 200; assertNotNull(ApiServers.ask(s, ep)); assertEquals(5, asked)
-        ApiServers.configure(config(on = false)); assertFalse(ApiServers.isOn(8)); assertTrue(ApiServers.links(MediaItem(id = "1", title = "Money Heist"), true, 0, 0).first.isEmpty())
+        ApiServers.configure(config(on = false)); assertFalse(ApiServers.isOn(8)); assertTrue(ApiServers.links(MediaItem(id = "1", title = "Money Heist"), true, 0, 0).streams.isEmpty())
     }
     @Test fun theTestButtonSaysWhatIsWrong() = runBlocking {
         suspend fun v(code: Int, b: String, opens: Boolean = true): Verdict { ApiServers.send = { _, _ -> Reply(code, b) }; ApiServers.opens = { opens }; return ApiServers.test(s, film).verdict }

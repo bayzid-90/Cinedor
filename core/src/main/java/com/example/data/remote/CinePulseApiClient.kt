@@ -1366,11 +1366,23 @@ class CinePulseApiClient(
     ): Pair<List<StreamOption>, List<CaptionTrack>> = coroutineScope {
         if (ApiServers.all.none { it.works } || "Adult" in item.genres || CinePulseJsonParser.isAdult(item)) return@coroutineScope servers()
         val extra = async(Dispatchers.IO) {
-            withTimeoutOrNull(9_000L) { ApiServers.links(item, isMovie, season, episode).let { (l, c) -> HlsVariants.expand(l) to c } }
+            withTimeoutOrNull(9_000L) { ApiServers.links(item, isMovie, season, episode) }
         }
         val own = servers()
-        val (links, subs) = extra.await() ?: return@coroutineScope own
+        val found = extra.await() ?: return@coroutineScope own
+        val links = HlsVariants.expand(found.streams + surelySame(found.doubt, own.first))
+        val subs = if (links.isEmpty()) emptyList() else found.captions
         (own.first + links).distinctBy { it.url.ifBlank { "dl:" + it.downloadPage } } to (own.second + subs).distinctBy { it.url }
+    }
+
+    /**
+     * Videos whose length isn't quite the film's: taken when no other server has the title, or when
+     * Server 1's own copy is just as long (a longer cut), else left out ("Moana" for "Moana 2").
+     */
+    private suspend fun surelySame(doubt: List<StreamOption>, own: List<StreamOption>): List<StreamOption> {
+        if (doubt.isEmpty() || own.none { QualityPlan.watch(it) == QualityPlan.Watch.PLAYER }) return doubt
+        val length = withTimeoutOrNull(3_000L) { VideoLength.of(own.filter { QualityPlan.serverOf(it) == 1 }) } ?: return emptyList()
+        return doubt.groupBy { it.audioLanguage }.values.filter { l -> VideoLength.of(l)?.let { kotlin.math.abs(it - length) <= 2 } == true }.flatten()
     }
 
     private suspend fun serverStreams(
@@ -1700,59 +1712,17 @@ class CinePulseApiClient(
             val mergedWorkerStreams = mutableListOf<StreamOption>()
             val mergedWorkerCaptions = mutableListOf<CaptionTrack>()
 
-            val queries = buildList {
-                if (isMovieLinkBdItem) {
-                    // Site 2 (MovieLinkBD) primary stream query
-                    if (cleanTitle.isNotBlank() || item.id.isNotBlank()) {
-                        add(
-                            buildMap {
-                                if (cleanTitle.isNotBlank()) put("title", cleanTitle)
-                                if (item.id.isNotBlank()) put("subjectId", item.id)
-                                if (item.detailPath.isNotBlank()) put("detailPath", item.detailPath)
-                                if (!isMovie) {
-                                    put("se", effectiveSe.toString())
-                                    put("ep", effectiveEp.toString())
-                                }
-                                put("source", "movielinkbd")
-                            }
-                        )
-                        add(
-                            buildMap {
-                                if (cleanTitle.isNotBlank()) put("title", cleanTitle)
-                                if (!isMovie) {
-                                    put("se", effectiveSe.toString())
-                                    put("ep", effectiveEp.toString())
-                                }
-                                put("source", "all")
-                            }
-                        )
-                    }
-                } else {
-                    // MovieBox item: also fetch Worker proxy + MovieLinkBD mirrors in parallel
-                    if (hasDirectId) {
-                        add(
-                            buildMap {
-                                put("subjectId", item.id)
-                                if (item.detailPath.isNotBlank()) put("detailPath", item.detailPath)
-                                put("se", effectiveSe.toString())
-                                put("ep", effectiveEp.toString())
-                                put("source", "all")
-                            }
-                        )
-                    } else if (cleanTitle.isNotBlank()) {
-                        add(
-                            buildMap {
-                                put("title", cleanTitle)
-                                if (!isMovie) {
-                                    put("se", effectiveSe.toString())
-                                    put("ep", effectiveEp.toString())
-                                }
-                                put("source", "all")
-                            }
-                        )
-                    }
+            // Only by MovieBox's own number. Asked by name, the API gives its nearest guess and doesn't say which
+            // title it is: a film nobody has would play another film. (The API servers' answers are checked by name.)
+            val queries = if (isMovieLinkBdItem || !hasDirectId) emptyList() else listOf(
+                buildMap {
+                    put("subjectId", item.id)
+                    if (item.detailPath.isNotBlank()) put("detailPath", item.detailPath)
+                    put("se", effectiveSe.toString())
+                    put("ep", effectiveEp.toString())
+                    put("source", "all")
                 }
-            }
+            )
 
             for (params in queries) {
                 val parsed = runCatching {
@@ -1760,15 +1730,7 @@ class CinePulseApiClient(
                     CinePulseJsonParser.parseStreams(body, BASE_URL)
                 }.getOrNull()
                 if (parsed != null && parsed.first.isNotEmpty()) {
-                    val labeled = parsed.first.map { opt ->
-                        val tagged = if (isMovieLinkBdItem && !opt.label.contains("S2", ignoreCase = false)) {
-                            opt.copy(label = "${opt.quality} • Server 2")
-                        } else {
-                            opt
-                        }
-                        decorateStream(tagged)
-                    }
-                    mergedWorkerStreams.addAll(labeled)
+                    mergedWorkerStreams.addAll(parsed.first.map(::decorateStream))
                     mergedWorkerCaptions.addAll(parsed.second)
                     break
                 }

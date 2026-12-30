@@ -62,15 +62,16 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.model.MediaItem
 
+/** The colours of the theme that is on ([TvLook]). */
 object TvColors {
-    val Background = Color(0xFF0E0C0D)
-    val Surface = Color(0xFF171415)
-    val Card = Color(0xFF221D1E)
-    val Accent = Color(0xFFE50914)
-    val AccentDark = Color(0xFFB00610)
-    val Text = Color(0xFFF5F2F2)
-    val TextDim = Color(0xFFB7AEAF)
-    val Focus = Color.White
+    val Background get() = TvLook.theme.background
+    val Surface get() = TvLook.theme.surface
+    val Card get() = TvLook.theme.card
+    val Accent get() = TvLook.theme.accent
+    /** The accent a little lighter, for small marks and words on the dark. */
+    val Bright get() = TvLook.theme.bright
+    val Text get() = TvLook.theme.text
+    val TextDim get() = TvLook.theme.textDim
 }
 
 /**
@@ -78,8 +79,9 @@ object TvColors {
  * or a big PC/laptop window. Everything that has a size reads it from here.
  */
 data class TvDims(
+    /** The room the menu takes at the left, and the menu itself. */
     val railWidth: Dp,
-    val railItem: Dp,
+    val rail: Dp,
     val edge: Dp,
     val poster: Dp,
     val gridPoster: Dp,
@@ -94,10 +96,10 @@ data class TvDims(
 
 fun tvDimsFor(width: Dp, height: Dp): TvDims {
     val d = when {
-        width < 600.dp -> TvDims(66.dp, 56.dp, 16.dp, 104.dp, 108.dp, 140.dp, 180.dp, 22.sp, 24.sp, 26.sp, 1f, true)
-        width < 840.dp -> TvDims(80.dp, 68.dp, 24.dp, 118.dp, 128.dp, 150.dp, 210.dp, 28.sp, 26.sp, 32.sp, 0.85f, false)
-        width < 1300.dp -> TvDims(96.dp, 80.dp, 48.dp, 130.dp, 150.dp, 170.dp, 250.dp, 34.sp, 30.sp, 38.sp, 0.6f, false)
-        else -> TvDims(112.dp, 92.dp, 64.dp, 160.dp, 180.dp, 210.dp, 340.dp, 40.sp, 34.sp, 44.sp, 0.55f, false)
+        width < 600.dp -> TvDims(74.dp, 58.dp, 22.dp, 100.dp, 92.dp, 130.dp, 170.dp, 23.sp, 24.sp, 27.sp, 1f, true)
+        width < 840.dp -> TvDims(92.dp, 70.dp, 30.dp, 108.dp, 108.dp, 145.dp, 190.dp, 29.sp, 27.sp, 34.sp, 0.85f, false)
+        width < 1300.dp -> TvDims(104.dp, 78.dp, 38.dp, 116.dp, 110.dp, 165.dp, 196.dp, 35.sp, 30.sp, 44.sp, 0.6f, false)
+        else -> TvDims(120.dp, 90.dp, 52.dp, 150.dp, 150.dp, 210.dp, 280.dp, 44.sp, 36.sp, 54.sp, 0.55f, false)
     }
     // A short window (a phone or laptop on its side) keeps the picture from taking the whole height.
     return d.copy(hero = minOf(d.hero, height * 0.42f))
@@ -164,20 +166,23 @@ fun CinedorTvTheme(content: @Composable () -> Unit) {
             onBackground = TvColors.Text,
             onSurface = TvColors.Text
         ),
+        typography = androidx.compose.material3.Typography().let { t ->
+            t.copy(bodyLarge = t.bodyLarge.copy(fontFamily = Jakarta, fontWeight = FontWeight.Medium, letterSpacing = 0.sp))
+        },
         content = content
     )
 }
 
 /**
- * Anything selectable: with a remote or keyboard it grows a little and gets a white outline when
+ * Anything selectable: with a remote or keyboard it grows a little and gets a white line around it when
  * focused (OK/Enter clicks); with a mouse it lights up under the pointer; with touch it is tapped.
  */
 @Composable
 fun TvFocusBox(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(10.dp),
-    focusedScale: Float = 1.08f,
+    shape: RoundedCornerShape = RoundedCornerShape(14.dp),
+    focusedScale: Float = 1.07f,
     focusRequester: FocusRequester? = null,
     onFocus: () -> Unit = {},
     content: @Composable (focused: Boolean) -> Unit
@@ -196,8 +201,8 @@ fun TvFocusBox(
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
             }
+            .focusRing(lit, shape)
             .clip(shape)
-            .then(if (lit) Modifier.border(3.dp, TvColors.Focus, shape) else Modifier)
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick)
     ) { content(lit) }
@@ -220,7 +225,9 @@ fun PosterCard(
         androidx.compose.runtime.LaunchedEffect(Unit) { fr.focusSoon(); TvFocusMemory.restore = false }
     }
     Column(modifier.width(w)) {
-        TvFocusBox(onClick = onClick, focusRequester = fr, onFocus = { if (memoryKey != null) TvFocusMemory.key = memoryKey; onFocus() }) {
+        var lit by remember { mutableStateOf(false) }
+        TvFocusBox(onClick = onClick, focusRequester = fr, onFocus = { if (memoryKey != null) TvFocusMemory.key = memoryKey; onFocus() }) { on ->
+            androidx.compose.runtime.SideEffect { lit = on }
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -233,48 +240,91 @@ fun PosterCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                if (item.qualityBadge.isNotBlank()) {
-                    Text(
-                        item.qualityBadge,
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .background(TvColors.Accent, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                    )
-                }
-                if (progress != null) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .background(Color.Black.copy(alpha = 0.6f))
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                                .height(4.dp)
-                                .background(TvColors.Accent)
-                        )
-                    }
-                }
+                GlassEdge(RoundedCornerShape(14.dp))
+                if (item.rating.isNotBlank()) PosterMark(item.rating, star = true, Modifier.align(Alignment.TopStart))
+                else if (item.qualityBadge.isNotBlank()) PosterMark(item.qualityBadge, star = false, Modifier.align(Alignment.TopStart))
+                if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomStart))
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
             com.example.data.remote.TitleVersions.displayTitle(item.title),
-            color = TvColors.Text,
-            fontSize = 13.sp,
+            color = if (lit) Color.White else TvColors.TextDim,
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp,
+            fontWeight = if (lit) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        val sub = listOf(item.year, item.rating.takeIf { it.isNotBlank() }?.let { "★ $it" }.orEmpty())
-            .filter { it.isNotBlank() }.joinToString(" · ")
-        if (sub.isNotBlank()) Text(sub, color = TvColors.TextDim, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+/** A thin bright edge and a soft shine: the poster looks like it lies under glass. */
+@Composable
+internal fun GlassEdge(shape: RoundedCornerShape) {
+    Box(
+        Modifier.fillMaxSize()
+            .background(Brush.linearGradient(0f to Color.White.copy(alpha = 0.18f), 0.32f to Color.Transparent))
+            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.2f))), shape)
+    )
+}
+
+@Composable
+private fun PosterMark(text: String, star: Boolean, modifier: Modifier) {
+    Row(
+        modifier.padding(7.dp).background(Color(0x99100A0C), RoundedCornerShape(50))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        if (star) StarIcon(10.dp)
+        Text(text, color = Color.White, fontSize = 10.5.sp, lineHeight = 14.sp, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun ProgressLine(progress: Float, modifier: Modifier) {
+    Box(modifier.padding(horizontal = 10.dp, vertical = 9.dp).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))) {
+        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(TvColors.Bright, RoundedCornerShape(50)))
+    }
+}
+
+/** A wide card (an episode, or something half watched): picture, how far it was watched, name and a small line. */
+@Composable
+fun WideCard(
+    picture: String,
+    title: String,
+    line: String,
+    width: Dp,
+    onClick: () -> Unit,
+    progress: Float? = null,
+    focusRequester: FocusRequester? = null,
+    memoryKey: String? = null,
+    onFocus: () -> Unit = {}
+) {
+    val fr = focusRequester ?: remember { FocusRequester() }
+    if (memoryKey != null && TvFocusMemory.restore && memoryKey == TvFocusMemory.key) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { fr.focusSoon(); TvFocusMemory.restore = false }
+    }
+    var lit by remember { mutableStateOf(false) }
+    Column(Modifier.width(width)) {
+        TvFocusBox(onClick = onClick, focusRequester = fr, onFocus = { if (memoryKey != null) TvFocusMemory.key = memoryKey; onFocus() }) { on ->
+            androidx.compose.runtime.SideEffect { lit = on }
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(TvColors.Card)) {
+                AsyncImage(
+                    model = picture, contentDescription = title, contentScale = ContentScale.Crop,
+                    // A tall poster shows its upper part, where the faces are.
+                    alignment = androidx.compose.ui.BiasAlignment(0f, -0.5f), modifier = Modifier.fillMaxSize()
+                )
+                GlassEdge(RoundedCornerShape(14.dp))
+                if (on) Box(Modifier.align(Alignment.Center).size(38.dp).redGlass(androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(TvIcons.Play, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+                if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomStart))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(title, color = TvColors.Text, fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = if (lit) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (line.isNotBlank()) Text(line, color = TvColors.TextDim, fontSize = 11.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -295,18 +345,18 @@ fun MediaRow(
     val hover = remember { MutableInteractionSource() }
     val rowHovered by hover.collectIsHoveredAsState()
     var rowWidth by remember { mutableStateOf(0) }
-    Column(Modifier.padding(bottom = 18.dp)) {
+    Column(Modifier.padding(bottom = 8.dp)) {
         Text(
             title,
             color = TvColors.Text,
-            fontSize = if (dims.compact) 16.sp else 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = dims.edge, bottom = 10.dp)
+            fontFamily = Outfit,
+            fontSize = if (dims.compact) 16.sp else 19.sp,
+            modifier = Modifier.padding(start = dims.edge)
         )
         Box(Modifier.hoverable(hover).onSizeChanged { rowWidth = it.width }) {
             LazyRow(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = dims.edge, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = dims.edge, vertical = 13.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 itemsIndexed(items, key = { i, it -> "${it.source}:${it.id}:$i" }) { i, item ->
@@ -359,6 +409,7 @@ private fun RowArrow(back: Boolean, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
+/** A glass button: red ([primary]) or clear. Without a [text] it is round, and [label] says what it does. */
 @Composable
 fun TvButton(
     text: String,
@@ -366,33 +417,30 @@ fun TvButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     primary: Boolean = true,
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    small: Boolean = false,
+    label: String? = null,
+    onFocus: () -> Unit = {}
 ) {
+    val shape = RoundedCornerShape(50)
+    val h = if (small) 36.dp else 42.dp
     TvFocusBox(
         onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(50),
-        focusedScale = 1.06f,
-        focusRequester = focusRequester
-    ) { focused ->
+        modifier = modifier.then(if (primary && !small) Modifier.redGlow() else Modifier),
+        shape = shape,
+        focusedScale = 1.05f,
+        focusRequester = focusRequester,
+        onFocus = onFocus
+    ) {
         Row(
-            Modifier
-                .background(
-                    when {
-                        focused -> Color.White
-                        primary -> TvColors.Accent
-                        else -> Color.White.copy(alpha = 0.12f)
-                    }
-                )
-                .padding(horizontal = 22.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.height(h).then(if (text.isEmpty()) Modifier.width(h) else Modifier)
+                .then(if (primary) Modifier.redGlass(shape) else Modifier.glass(shape))
+                .padding(horizontal = if (text.isEmpty()) 0.dp else if (small) 16.dp else 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally)
         ) {
-            val fg = if (focused) Color.Black else Color.White
-            if (icon != null) {
-                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(text, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (icon != null) Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp))
+            if (text.isNotEmpty()) Text(text, color = Color.White, fontSize = if (small) 13.5.sp else 14.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
@@ -416,9 +464,6 @@ fun CenterMessage(message: String, actionText: String? = null, onAction: () -> U
         }
     }
 }
-
-val BottomScrim = Brush.verticalGradient(listOf(Color.Transparent, TvColors.Background))
-val LeftScrim = Brush.horizontalGradient(listOf(TvColors.Background, TvColors.Background.copy(alpha = 0.6f), Color.Transparent))
 
 /** Asks for focus once the target is on screen; ignores the error if it isn't attached yet. */
 fun FocusRequester.tryFocus() {

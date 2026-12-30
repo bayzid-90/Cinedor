@@ -100,6 +100,9 @@ object CinePulseJsonParser {
         }
     }
 
+    /** MovieBox puts its own offers ("MEGA SALE", its membership page) between the films of its big banner. */
+    fun isSiteAd(item: MediaItem): Boolean = item.id == "0" || item.detailPath.startsWith("type=")
+
     fun parseMediaItem(obj: JSONObject, defaultSource: String = "moviebox"): MediaItem? {
         val title = obj.firstNonBlank("title", "name", "subjectTitle", "movieTitle", "label")
         if (title.isBlank()) return null
@@ -311,7 +314,7 @@ object CinePulseJsonParser {
                         val bannerImg = obj.extractImageUrl("image", "banner", "backdrop", "cover", "poster")
                             .ifBlank { item.backdropUrl }
                         val merged = item.copy(backdropUrl = bannerImg, posterUrl = item.posterUrl.ifBlank { bannerImg })
-                        if (!safeMode || isSafeText(merged.title)) {
+                        if (!isSiteAd(merged) && (!safeMode || isSafeText(merged.title))) {
                             banners.add(merged)
                         }
                     }
@@ -337,7 +340,7 @@ object CinePulseJsonParser {
                                 val subj = bo.optJSONObject("subject") ?: bo
                                 val item = parseMediaItem(subj, sourceHint) ?: continue
                                 val img = bo.extractImageUrl("image", "cover", "banner").ifBlank { item.backdropUrl }
-                                if (!safeMode || isSafeText(item.title)) {
+                                if (!isSiteAd(item) && (!safeMode || isSafeText(item.title))) {
                                     banners.add(item.copy(backdropUrl = img, posterUrl = item.posterUrl.ifBlank { img }))
                                 }
                             }
