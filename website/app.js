@@ -42,7 +42,8 @@
     dv_k: "এক অ্যাপ, সব স্ক্রিন", dv_h: "ফোনে আর টিভিতে, দুই জায়গাতেই",
     dv_p: "ফোনের অ্যাপ আর টিভির অ্যাপে একই সব মুভি-সিরিজ। প্রতিটা নিজের স্ক্রিনের জন্য বানানো।",
     dv1: "ফোন আর ট্যাবলেট", dv1s: "Android 7.0 বা নতুন। ডাউনলোড, পিকচার-ইন-পিকচার আর Cinedor AI সহ।",
-    dv3: "Android TV আর TV বক্স", dv3s: "Google TV, Android TV আর TV বক্স। রিমোট দিয়ে সহজে চলে, মাউস দিয়েও চলে।",
+    dv3: "Android TV আর TV বক্স", sh_h: "TV অ্যাপের ভিতরে", sh1: "হোম", sh2: "লাইভ টিভি", sh3: "১০টা রঙের থিম", new_b: "নতুন",
+    dv3s: "Android TV, Google TV, Fire TV আর TV বক্স। রিমোট দিয়ে সহজে চলে, মাউস দিয়েও চলে।",
     dv_dl1: "ফোনের জন্য ডাউনলোড", dv_dl3: "টিভির জন্য ডাউনলোড",
     in_tv: "টিভিতে: টিভির ফাইলটা USB স্টিকে নিন, অথবা Downloader অ্যাপ দিয়ে “টিভির জন্য ডাউনলোড” লিংকটা খুলুন, তারপর একইভাবে ইনস্টল করুন।",
     in_k: "মাত্র ১ মিনিট", in_h: "কিভাবে ইনস্টল করবেন", in_p: "Cinedor এই ওয়েবসাইট থেকে ইনস্টল করতে হয়, Play Store থেকে না।",
@@ -271,6 +272,22 @@
         const mb = Math.round(apk.size / 1048576);
         $$("[data-size]").forEach((el) => (el.textContent = mb + " MB · Android 7.0+"));
       }
+    })
+    .catch(() => {});
+
+  // The TV app has its own release. Its title carries the version ("Cinedor TV 1.0.77");
+  // until that is so, the number written in the page stays.
+  fetch("https://api.github.com/repos/" + REPO + "/releases/tags/tv-latest", { headers: { Accept: "application/vnd.github+json" } })
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((rel) => {
+      const apk = (rel.assets || []).find((a) => /\.apk$/i.test(a.name));
+      const v = (/\d+\.\d+\.\d+/.exec(rel.name || "") || [])[0];
+      if (v) $$("[data-tv-version]").forEach((el) => (el.textContent = "v" + v));
+      if (!apk) return;
+      if (apk.size) $$("[data-tv-size]").forEach((el) => (el.textContent = Math.round(apk.size / 1048576) + " MB"));
+      // "New" for 30 days after a TV release
+      const old = Date.now() - Date.parse(apk.updated_at) > 30 * 864e5;
+      $$("[data-tv-new]").forEach((el) => (el.hidden = old));
     })
     .catch(() => {});
 

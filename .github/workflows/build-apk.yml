@@ -203,7 +203,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: tv-latest
-          name: "Cinedor TV (Android TV)"
+          name: "Cinedor TV 1.0.${{ github.run_number }}"  # the website reads the version from this title
           body: "Cinedor for Android TV. Install on the TV box with Downloader (code or link) or a USB stick."
           target_commitish: ${{ github.sha }}
           make_latest: "false"
