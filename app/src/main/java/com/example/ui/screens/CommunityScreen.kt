@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.SilkWay
+import com.example.ui.components.silk
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,7 +86,7 @@ internal fun LogoHeader(onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().padding(bottom = 4.dp).clip(WaveEdge(6.dp)).background(MusicLook.ribbon))
         val deep = if (p.isDark) listOf(lerp(p.background, p.accent, 0.52f), lerp(p.background, p.accent, 0.20f)) else listOf(lerp(Color.White, p.accent, 0.62f), lerp(Color.White, p.accent, 0.26f))
         Box(Modifier.fillMaxSize().padding(bottom = 4.dp).clip(WaveEdge()).background(Brush.radialGradient(deep, radius = 620f)))
-        Box(Modifier.align(Alignment.TopCenter).padding(top = status + 44.dp).size(118.dp).shadow(16.dp, CircleShape).clip(CircleShape).background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.18f)))).border(1.5.dp, Color.White.copy(alpha = 0.6f), CircleShape).padding(9.dp)) {
+        Box(Modifier.align(Alignment.TopCenter).silk(SilkWay.HERO).padding(top = status + 44.dp).size(118.dp).shadow(16.dp, CircleShape).clip(CircleShape).background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.18f)))).border(1.5.dp, Color.White.copy(alpha = 0.6f), CircleShape).padding(9.dp)) {
             Box(Modifier.fillMaxSize().clip(CircleShape).background(Color.White), Alignment.Center) { Image(painterResource(R.drawable.cinedor_logo), null, Modifier.size(66.dp)) }
         }
         Box(Modifier.padding(start = 16.dp, top = status + 10.dp).size(46.dp).glassBubble(CircleShape).clickable(onClick = onBack), Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = TextPrimary) }
@@ -105,7 +107,7 @@ internal fun CommunityScreen(links: List<Community.Link>, onBack: () -> Unit) {
         Text("Join us and never miss an update", color = TextSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 5.dp, bottom = 18.dp))
         Column(Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             links.forEach { l ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 74.dp).glassBubble(CircleShape).clickable { open(l.url) }.padding(start = 10.dp, end = 14.dp, top = 9.dp, bottom = 9.dp).testTag("community_" + l.id), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.silk().fillMaxWidth().heightIn(min = 74.dp).glassBubble(CircleShape).clickable { open(l.url) }.padding(start = 10.dp, end = 14.dp, top = 9.dp, bottom = 9.dp).testTag("community_" + l.id), verticalAlignment = Alignment.CenterVertically) {
                     CommunityLogo(l.logo, 54.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(l.name, color = TextPrimary, fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

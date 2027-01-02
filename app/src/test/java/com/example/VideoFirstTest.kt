@@ -75,6 +75,11 @@ class VideoFirstTest {
         val before = asked; look(); assertEquals(before + 1, asked)
     }
 
+    @Test fun theEighteenPlusPageStartsWithWhatPlays() {
+        val a = mb("No Idea"); val b = mb("Has One"); val c = s2("On Two"); val d = mb("Empty")
+        VideoFirst.looked(b, true, true); VideoFirst.looked(d, false, true)
+        assertEquals(listOf("Has One", "On Two", "No Idea", "Empty"), names(VideoFirst.adultOrder(listOf(d, a, b, c))))
+    }
     @Test fun remembersOnThePhone() {
         val d = java.nio.file.Files.createTempDirectory("vf").toFile(); val a = mb("Tundrik One")
         VideoFirst.init(d); VideoFirst.looked(a, video = false, sure = true); VideoFirst.reset(closed = false); VideoFirst.init(d)

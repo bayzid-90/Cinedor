@@ -753,3 +753,7 @@ Send the app to your friends|दोस्तों को ऐप भेजें
 Cinedor: movies, series, dramas and live TV in one app|Cinedor: फ़िल्में, सीरीज़, ड्रामा और लाइव टीवी एक ऐप में|Cinedor: মুভি, সিরিজ, ড্রামা আর লাইভ টিভি এক অ্যাপে|Cinedor: أفلام ومسلسلات ودراما وبث مباشر في تطبيق واحد|Cinedor : films, séries, dramas et TV en direct dans une seule application|Cinedor: film, serial, drama, dan TV langsung dalam satu aplikasi|Cinedor: فلمیں، سیریز، ڈرامے اور لائیو ٹی وی ایک ایپ میں
 Made with care by the Cinedor Team|Cinedor टीम ने प्यार से बनाया|যত্ন করে বানিয়েছে Cinedor টিম|صُنع بعناية من فريق Cinedor|Conçu avec soin par l’équipe Cinedor|Dibuat dengan sepenuh hati oleh Tim Cinedor|Cinedor ٹیم نے محبت سے بنایا
 All rights reserved.|सर्वाधिकार सुरक्षित।|সর্বস্বত্ব সংরক্ষিত।|جميع الحقوق محفوظة.|Tous droits réservés.|Semua hak dilindungi.|جملہ حقوق محفوظ ہیں۔
+App Updates|ऐप अपडेट|অ্যাপ আপডেট|تحديثات التطبيق|Mises à jour|Pembaruan Aplikasi|ایپ اپ ڈیٹس
+Mark as read|पढ़ा हुआ करें|পড়া হয়েছে|وضع علامة مقروء|Marquer comme lu|Tandai dibaca|پڑھا ہوا کریں
+Update|अपडेट करें|আপডেট|تحديث|Mettre à jour|Perbarui|اپ ڈیٹ
+Loading S{n} E{n}…|S{n} E{n} लोड हो रहा है…|S{n} E{n} লোড হচ্ছে…|جارٍ تحميل S{n} E{n}…|Chargement S{n} E{n}…|Memuat S{n} E{n}…|S{n} E{n} لوڈ ہو رہا ہے…

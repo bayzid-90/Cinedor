@@ -189,6 +189,12 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         val now = serversNow()
         val changed = serversSeen.isNotEmpty() && now != serversSeen
         serversSeen = now
+        // Channels added, changed or hidden in the Admin panel reach the Live TV list as soon as the settings are here.
+        if (allChannels.isNotEmpty()) {
+            val base = TvChannels.load(getApplication<Application>())
+            setAll(TvChannels.applyOverrides(base) + TvChannels.applyOverrides(worldChannels))
+            showChannels()
+        }
         if (changed) {
             loadHome(force = true)
             _catalog.value.keys.forEach { loadCatalog(it, force = true) }
@@ -542,13 +548,12 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         if (streams.isEmpty()) return
-        val list = (_channels.value as? Load.Ready)?.data.orEmpty()
-        val idx = list.indexOf(channel).let { if (it >= 0) it else list.indexOfFirst { c -> c.id == channel.id } }
+        val number = numberOf(channel)
         currentChannelId = channel.id
         playJob?.cancel(); moreJob?.cancel()
         _more.value = MoreLinks()
-        _player.value = PlayRequest(channel.name, streams, isLive = true, channelNumber = if (idx >= 0) idx + 1 else 0)
-        if (idx >= 0) showBanner("${idx + 1}  ·  ${channel.name}")
+        _player.value = PlayRequest(channel.name, streams, isLive = true, channelNumber = number)
+        if (number > 0) showBanner("$number  ·  ${channel.name}")
     }
 
     // ---- Remote control while a live channel plays: CH+/CH-, up/down, or type the channel number.
@@ -572,7 +577,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         val every = (_channels.value as? Load.Ready)?.data.orEmpty()
         if (every.isEmpty()) return
         val byId = every.associateBy { it.id }
-        val list = zapKeys.mapNotNull { byId[it] }.ifEmpty { every }
+        // Channels that didn't answer are skipped.
+        val list = zapKeys.mapNotNull { byId[it] }.ifEmpty { every }.let { l -> l.filter { it.id == currentChannelId || !TvHealth.isDown(it) }.ifEmpty { l } }
         val cur = list.indexOfFirst { it.id == currentChannelId }.takeIf { it >= 0 } ?: if (delta > 0) -1 else 0
         playChannel(list[((cur + delta) % list.size + list.size) % list.size])
     }
@@ -587,7 +593,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         zapJob?.cancel()
         val n = _channelInput.value.toIntOrNull()
         _channelInput.value = ""
-        val list = (_channels.value as? Load.Ready)?.data.orEmpty()
+        val list = allChannels
         when {
             n == null -> Unit
             n in 1..list.size -> playChannel(list[n - 1])
@@ -642,42 +648,104 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { library.toggleWatchlist(item, inList) }
     }
 
-    private fun showOnAir(now: List<TvChannel>) {
-        val up = now.filter { TvHealth.isUp(it) }
-        if (up.isNotEmpty()) _channels.value = Load.Ready(up)
+    /** The world's free channels, with their logos. */
+    @Volatile private var worldChannels: List<TvChannel> = emptyList()
+
+    /** A channel's number is its place in the full list: it stays the same while channels are tested and sorted. */
+    private fun setAll(list: List<TvChannel>) {
+        allChannels = list.distinctBy { it.id }
+        channelNumbers = HashMap<String, Int>().apply { allChannels.forEachIndexed { i, c -> put(c.id, i + 1) } }
+    }
+    @Volatile private var channelNumbers: Map<String, Int> = emptyMap()
+    fun numberOf(channel: TvChannel): Int = channelNumbers[channel.id] ?: 0
+
+    @Volatile private var shownAt = 0L
+
+    /** Every channel the phone app has. The always live ones first, then those on air now, the untested, and the offline ones last. */
+    private suspend fun showChannels(now: Boolean = true) {
+        val t = System.currentTimeMillis()
+        if (!now && t - shownAt < 2_500) return
+        shownAt = t
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val ctx = getApplication<Application>()
+            TvHistory.load(ctx)
+            val known = TvHealth.applyKnown(ctx, allChannels)
+            TvHistory.note(known)
+            TvHistory.save(ctx, now)
+            val sorted = sortedByAir(known)
+            if (sorted.isNotEmpty()) _channels.value = Load.Ready(sorted)
+        }
     }
 
-    /** The group being looked at is tested first, not when its turn comes. */
+    private var restJob: Job? = null
+
+    /**
+     * While the Live TV page is open and nothing plays, the channels that were never tested are tested
+     * too, a few at a time, so the ones on air come up by themselves.
+     */
+    fun onLivePage(open: Boolean) {
+        restJob?.cancel()
+        if (!open || !TvHealth.enabled) return
+        val ctx = getApplication<Application>()
+        restJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            while (true) {
+                kotlinx.coroutines.delay(1_500)
+                if (channelJob?.isActive == true || groupJob?.isActive == true || _player.value != null) continue
+                val rest = allChannels.filter { !TvHealth.isUp(it) && !TvHealth.isDown(it) }
+                // Nothing answered so far: the internet is off, so a test would say nothing about the channels.
+                if (rest.isEmpty() || allChannels.none { TvHealth.isUp(it) }) { kotlinx.coroutines.delay(20_000); continue }
+                TvHealth.checkMore(ctx, rest.take(48), every = 48) { _, _ -> showChannels() }
+            }
+        }
+    }
+
+    /** The group being looked at is tested first. */
+    private var watchedGroup = ""
     fun checkGroup(group: String) {
         groupJob?.cancel()
-        if (channelJob?.isActive != true) return
+        watchedGroup = group
+        if (group !in TvChannels.groups || group == "All") return
         val ctx = getApplication<Application>()
         groupJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
-            TvHealth.checkMore(ctx, allChannels.filter { group in it.tags }, every = 6) { _, _ -> showOnAir(TvHealth.applyKnown(ctx, allChannels)) }
+            kotlinx.coroutines.delay(500)
+            TvHealth.checkMore(ctx, allChannels.filter { group in it.tags }, every = 6) { done, total -> showChannels(done == total) }
         }
     }
 
     fun loadChannels(force: Boolean = false) {
-        if (!force && _channels.value is Load.Ready && System.currentTimeMillis() - channelsAt < 60 * 60_000L) return
         if (channelJob?.isActive == true) return
+        if (!force && _channels.value is Load.Ready && System.currentTimeMillis() - channelsAt < 60 * 60_000L) {
+            viewModelScope.launch { showChannels() }
+            return
+        }
         if (_channels.value !is Load.Ready) _channels.value = Load.Loading
         channelJob = viewModelScope.launch {
             val ctx = getApplication<Application>()
             try {
                 val loaded = TvChannels.load(ctx, force)
-                val list = runCatching { TvChannels.withLogos(ctx, loaded) }.getOrDefault(loaded)
-                // Tested from this TV and its own internet: only channels that are on air now are listed, in every group.
-                allChannels = list
-                showOnAir(TvHealth.applyKnown(ctx, list))
-                // Answers from last time stay on screen until the new test of that channel is done.
+                val base = runCatching { TvChannels.withLogos(ctx, loaded) }.getOrDefault(loaded)
+                // (Read anew: the Admin settings may have come while the logos were being fetched.)
+                setAll(TvChannels.load(ctx) + TvChannels.applyOverrides(worldChannels))
+                showChannels()
+                // The rest of the world's free channels, the same ones as on the phone, join by themselves.
+                launch {
+                    val world = runCatching { com.example.data.remote.WorldTv.load(ctx, loaded) }.getOrDefault(emptyList())
+                    if (world.isNotEmpty()) {
+                        worldChannels = runCatching { TvChannels.withLogos(ctx, world, usual = false) }.getOrDefault(world)
+                        setAll(TvChannels.load(ctx) + TvChannels.applyOverrides(worldChannels))
+                        showChannels()
+                        if (watchedGroup.isNotEmpty()) checkGroup(watchedGroup)
+                    }
+                }
+                // Tested from this TV and its own internet. Answers from last time count until the new test is done.
                 TvHealth.testAgain()
-                TvHealth.check(ctx, list, every = 10) { done, total, now ->
-                    showOnAir(now)
+                TvHealth.check(ctx, base, every = 10) { done, total, _ ->
+                    showChannels(done == total)
                     _channelCheck.value = if (done < total) "Checking channels  $done of $total" else ""
                 }
                 channelsAt = System.currentTimeMillis()
-                val up = TvHealth.applyKnown(ctx, list).filter { TvHealth.isUp(it) }
-                _channels.value = if (up.isEmpty()) Load.Failed("No channel is on air right now. Check the internet and try again.") else Load.Ready(up)
+                showChannels()
+                if (allChannels.isEmpty()) _channels.value = Load.Failed("Couldn't load channels. Check the internet and try again.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -700,6 +768,11 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         prefsRepo.setSafeMode(on); _catalog.value = emptyMap(); loadHome(force = true)
     }
 }
+
+/** Always live, live now, not tested yet, offline (the one seen last first). Each is read once: the tests go on meanwhile. */
+fun sortedByAir(list: List<TvChannel>): List<TvChannel> =
+    list.map { Triple(it, TvHistory.info(it).state, TvHistory.lastUp(it.id)) }
+        .sortedWith(compareBy({ it.second }, { if (it.second == OnAir.OFFLINE) -it.third else 0L })).map { it.first }
 
 fun WatchHistoryItem.toMediaItem() = MediaItem(
     id = contentId,

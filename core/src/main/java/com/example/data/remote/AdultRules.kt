@@ -14,6 +14,9 @@ object AdultRules {
     // Drawn titles with plain English names that AniList files under other spellings.
     private val drawnNames = Regex("(?i)adam.s sweet agony|share house.s secret rule|taisho era contract marriage")
 
+    /** An 18+ title, by its list or by its name. */
+    fun isOne(m: MediaItem): Boolean = "Adult" in m.genres || CinePulseJsonParser.isAdult(m)
+
     fun allowed(m: MediaItem): Boolean {
         val text = m.title + " " + m.detailPath.replace('-', ' ')
         if (m.mediaType == com.example.data.model.MediaCategoryType.ANIME) return false

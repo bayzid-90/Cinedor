@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.silk
 import com.example.ui.components.guideSpot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -326,7 +327,7 @@ fun TvScreen(onPlay: (TvChannel) -> Unit, modifier: Modifier = Modifier) {
                     }
                 }
                 item(key = "title") {
-                    Row(Modifier.padding(start = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.silk().padding(start = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (group == "All") "সব চ্যানেল" else group, color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                         Spacer(Modifier.width(8.dp))
                         Text("${shown.size}টি", color = TextMuted, fontSize = 12.5.sp)

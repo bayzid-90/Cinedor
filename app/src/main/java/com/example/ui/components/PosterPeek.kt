@@ -181,7 +181,7 @@ private fun PeekCard(
             .apply { if (!ua.isNullOrBlank()) setUserAgent(ua) }
         val b = androidx.media3.common.MediaItem.Builder().setUri(Uri.parse(s.url))
         if (s.url.contains(".m3u8", true) || s.format.equals("HLS", true)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
-        player.setMediaSource(DefaultMediaSourceFactory(factory).createMediaSource(b.build()))
+        player.setMediaSource(DefaultMediaSourceFactory(com.example.data.remote.WholeFile.Factory(factory)).createMediaSource(b.build()))
         player.addListener(object : Player.Listener {
             private var jumped = false
             override fun onPlaybackStateChanged(state: Int) {

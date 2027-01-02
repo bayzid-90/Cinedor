@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.components.SilkWhen
+import com.example.ui.components.SilkWay
+import com.example.ui.components.silk
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -209,10 +212,11 @@ fun AdultScreen(onBack: () -> Unit, onLock: () -> Unit, onOpenMedia: (MediaItem)
     val searching = query.trim().length >= 2
     val hero = remember(all.size >= 12, adultLoadedAt) {
         all.filter { it.backdropUrl.isNotBlank() || it.posterUrl.isNotBlank() }
-            .sortedByDescending { it.ratingValue() }.take(10)
+            .sortedWith(compareByDescending<MediaItem> { com.example.data.remote.VideoFirst.likely(it) }.thenByDescending { it.ratingValue() }).take(10)
     }
 
     val haze = remember { dev.chrisbanes.haze.HazeState() }
+    SilkWhen(all.isNotEmpty())
     val crimson = listOf(com.example.ui.theme.AccentBright, com.example.ui.theme.CinetorRedDark) // app theme colour
     Box(modifier.fillMaxSize().glassBackground()) {
         val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
@@ -415,7 +419,7 @@ private fun AdultPoster(item: MediaItem, onClick: () -> Unit, modifier: Modifier
         PosterCard(item = item, onClick = onClick)
         if (saveOnly) Text(
             "Download only", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            modifier = Modifier.padding(start = 6.dp, top = 126.dp).clip(CircleShape)
+            modifier = Modifier.silk(SilkWay.SIDE).padding(start = 6.dp, top = 126.dp).clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 7.dp, vertical = 2.dp)
         )
     }

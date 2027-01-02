@@ -87,6 +87,7 @@ fun LiveChannelRow(
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier
+            .silk()
             .fillMaxWidth()
             .then(if (playing) Modifier.glassAccent(shape) else Modifier.glassBubble(shape))
             .tvFocus(shape)
@@ -166,6 +167,7 @@ fun FeaturedLiveCard(ch: TvChannel, featured: TvChannels.Featured, onClick: () -
     val shape = RoundedCornerShape(24.dp)
     Box(
         Modifier
+            .silk(SilkWay.HERO)
             .fillMaxWidth()
             .clip(shape)
             .background(Brush.linearGradient(listOf(Color(0xFFE50914), Color(0xFF8E0A1C), Color(0xFF2A0710))))

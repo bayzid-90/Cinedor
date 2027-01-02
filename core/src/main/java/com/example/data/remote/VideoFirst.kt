@@ -150,6 +150,14 @@ object VideoFirst {
         return if (no.isEmpty()) shown else yes + unsure + none
     }
 
+    /** An 18+ title that very likely plays: Server 4's can only be saved, and Servers 1 and 6 list many they have no video for. */
+    fun likely(m: MediaItem): Boolean = !known(m) && (TitleVersions.serverOf(m) !in setOf(1, 4, 6) || isFound(keyOf(m)))
+
+    /** A page of the 18+ Zone: those that very likely play, those to save, the unsure ones, and last those known to have no video. */
+    fun adultOrder(list: List<MediaItem>): List<MediaItem> = visible(list).sortedBy {
+        when { likely(it) -> 0; known(it) -> 3; TitleVersions.serverOf(it) == 4 -> 1; else -> 2 }
+    }
+
     /**
      * A page that grows as the viewer scrolls: nothing is ever put in above what is already shown.
      * Titles only MovieBox has wait until the others have run out.

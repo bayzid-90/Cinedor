@@ -1,5 +1,7 @@
 package com.example.ui.card
 
+import com.example.ui.components.SilkWay
+import com.example.ui.components.silk
 import android.content.Context
 import android.content.Intent
 import com.example.i18n.Toast
@@ -19,6 +21,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material3.*
 import com.example.i18n.Text
 import androidx.compose.runtime.*
@@ -39,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -47,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,6 +114,7 @@ fun PremiumScreen(posters: List<String>, onBack: () -> Unit, bottom: Dp = 24.dp)
     var pay by rememberSaveable { mutableStateOf(false) }
     var code by rememberSaveable { mutableStateOf(false) }
     val shown = if (cfg.enabled) pick else mine
+    val selling = cfg.enabled && mine != Plan.LIFETIME
     val films = remember(posters) { posters.filter { it.isNotBlank() }.distinct().take(4) }
     val film = if (films.isEmpty()) null else films[(shown.ordinal + films.size - 1) % films.size]
     val p = ThemeState.current
@@ -132,7 +140,11 @@ fun PremiumScreen(posters: List<String>, onBack: () -> Unit, bottom: Dp = 24.dp)
             Box(Modifier.align(Alignment.Start).padding(start = 12.dp, top = 8.dp).size(46.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White)
             }
-            Crossfade(film to shown, label = "orb") { (f, plan) -> Orb(f, glowOf(plan, p.accent)) }
+            Crossfade(film to shown, Modifier.silk(SilkWay.HERO), label = "orb") { (f, plan) ->
+                // With the buy button below, the ball is smaller: the last button stays clear of the menu.
+                val d = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides if (selling) Density(d.density * 0.8f, d.fontScale) else d) { Orb(f, glowOf(plan, p.accent)) }
+            }
             Text(shown.label, color = Color.White, style = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 44.sp, lineHeight = 52.sp), modifier = Modifier.testTag("plan_name"))
             val own = Plans.owned?.takeIf { it.active }
             Text(
@@ -144,7 +156,7 @@ fun PremiumScreen(posters: List<String>, onBack: () -> Unit, bottom: Dp = 24.dp)
                     else -> "৳${priceOf(shown, cfg)} a month"
                 }, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, modifier = Modifier.testTag("plan_price")
             )
-            if (shown != Plan.FREE) Row(Modifier.padding(horizontal = 18.dp).padding(top = 22.dp).fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            if (shown != Plan.FREE) Row(Modifier.silk().padding(horizontal = 18.dp).padding(top = if (selling) 16.dp else 22.dp).fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Fact(if (shown.quality == 1440) "2K" else "4K", "where available"); Rule()
                 Fact("${shown.downloads}", "downloads at once"); Rule()
                 Fact("${shown.phones}", if (shown.phones == 1) "phone" else "phones")
@@ -156,10 +168,10 @@ fun PremiumScreen(posters: List<String>, onBack: () -> Unit, bottom: Dp = 24.dp)
             if (cfg.enabled && PremiumAccess.trialActive && mine == Plan.FREE)
                 Text("Free days until ${day(PremiumAccess.trialUntil)}", color = Color(0xFFFFE2A0), fontSize = 13.5.sp, modifier = Modifier.padding(top = 10.dp))
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(if (selling) 16.dp else 24.dp))
             if (cfg.enabled) {
                 Row(
-                    Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(50.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.28f))
+                    Modifier.silk().padding(horizontal = 18.dp).fillMaxWidth().height(50.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.28f))
                         .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape).padding(4.dp)
                 ) {
                     Plan.paid.forEach { plan ->
@@ -171,15 +183,17 @@ fun PremiumScreen(posters: List<String>, onBack: () -> Unit, bottom: Dp = 24.dp)
                         ) { Text(plan.label, color = Color.White.copy(alpha = if (on) 1f else 0.78f), fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
                     }
                 }
-                val done = mine == Plan.LIFETIME
-                if (!done) Box(
-                    Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp).fillMaxWidth().height(56.dp).glassAccent(CircleShape)
+                if (selling) Box(
+                    Modifier.silk().padding(start = 18.dp, end = 18.dp, top = 14.dp).fillMaxWidth().height(56.dp).glassAccent(CircleShape)
                         .clickable { if (Account.user == null && signInReady()) signIn = true else pay = true }.testTag("get_plan"),
                     contentAlignment = Alignment.Center
                 ) { Text(if (pick == mine) "Add more days" else "Get ${pick.label}", color = OnAccent, style = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp)) }
             }
-            Link("Have a code?", "have_code") { if (Account.user == null && signInReady()) signIn = true else code = true }
-            if (cfg.enabled) Link("Invite a friend, both get ${sys.referralDays} days", "invite") { invite(context, sys) }
+            val haveCode = { if (Account.user == null && signInReady()) signIn = true else code = true }
+            Column(Modifier.silk().padding(horizontal = 18.dp).padding(top = 14.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Wide("Have a code?", Icons.Outlined.ConfirmationNumber, "have_code", haveCode)
+                if (cfg.enabled) Wide("Invite a friend, both get ${sys.referralDays} days", Icons.Outlined.CardGiftcard, "invite") { invite(context, sys) }
+            }
         }
     }
     if (pay) PaySheet(pick, cfg, sys, onCode = { pay = false; code = true }) { pay = false }
@@ -237,11 +251,25 @@ private fun RowScope.Fact(big: String, small: String) = Column(Modifier.weight(1
 @Composable
 private fun Rule() = Box(Modifier.size(1.dp, 44.dp).background(Color.White.copy(alpha = 0.16f)))
 
+/** Glass that can be tapped, like the row of plans above it. */
 @Composable
-private fun Link(text: String, tag: String, onClick: () -> Unit) = Text(
-    text, color = Color.White.copy(alpha = 0.88f), fontSize = 15.sp, textAlign = TextAlign.Center,
-    modifier = Modifier.padding(top = 6.dp).clip(CircleShape).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 9.dp).testTag(tag)
-)
+private fun Modifier.tapGlass(shape: androidx.compose.ui.graphics.Shape, tag: String, onClick: () -> Unit) = clip(shape)
+    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.17f), Color.White.copy(alpha = 0.07f))))
+    .border(1.dp, Color.White.copy(alpha = 0.24f), shape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).testTag(tag)
+
+@Composable
+private fun Badge(icon: androidx.compose.ui.graphics.vector.ImageVector) = Box(Modifier.size(36.dp).glassAccent(CircleShape), contentAlignment = Alignment.Center) {
+    Icon(icon, null, tint = OnAccent, modifier = Modifier.size(19.dp))
+}
+
+@Composable
+private fun Wide(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tag: String, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 50.dp).tapGlass(CircleShape, tag, onClick).padding(start = 7.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically
+) {
+    Badge(icon)
+    Text(text, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(22.dp))
+}
 
 @Composable
 private fun ElsewhereRow(plan: Plan) {

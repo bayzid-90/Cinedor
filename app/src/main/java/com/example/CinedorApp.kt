@@ -24,6 +24,7 @@ class CinedorApp : Application() {
         // touches them (otherwise: "Reading a state that was created after the snapshot was taken").
         com.example.ui.components.NotificationInbox.load(this)
         com.example.ui.components.QuickAccessNotification.load(this)
+        com.example.ui.components.AutoQuality.load(this)
         com.example.ui.components.CinedorPush.start(this)
         com.example.ui.account.Account.load(this)
         com.example.ui.components.PremiumState.load(this)

@@ -202,7 +202,8 @@ private fun TvRoot(vm: TvViewModel) {
                     onNext = vm::playNext,
                     more = more,
                     nextLabel = nextLabel,
-                    onRetry = { at -> player?.let { r -> r.item?.let { vm.play(it, r.season <= 0, r.season, r.episode, at, again = true) } } }
+                    onRetry = { at -> player?.let { r -> r.item?.let { vm.play(it, r.season <= 0, r.season, r.episode, at, again = true) } } },
+                    findSubtitles = { r -> r.item?.let { com.example.data.remote.SubtitleServer.find(it, r.season, r.episode) }.orEmpty() }
                 )
             }
             detail != null -> {
@@ -288,9 +289,10 @@ private fun MainLayout(
                 }
                 TvTab.LIVE -> {
                     LaunchedEffect(Unit) { vm.loadChannels() }
+                    androidx.compose.runtime.DisposableEffect(Unit) { vm.onLivePage(true); onDispose { vm.onLivePage(false) } }
                     val channels by vm.channels.collectAsStateWithLifecycle()
                     val checking by vm.channelCheck.collectAsStateWithLifecycle()
-                    LiveTvScreen(channels, checking, onGroup = vm::checkGroup, onPlay = { ch, from -> vm.playChannel(ch, from) }, onRetry = { vm.loadChannels(force = true) })
+                    LiveTvScreen(channels, checking, onGroup = vm::checkGroup, onPlay = { ch, from -> vm.playChannel(ch, from) }, onRetry = { vm.loadChannels(force = true) }, numberOf = vm::numberOf)
                 }
                 TvTab.MY_LIST -> MyListScreen(watchlist, history, vm::openDetail, vm::resume)
                 TvTab.SETTINGS -> {

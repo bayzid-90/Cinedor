@@ -1,4 +1,4 @@
-package com.example.tv
+package com.example.data.remote
 
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi

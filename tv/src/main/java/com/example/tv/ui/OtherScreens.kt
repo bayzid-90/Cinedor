@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -138,7 +139,7 @@ fun SearchScreen(state: Load<List<MediaItem>>?, onSearch: (String) -> Unit, onOp
 // ---------------------------------------------------------------- Live TV
 
 @Composable
-fun LiveTvScreen(state: Load<List<TvChannel>>, checking: String, onGroup: (String) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit, onRetry: () -> Unit) {
+fun LiveTvScreen(state: Load<List<TvChannel>>, checking: String, onGroup: (String) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit, onRetry: () -> Unit, numberOf: (TvChannel) -> Int = { 0 }) {
     TvBackdrop(null, 0.dp)
     when (state) {
         is Load.Loading -> {
@@ -164,17 +165,36 @@ fun LiveTvScreen(state: Load<List<TvChannel>>, checking: String, onGroup: (Strin
             var picked by rememberSaveable { mutableStateOf("All") }
             // (A group is there only while one of its channels is on air.)
             val group = if (picked in groups) picked else "All"
-            val shown = remember(all, group, favKeys) {
-                when (group) {
-                    "All" -> all
-                    favGroup -> all.filter { TvFavorites.keyOf(it) in favKeys }
-                    else -> all.filter { group in it.tags }
-                }.sortedBy { if (TvFavorites.keyOf(it) in favKeys) 0 else 1 }
+            // Thousands of channels: sorted out beside the screen, not on it.
+            val sorted by androidx.compose.runtime.produceState<ChannelPage?>(null, all, group, favKeys) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val l = when (group) {
+                        "All" -> all
+                        favGroup -> all.filter { TvFavorites.keyOf(it) in favKeys }
+                        else -> all.filter { group in it.tags }
+                    }.let { l -> if (favKeys.isEmpty()) l else l.sortedBy { if (TvFavorites.keyOf(it) in favKeys) 0 else 1 } }.distinctBy { it.id }
+                    val air = l.associate { it.id to com.example.tv.TvHistory.info(it) }
+                    // One heading for each kind: favourites, always live, live now, not checked yet, offline.
+                    val parts = l.groupBy { ch -> if (favKeys.isNotEmpty() && group != favGroup && TvFavorites.keyOf(ch) in favKeys) FAVOURITES else titleOf(air[ch.id]!!.state) }
+                        .toList().sortedBy { SECTIONS.indexOf(it.first) }
+                    ChannelPage(group, parts, air, all.count { com.example.data.remote.TvHealth.isUp(it) && (group == "All" || it.id in air) })
+                }
             }
+            // While the remote is among the channels they keep their places; new ones join at the end.
+            var inGrid by remember { mutableStateOf(false) }
+            var page by remember { mutableStateOf<ChannelPage?>(null) }
+            LaunchedEffect(sorted, inGrid) {
+                val new = sorted ?: return@LaunchedEffect
+                val old = page
+                page = if (!inGrid || old == null || old.group != new.group) new else {
+                    val byId = new.list.associateBy { it.id }; val have = old.list.mapTo(HashSet()) { it.id }
+                    val kept = old.parts.toMap(); val added = new.parts.toMap()
+                    new.copy(parts = SECTIONS.map { t -> t to (kept[t].orEmpty().mapNotNull { byId[it.id] } + added[t].orEmpty().filter { it.id !in have }) }.filter { it.second.isNotEmpty() })
+                }
+            }
+            val shown = page?.takeIf { it.group == group }?.list.orEmpty()
             val firstFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) { firstFocus.focusSoon() }
-            // Every channel keeps one number (its place in the full list), also inside a group.
-            val numbers = remember(all) { all.withIndex().associate { (i, c) -> c to i + 1 } }
             val dims = LocalTvDims.current
             Column(Modifier.fillMaxSize()) {
                 Row(
@@ -183,7 +203,11 @@ fun LiveTvScreen(state: Load<List<TvChannel>>, checking: String, onGroup: (Strin
                 ) {
                     PageTitle("Live TV")
                     Spacer(Modifier.width(16.dp))
-                    GlassChip(checking.ifEmpty { "${shown.size} on air now" })
+                    if (shown.isNotEmpty()) {
+                        GlassChip("${shown.size} channels")
+                        page?.live?.takeIf { it > 0 }?.let { Spacer(Modifier.width(8.dp)); GlassChip("$it live now") }
+                    }
+                    if (checking.isNotEmpty()) { Spacer(Modifier.width(8.dp)); GlassChip(checking) }
                     Spacer(Modifier.weight(1f))
                     if (usingKeys() && !dims.compact) Text("Watching: ▲ ▼ or a number changes the channel", color = TvColors.TextDim, fontSize = 12.sp)
                 }
@@ -201,15 +225,18 @@ fun LiveTvScreen(state: Load<List<TvChannel>>, checking: String, onGroup: (Strin
                     contentPadding = PaddingValues(start = dims.edge, end = dims.edge, top = 12.dp, bottom = 48.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().onFocusChanged { inGrid = it.hasFocus }
                 ) {
-                    itemsIndexed(shown, key = { i, c -> "${c.id}_$i" }) { _, ch ->
-                        ChannelCard(
+                    page?.takeIf { it.group == group }?.parts.orEmpty().forEach { (title, channels) ->
+                        item(key = "# $title", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "title") { SectionTitle(title, channels.size) }
+                        itemsIndexed(channels, key = { _, c -> c.id }, contentType = { _, _ -> "channel" }) { _, ch -> ChannelCard(
                             ch = ch,
-                            number = numbers[ch] ?: 0,
+                            section = title,
+                            number = numberOf(ch),
+                            air = page?.air?.get(ch.id),
                             favorite = TvFavorites.keyOf(ch) in favKeys,
                             onToggleFavorite = { TvFavorites.toggle(context, ch) }
-                        ) { onPlay(ch, shown) }
+                        ) { onPlay(ch, shown) } }
                     }
                 }
             }
@@ -217,51 +244,74 @@ fun LiveTvScreen(state: Load<List<TvChannel>>, checking: String, onGroup: (Strin
     }
 }
 
+private const val FAVOURITES = "Favourites"
+private fun titleOf(s: com.example.tv.OnAir) = when (s) {
+    com.example.tv.OnAir.ALWAYS -> "Always live"
+    com.example.tv.OnAir.NOW -> "Live now"
+    com.example.tv.OnAir.UNKNOWN -> "Not checked yet"
+    com.example.tv.OnAir.OFFLINE -> "Offline"
+}
+private val SECTIONS = listOf(FAVOURITES) + com.example.tv.OnAir.entries.map { titleOf(it) }
+
+private class ChannelPage(val group: String, val parts: List<Pair<String, List<TvChannel>>>, val air: Map<String, com.example.tv.AirInfo>, val live: Int) {
+    val list: List<TvChannel> = parts.flatMap { it.second }
+    fun copy(parts: List<Pair<String, List<TvChannel>>>) = ChannelPage(group, parts, air, live)
+}
+
+private fun dotOf(title: String) = when (title) {
+    "Always live", "Live now" -> Color(0xFFFF3B45)
+    "Not checked yet" -> Color(0xFFE0B25A)
+    "Offline" -> Color(0xFF8A8588)
+    else -> null
+}
+
 @Composable
-private fun ChannelCard(ch: TvChannel, number: Int, favorite: Boolean, onToggleFavorite: () -> Unit, onClick: () -> Unit) {
+private fun SectionTitle(title: String, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        val dot = dotOf(title)
+        if (dot != null) Box(Modifier.size(8.dp).background(dot, RoundedCornerShape(50)))
+        else Icon(TvIcons.Heart, contentDescription = null, tint = Color(0xFFFF2A34), modifier = Modifier.size(16.dp))
+        Text(title, color = TvColors.Text, fontFamily = Outfit, fontSize = 18.sp)
+        Text("$count", color = TvColors.TextDim, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun ChannelCard(ch: TvChannel, section: String, number: Int, air: com.example.tv.AirInfo?, favorite: Boolean, onToggleFavorite: () -> Unit, onClick: () -> Unit) {
+    val state = air?.state ?: com.example.tv.OnAir.UNKNOWN
+    val down = state == com.example.tv.OnAir.OFFLINE
     Column {
         var lit by remember { mutableStateOf(false) }
         val shape = RoundedCornerShape(18.dp)
         TvFocusBox(onClick = onClick, shape = shape) { on ->
             androidx.compose.runtime.SideEffect { lit = on }
-            Box(
-                Modifier.fillMaxWidth().aspectRatio(1.65f).glass(shape),
-                contentAlignment = Alignment.Center
-            ) {
-                val candidates = androidx.compose.runtime.remember(ch.logo, ch.logos) { ch.logoCandidates }
-                var logoIndex by androidx.compose.runtime.remember(candidates) { androidx.compose.runtime.mutableIntStateOf(0) }
-                if (logoIndex < candidates.size) {
-                    AsyncImage(
-                        model = candidates[logoIndex],
-                        contentDescription = ch.name,
-                        contentScale = ContentScale.Fit,
-                        onError = { logoIndex += 1 },
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 20.dp)
-                    )
-                } else {
-                    Text(ch.name, color = TvColors.Text, fontFamily = Outfit, fontSize = 18.sp, lineHeight = 23.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp))
-                }
+            Box(Modifier.fillMaxWidth().aspectRatio(1.65f)) {
+                TvChannelLogo(ch, shape, Modifier.fillMaxSize().alpha(if (down && !on) 0.45f else 1f))
                 Row(
-                    Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0x99100A0C), RoundedCornerShape(50))
-                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
+                    Modifier.align(Alignment.TopStart).padding(9.dp).background(Color(0xB3100A0C), RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Box(Modifier.size(6.dp).background(Color(0xFFFF3B45), RoundedCornerShape(50)))
-                    Text(if (number > 0) "$number" else "Live", color = Color.White, fontSize = 11.sp, lineHeight = 15.sp)
+                    Box(Modifier.size(6.dp).background(dotOf(titleOf(state))!!, RoundedCornerShape(50)))
+                    Text(if (number > 0) "$number" else if (down) "Offline" else "Live", color = Color.White, fontSize = 11.sp, lineHeight = 15.sp)
                 }
             }
         }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                ch.name,
-                color = TvColors.Text,
-                fontSize = 12.5.sp,
-                fontWeight = if (lit) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    ch.name,
+                    color = TvColors.Text,
+                    fontSize = 12.5.sp,
+                    fontWeight = if (lit) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                // What the heading already says isn't repeated: then the card names the channel's kind.
+                val note = air?.note.orEmpty()
+                Text(if (section != FAVOURITES && (note == section || note == "Offline now")) ch.group else note, color = TvColors.TextDim, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             // Separate button (press down from the channel) to add/remove a favourite.
             TvFocusBox(onClick = onToggleFavorite, shape = RoundedCornerShape(50)) { focused ->
                 Icon(

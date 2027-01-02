@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.silk
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -129,7 +130,7 @@ fun ActorScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = "who", span = { GridItemSpan(maxLineSpan) }) {
-                Column {
+                Column(Modifier.silk()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         PersonPhoto(who?.photo?.ifBlank { null } ?: member.avatarUrl, member.name, RoundedCornerShape(16.dp), Modifier.size(width = 108.dp, height = 150.dp))
                         Spacer(Modifier.width(16.dp))

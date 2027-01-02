@@ -64,6 +64,9 @@ import com.example.data.model.CaptionTrack
 import com.example.data.model.StreamOption
 import com.example.data.remote.StreamHttp
 import com.example.data.remote.TvOrder
+import com.example.data.remote.SubtitleServer
+import com.example.tv.BanglaMaker
+import com.example.tv.BanglaTranslator
 import com.example.tv.MoreLinks
 import com.example.tv.PlayRequest
 import com.example.tv.TvSubtitles
@@ -105,13 +108,21 @@ fun PlayerScreen(
     onNext: (() -> Unit)? = null,
     more: MoreLinks = MoreLinks(),
     nextLabel: String = "",
-    onRetry: ((positionMs: Long) -> Unit)? = null
+    onRetry: ((positionMs: Long) -> Unit)? = null,
+    findSubtitles: suspend (PlayRequest) -> List<CaptionTrack> = { emptyList() }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // The other servers' links come in while the first one plays; that one keeps playing.
     val streams = remember(req, more.streams) { (req.streams + more.streams).distinctBy { it.url } }
-    val captions = remember(req, more.captions) { (req.captions + more.captions).filter { it.url.isNotBlank() }.distinctBy { if (TvSubtitles.isBangla(it.language, it.label)) it.url else TvSubtitles.nameOf(it.language, it.label) } }
+    // The subtitle server's files for this very film or episode. Null = still being asked.
+    var online by remember(req) { mutableStateOf<List<CaptionTrack>?>(if (req.isLive || req.item == null) emptyList() else null) }
+    LaunchedEffect(req) {
+        if (online != null) return@LaunchedEffect
+        delay(2_000) // The video gets the internet to itself while it starts.
+        online = findSubtitles(req)
+    }
+    val captions = remember(req, more.captions, online) { (req.captions + more.captions + online.orEmpty()).filter { it.url.isNotBlank() }.distinctBy { if (TvSubtitles.isBangla(it.language, it.label)) it.url else TvSubtitles.nameOf(it.language, it.label) } }
     var currentUrl by remember(req) { mutableStateOf(req.streams.first().url) }
     var error by remember(req) { mutableStateOf<String?>(null) }
     var resumeAt by remember(req) { mutableStateOf(req.startPositionMs) }
@@ -127,6 +138,10 @@ fun PlayerScreen(
     var wantBangla by remember { mutableStateOf(false) }
     var aiProgress by remember(req) { mutableStateOf<Float?>(null) }
     var aiJob by remember(req) { mutableStateOf<Job?>(null) }
+    // Bangla being made: from a file ([maker]), or line by line from the subtitle inside the video ([aiInside]).
+    var maker by remember(req) { mutableStateOf<BanglaMaker?>(null) }
+    var aiInside by remember(req, currentUrl) { mutableStateOf<TextTrack?>(null) }
+    var aiLine by remember(req) { mutableStateOf<String?>(null) }
     var aiError by remember(req) { mutableStateOf<String?>(null) }
     val textTracks = remember(req, currentUrl) { mutableStateListOf<TextTrack>() }
     val soundTracks = remember(req, currentUrl) { mutableStateListOf<SoundTrack>() }
@@ -171,7 +186,7 @@ fun PlayerScreen(
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, com.example.tv.WholeFile.Factory(http))).apply { if (!req.isLive) setLoadErrorHandlingPolicy(quickRefusal) })
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, com.example.data.remote.WholeFile.Factory(http))).apply { if (!req.isLive) setLoadErrorHandlingPolicy(quickRefusal) })
             .setLoadControl(loadControl)
             .build()
             .apply {
@@ -268,6 +283,7 @@ fun PlayerScreen(
     }
 
     // ---- Subtitles
+    fun stopAi() { aiJob?.cancel(); aiJob = null; maker = null; aiInside = null; aiLine = null; aiProgress = null }
     fun showSubtitle(file: CaptionTrack?, inside: TextTrack?) {
         sub = file
         textLang = inside?.language?.takeIf { it.isNotBlank() }
@@ -288,11 +304,15 @@ fun PlayerScreen(
 
     // A Bangla subtitle is offered once its file is seen to have lines in it (some servers list an empty one).
     val goodBangla = remember(req) { mutableStateListOf<String>() }
+    val badBangla = remember(req) { mutableSetOf<String>() }
     LaunchedEffect(textTracks.toList(), captions) {
         if (req.isLive) return@LaunchedEffect
-        captions.filter { TvSubtitles.isBangla(it.language, it.label) && it.url !in goodBangla }.forEach { c ->
+        val long = player.duration
+        captions.filter { TvSubtitles.isBangla(it.language, it.label) && it.url !in goodBangla && it.url !in badBangla }.forEach { c ->
             val h = if (c.url.substringAfter("//").substringBefore('/') == stream.url.substringAfter("//").substringBefore('/')) headers else emptyMap()
-            if (TvSubtitles.read(c.url, h)?.let(TvSubtitles::hasLines) == true) goodBangla += c.url
+            val text = TvSubtitles.read(c.url, h) ?: return@forEach
+            val good = TvSubtitles.hasLines(text) && (!SubtitleServer.isOurs(c) || TvSubtitles.isInBangla(text) && TvSubtitles.fits(text, long))
+            if (good) goodBangla += c.url else badBangla += c.url
         }
         textTracks.toList().filter { TvSubtitles.isBangla(it.language, it.label) }.forEach { tr ->
             val key = currentUrl + tr.label
@@ -306,35 +326,83 @@ fun PlayerScreen(
     val beside = captions.filter { !TvSubtitles.isBangla(it.language, it.label) || it.url in goodBangla }
     val hasBangla = inside.any { TvSubtitles.isBangla(it.language, it.label) } || beside.any { TvSubtitles.isBangla(it.language, it.label) }
 
-    /** What Bangla can be made from: English first, the one that belongs to this very video first. */
-    fun aiSource(): Pair<String, String>? {
-        val a = inside.mapNotNull { tr -> fileOf(tr)?.let { Triple(it, tr.language, TvSubtitles.isEnglish(tr.language, tr.label)) } }
-        val b = beside.map { Triple(it.url, it.language, TvSubtitles.isEnglish(it.language, it.label)) }
-        return ((a + b).firstOrNull { it.third } ?: (a + b).firstOrNull())?.let { it.first to if (it.third) "en" else it.second }
+    /** What Bangla can be made from, best first: the files that belong to this very video, then the subtitle server's. English before the rest. */
+    class AiSource(val url: String, val language: String, val headers: Map<String, String>, val ours: Boolean)
+    fun aiFiles(): List<AiSource> {
+        fun code(l: String, n: String) = if (TvSubtitles.isEnglish(l, n)) "en" else BanglaMaker.languageOf(l, n)
+        val a = inside.mapNotNull { tr -> val u = fileOf(tr); val c = code(tr.language, tr.label); if (u == null || c == null || c == "bn") null else AiSource(u, c, headers, false) }
+        val b = captions.mapNotNull { c -> val l = code(c.language, c.label); if (l == null || l == "bn") null else AiSource(c.url, l, emptyMap(), SubtitleServer.isOurs(c)) }
+        return (a + b).sortedBy { (if (it.ours) 1 else 0) + (if (it.language == "en") 0 else 2) }
+    }
+    /** A subtitle inside the file itself: it can't be read ahead, its lines are translated as they come. */
+    fun aiTrack(): TextTrack? = inside.filter { fileOf(it) == null }.let { l -> l.firstOrNull { TvSubtitles.isEnglish(it.language, it.label) } ?: l.firstOrNull { BanglaMaker.languageOf(it.language, it.label).let { c -> c != null && c != "bn" } } }
+    val aiOn = maker != null || aiInside != null
+
+    suspend fun fromFile(s: AiSource): Boolean {
+        val long = player.duration
+        val text = TvSubtitles.read(s.url, s.headers)?.takeIf { TvSubtitles.hasLines(it) && (!s.ours || TvSubtitles.fits(it, long)) } ?: return false
+        val m = BanglaMaker(BanglaMaker.parse(text), BanglaMaker.cacheFile(context, text))
+        val t = BanglaTranslator(s.language)
+        try {
+            t.prepare()
+            showSubtitle(null, null)
+            maker = m
+            m.run({ player.currentPosition }, { aiProgress = it }, t::say)
+        } finally { t.close() }
+        return true
     }
     fun makeBangla() {
-        val (url, language) = aiSource() ?: return
-        if (aiProgress != null) return
+        if (aiProgress != null || aiOn) return
         wantBangla = true; aiError = null; aiProgress = 0f
         aiJob = scope.launch {
             try {
-                val text = TvSubtitles.read(url, if (captions.any { it.url == url }) emptyMap() else headers)?.takeIf(TvSubtitles::hasLines)
-                    ?: throw IllegalStateException("empty")
-                val made = TvSubtitles.toBangla(context, text, language) { aiProgress = it }
-                showSubtitle(made, null)
+                val files = aiFiles(); val track = aiTrack()
+                val own = files.filter { !it.ours }; val ours = files.filter { it.ours }
+                var made = false
+                for (s in own) { made = fromFile(s); if (made) break }
+                if (!made && track != null) {
+                    val code = if (TvSubtitles.isEnglish(track.language, track.label)) "en" else BanglaMaker.languageOf(track.language, track.label)!!
+                    BanglaTranslator(code).let { t -> try { t.prepare() } finally { t.close() } }
+                    showSubtitle(null, track); aiInside = track; made = true
+                }
+                if (!made) for (s in ours) { made = fromFile(s); if (made) break }
+                if (!made) throw IllegalStateException("empty")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                wantBangla = false
+                wantBangla = false; maker = null; aiInside = null
                 aiError = "Couldn't make Bangla subtitles. Check the internet and try again."
-            } finally {
-                aiProgress = null
             }
+            aiProgress = null
         }
     }
-    // Bangla (AI) was on in the last episode: this one gets it too, once its subtitles are known.
-    LaunchedEffect(req, inside.size, beside.size, more.done) {
-        if (wantBangla && sub == null && aiProgress == null && !req.isLive && more.done && !hasBangla) { delay(1_500); makeBangla() }
+    LaunchedEffect(maker) {
+        val m = maker ?: return@LaunchedEffect
+        while (true) { aiLine = m.at(player.currentPosition); delay(100) }
+    }
+    DisposableEffect(player, aiInside) {
+        val track = aiInside ?: return@DisposableEffect onDispose {}
+        val t = BanglaTranslator(if (TvSubtitles.isEnglish(track.language, track.label)) "en" else BanglaMaker.languageOf(track.language, track.label) ?: "en")
+        var job: Job? = null
+        val l = object : Player.Listener {
+            override fun onCues(group: androidx.media3.common.text.CueGroup) {
+                job?.cancel()
+                val said = BanglaMaker.clean(group.cues.joinToString(" ") { it.text?.toString().orEmpty() })
+                if (said.isBlank()) aiLine = null
+                else job = scope.launch { aiLine = try { t.say(said) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { said } }
+            }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l); job?.cancel(); aiLine = null; t.close() }
+    }
+    /** A Bangla subtitle somebody made. */
+    fun pickBangla(file: CaptionTrack?, track: TextTrack?) { stopAi(); wantBangla = true; showSubtitle(file, track) }
+    // Bangla was on in the last episode (or before the video changed its server): this one gets it too, once its subtitles are known.
+    LaunchedEffect(req, player, inside.size, beside.size, more.done, online) {
+        if (!wantBangla || sub != null || aiOn || aiProgress != null || req.isLive || !more.done || online == null) return@LaunchedEffect
+        delay(1_500)
+        val file = beside.firstOrNull { TvSubtitles.isBangla(it.language, it.label) }; val track = inside.firstOrNull { TvSubtitles.isBangla(it.language, it.label) }
+        if (track != null) pickBangla(null, track) else if (file != null) pickBangla(file, null) else if (aiFiles().isNotEmpty() || aiTrack() != null) makeBangla()
     }
 
     // Every video's first 3.5 seconds play silent (sites put a voice line there). Live channels keep their sound.
@@ -425,9 +493,14 @@ fun PlayerScreen(
                     descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 }
             },
-            update = { view -> view.player = player },
+            update = { view ->
+                view.player = player
+                // The Bangla line stands in for the one it is made from.
+                view.subtitleView?.visibility = if (aiOn) android.view.View.INVISIBLE else android.view.View.VISIBLE
+            },
             modifier = Modifier.fillMaxSize()
         )
+        aiLine?.takeIf { aiOn && it.isNotBlank() && error == null }?.let { BanglaLine(it, Modifier.align(Alignment.BottomCenter)) }
         // Touch: a tap shows or hides the bar. Mouse: moving the pointer shows it.
         Box(
             Modifier.fillMaxSize().focusRequester(screenFocus).focusable()
@@ -498,17 +571,19 @@ fun PlayerScreen(
                     onMenu(false)
                 },
                 subtitles = buildList {
-                    val on = if (sub != null) "f" + sub!!.url else textLang?.let { "t$it" } ?: "off"
-                    add(SubtitleRow("Off", on == "off") { wantBangla = false; aiJob?.cancel(); showSubtitle(null, null); onMenu(false) })
-                    val rows = beside.map { c -> TvSubtitles.isBangla(c.language, c.label) to SubtitleRow(TvSubtitles.nameOf(c.language, c.label), on == "f" + c.url) { wantBangla = false; showSubtitle(c, null); onMenu(false) } } +
-                        inside.map { tr -> TvSubtitles.isBangla(tr.language, tr.label) to SubtitleRow(TvSubtitles.nameOf(tr.language, tr.label), sub == null && on == "t" + tr.language) { wantBangla = false; showSubtitle(null, tr); onMenu(false) } }
-                    addAll(rows.filter { it.first }.map { it.second }.take(1))
-                    if (!hasBangla && aiSource() != null) add(SubtitleRow(
-                        aiProgress?.let { "বাংলা (AI)  ·  ${(it * 100).toInt()}%" } ?: "বাংলা (AI)", sub?.id?.startsWith("ai_") == true
-                    ) { makeBangla() })
+                    val on = if (aiOn) "ai" else if (sub != null) "f" + sub!!.url else textLang?.let { "t$it" } ?: "off"
+                    add(SubtitleRow("Off", on == "off") { wantBangla = false; stopAi(); showSubtitle(null, null); onMenu(false) })
+                    val rows = beside.map { c -> val bn = TvSubtitles.isBangla(c.language, c.label); bn to SubtitleRow(TvSubtitles.nameOf(c.language, c.label), on == "f" + c.url) { if (bn) pickBangla(c, null) else { wantBangla = false; stopAi(); showSubtitle(c, null) }; onMenu(false) } } +
+                        inside.map { tr -> val bn = TvSubtitles.isBangla(tr.language, tr.label); bn to SubtitleRow(TvSubtitles.nameOf(tr.language, tr.label), sub == null && on == "t" + tr.language) { if (bn) pickBangla(null, tr) else { wantBangla = false; stopAi(); showSubtitle(null, tr) }; onMenu(false) } }
+                    // More than one Bangla: another may fit this copy of the film better.
+                    rows.filter { it.first }.map { it.second }.take(3).forEachIndexed { i, r -> add(if (i == 0) r else SubtitleRow("${r.name} ${"০১২৩"[i + 1]}", r.on, r.pick)) }
+                    if (aiOn || aiFiles().isNotEmpty() || aiTrack() != null) add(SubtitleRow(
+                        aiProgress?.let { "বাংলা (AI)  ·  ${(it * 100).toInt()}%" } ?: "বাংলা (AI)", aiOn
+                    ) { if (!aiOn && aiProgress == null) { stopAi(); makeBangla() }; if (aiOn) onMenu(false) })
                     addAll(rows.filterNot { it.first }.map { it.second }.distinctBy { it.name.lowercase() })
                 },
-                note = aiError ?: if (aiProgress != null) "Making Bangla subtitles. The first time takes longer; the video goes on meanwhile." else null,
+                note = aiError ?: if (aiProgress != null && !aiOn) "Getting Bangla ready. The first time takes longer; the video goes on meanwhile."
+                    else if (online == null && captions.isEmpty() && inside.isEmpty()) "Looking for subtitles…" else null,
                 onNext = onNext?.takeIf { nextLabel.isNotBlank() }?.let { n -> { onMenu(false); n() } },
                 nextLabel = nextLabel,
                 sounds = soundTracks.toList(),
@@ -583,6 +658,14 @@ private val quickRefusal = object : androidx.media3.exoplayer.upstream.DefaultLo
         else super.getRetryDelayMsFor(info)
 }
 private const val NO_VIDEO = "No video for this title on Cinedor right now. Please try again later."
+
+@Composable
+internal fun BanglaLine(text: String, modifier: Modifier = Modifier) = Text(
+    text, color = Color.White, fontSize = 25.sp, lineHeight = 34.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 2f), 8f)),
+    modifier = modifier.padding(bottom = 40.dp).fillMaxWidth(0.8f)
+)
 
 /** A subtitle inside the video. */
 private class TextTrack(val group: TrackGroup, val index: Int, val language: String, val label: String)

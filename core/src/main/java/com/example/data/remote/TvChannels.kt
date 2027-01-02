@@ -168,8 +168,8 @@ object TvChannels {
         }
     }
 
-    /** Same list with the official logos filled in (logos are downloaded once a week). */
-    suspend fun withLogos(context: Context, channels: List<TvChannel>): List<TvChannel> = withContext(Dispatchers.IO) {
+    /** Same list with the official logos filled in (logos are downloaded once a week). [usual] = it is the usual list, which is then kept. */
+    suspend fun withLogos(context: Context, channels: List<TvChannel>, usual: Boolean = true): List<TvChannel> = withContext(Dispatchers.IO) {
         val logos = logos(context)
         if (logos.isEmpty()) return@withContext channels
         channels.map { ch ->
@@ -180,7 +180,7 @@ object TvChannels {
                 ch.logo.isBlank() -> ch.copy(logo = official)
                 else -> ch.copy(logo = official, logos = (listOf(ch.logo) + ch.logos).distinct())
             }
-        }.also { cache = it }
+        }.also { if (usual) cache = it }
     }
 
     /** Short form used to match names: "Zee Bangla HD" and "ZeeBangla.in" both become "zeebangla". */

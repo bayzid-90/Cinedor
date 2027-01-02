@@ -40,11 +40,11 @@ class ServiceClipTest {
         assertEquals(1, captions.size)
     }
 
-    @Test fun trailersAndShortsDropTheClipAndKeepRealOnes() {
+    @Test fun aTrailerIsNeverTheFilmAndShortsDropTheClip() {
         fun page(url: String) = """{"data":{"subject":{"subjectId":"5","title":"Film","trailer":{"videoAddress":{"url":"$url","duration":23}}}}}"""
         val item = MediaItem(id = "5", title = "Film")
         assertTrue(CinePulseJsonParser.parseMediaDetail(page(clip), item).streams.isEmpty())
-        assertEquals(1, CinePulseJsonParser.parseMediaDetail(page("https://macdn.aoneroom.com/media/vone/2025/1/t.mp4"), item).streams.size)
+        assertTrue("its trailer would play in place of the film", CinePulseJsonParser.parseMediaDetail(page("https://macdn.aoneroom.com/media/vone/2025/1/t.mp4"), item).streams.isEmpty())
         fun row(id: Int, url: String) = """{"subjectId":"$id","title":"Film $id","trailer":{"videoAddress":{"url":"$url","duration":23}}}"""
         val reels = CinePulseJsonParser.parseDirectReels("""{"data":{"subjectList":[${row(1, clip)},${row(2, file("trailer"))}]}}""", true)
         assertEquals(listOf("2"), reels.map { it.subjectId })

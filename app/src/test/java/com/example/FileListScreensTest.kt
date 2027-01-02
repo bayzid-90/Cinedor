@@ -118,7 +118,7 @@ class FileListScreensTest {
         rule.onNodeWithText("Cinedor 2").performClick(); settle(); assertEquals(listOf("720p • Server 6"), chosen)
     }
     @Test @Config(qualifiers = "w915dp-h412dp-land-xhdpi") fun aLevelInsideTheVideoIsUsedFirst() { player(true, "player_quality_button"); rule.onNodeWithText("1080p").performClick(); settle(); assertEquals(listOf("level 1080p"), chosen) }
-    @Test @Config(qualifiers = "w915dp-h412dp-land-xhdpi") fun aFileChangesToAnotherFile() { player(false, "player_quality_button"); rule.onNodeWithText("Auto").assertExists(); rule.onNodeWithText("720p").performClick(); settle(); assertEquals(listOf("720p • Server 2"), chosen) }
+    @Test @Config(qualifiers = "w915dp-h412dp-land-xhdpi") fun aFileChangesToAnotherFile() { player(false, "player_quality_button"); rule.onNodeWithText("Auto · 720p").assertExists(); rule.onNodeWithText("720p").performClick(); settle(); assertEquals(listOf("720p • Server 2"), chosen) }
     @Test @Config(qualifiers = "w915dp-h412dp-land-xhdpi") fun soundOnce() {
         player(true, "player_audio_button"); shot("a1")
         assertEquals("Once in the menu, once on the button", 2, texts().count { it == "Hindi" }); rule.onNode(hasText("Hindi") and hasTestTag("player_audio_button")).assertExists(); assertEquals(1, rule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true).fetchSemanticsNodes().size)

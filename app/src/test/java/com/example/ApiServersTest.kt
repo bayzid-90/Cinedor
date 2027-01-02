@@ -61,6 +61,24 @@ class ApiServersTest {
         ApiServers.send = { _, _ -> error("offline") }; assertEquals(Verdict.NO_ANSWER, ApiServers.test(s, film).verdict)
         var t = 0L; ApiServers.now = { t }; ApiServers.send = { _, _ -> t += 4_000; Reply(200, body()) }; assertEquals(Verdict.SLOW, ApiServers.test(s, film).verdict)
     }
+    /** An 18+ title is asked for like any other, but the answer has to name it, and TMDB's length of another film doesn't count. */
+    @Test fun eighteenPlusIsAskedForToo() = runBlocking {
+        val s2 = Server2Client.baseUrl
+        try {
+            ConsoleSource.parse(org.json.JSONObject().put("apiServers", config()).put("server2Url", "https://127.0.0.1:1").put("serversOn", org.json.JSONObject("""{"server3":false,"server4":false,"server5":false,"server6":false,"server7":false}""")))
+            VideoLength.real = { listOf(170) }
+            fun item(id: String) = MediaItem(id = id, title = "Money Heist", year = "2017", mediaType = MediaCategoryType.MOVIE, source = "bdhd", genres = listOf("Adult"))
+            ApiServers.send = { _, _ -> Reply(200, body()) }
+            for (fast in listOf(true, false)) assertEquals(8, QualityPlan.serverOf(CinePulseApiClient().getStreams(item("a$fast"), true, 0, 0, fast = fast).first.first()))
+            // No name in the answer, another name, or a clip of some minutes: nothing plays.
+            val ask = ApiServers.askFor(item("b"), true, 0, 0); assertTrue(ask.adult)
+            ApiServers.configure(null); ApiServers.configure(config())
+            ApiServers.send = { _, _ -> Reply(200, """{"streams":[{"url":"https://v.example.com/a.mp4"}]}""") }; assertTrue(ApiServers.ask(s, ask)!!.streams.isEmpty())
+            ApiServers.configure(null); ApiServers.configure(config())
+            VideoLength.minutes = { 5 }; ApiServers.send = { _, _ -> Reply(200, body().replace("example.com/", "example.com/n")) }
+            ApiServers.ask(s, ask)!!.let { assertTrue(it.streams.isEmpty() && it.doubt.isEmpty()) }
+        } finally { ConsoleSource.parse(org.json.JSONObject()); Server2Client.baseUrl = s2 }
+    }
     /** The whole way: Admin settings → every server asked together → the API's video plays first. */
     @Test fun itPlaysThroughTheApp() = runBlocking {
         val s2 = Server2Client.baseUrl

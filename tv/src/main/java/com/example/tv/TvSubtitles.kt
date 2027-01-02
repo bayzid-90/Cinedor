@@ -1,19 +1,12 @@
 package com.example.tv
 
-import android.content.Context
-import android.net.Uri
-import com.example.data.model.CaptionTrack
 import com.example.data.remote.StreamHttp
-import com.example.ui.components.SubtitleTranslator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import okhttp3.Request
-import java.io.File
 
-/** Subtitles outside the video view: which ones really have text, and Bangla made from another language. */
+/** Subtitles outside the video view: which ones really have text. */
 object TvSubtitles {
-    private val bangla = SubtitleTranslator.languages.first { it.code == "bn" }
-
     fun isBangla(language: String?, label: String?): Boolean {
         val l = language.orEmpty().lowercase(); val n = label.orEmpty().lowercase()
         return l == "bn" || l == "ben" || l.startsWith("bn-") || "bangla" in n || "bengali" in n || "বাংলা" in n
@@ -39,8 +32,11 @@ object TvSubtitles {
             val first = get(url, headers) ?: return@runCatching null
             if (!first.trimStart('\uFEFF', ' ', '\n').startsWith("#EXTM3U")) return@runCatching first
             val base = java.net.URI(url)
-            first.lines().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }.take(600)
-                .joinToString("\n\n") { get(base.resolve(it).toString(), headers).orEmpty() }
+            first.lines().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }.distinct().take(3000)
+                .chunked(8).joinToString("\n\n") { eight ->
+                    // Eight at a time: a film can have hundreds of pieces.
+                    eight.map { java.util.concurrent.CompletableFuture.supplyAsync { runCatching { get(base.resolve(it).toString(), headers) }.getOrNull().orEmpty() } }.joinToString("\n\n") { it.get() }
+                }
         }.getOrNull()
     }
 
@@ -50,11 +46,10 @@ object TvSubtitles {
         return StreamHttp.client.newCall(b.build()).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
     }
 
-    /** [text] (SRT or VTT in [language]) in Bangla, made on the TV itself. The same text is translated only once. */
-    suspend fun toBangla(context: Context, text: String, language: String, onProgress: (Float) -> Unit): CaptionTrack {
-        val dir = File(context.cacheDir, "ai_source").apply { mkdirs() }
-        val file = File(dir, "${text.hashCode()}_${text.length}.txt")
-        runInterruptible(Dispatchers.IO) { if (file.length() == 0L) file.writeText(text) }
-        return SubtitleTranslator.translate(context, CaptionTrack(file.name, language, "", Uri.fromFile(file).toString()), bangla, onProgress)
-    }
+    /** Really Bangla, whatever it calls itself: some files named so are in another language or unreadable. */
+    fun isInBangla(text: String): Boolean = text.count { it in '\u0980'..'\u09FF' } > 200
+
+    /** A file much longer than the video belongs to something else. */
+    fun fits(text: String, videoMs: Long): Boolean =
+        videoMs <= 0 || (BanglaMaker.parse(text).lastOrNull()?.startMs ?: 0) <= videoMs + 5 * 60_000
 }

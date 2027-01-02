@@ -406,6 +406,7 @@ fun HeroBannerCarousel(
                         scaleY = sc
                         alpha = 0.6f + 0.4f * focus
                     }
+                    .silk(SilkWay.HERO)
                     .snowCard(page == pagerState.currentPage)
                     .iceCover(ice, 28.dp, rise = 10.dp)
                     .shadow(
@@ -416,6 +417,7 @@ fun HeroBannerCarousel(
                     )
                     .clip(cardShape)
                     .background(MediaCardDark)
+                    .silkSheen()
                     .iceTouch(ice)
                     .clickable { open() }
             ) {
@@ -649,6 +651,7 @@ private fun PosterCardContent(
     val open = iceClick(ice, onClick)
     Row(
         modifier = modifier
+            .silk(SilkWay.SIDE)
             .clip(RoundedCornerShape(16.dp))
             .tvFocus(RoundedCornerShape(16.dp))
             .iceTouch(ice)
@@ -826,6 +829,7 @@ fun ContinueWatchingCard(
     val open = iceClick(ice, onClick)
     Column(
         modifier = modifier
+            .silk(SilkWay.SIDE)
             .width(170.dp)
             .clip(RoundedCornerShape(16.dp))
             .iceTouch(ice)
@@ -1126,6 +1130,7 @@ fun CategoryBannerChip(
 ) {
     Box(
         modifier = modifier
+            .silk(SilkWay.SIDE)
             .height(40.dp)
             .glassBubble(CircleShape)
             .clickable(onClick = onClick),
@@ -1275,6 +1280,7 @@ fun SectionHeaderRow(
 ) {
     Row(
         modifier = modifier
+            .silk()
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,

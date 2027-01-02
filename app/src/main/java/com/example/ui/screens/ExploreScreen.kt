@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.components.SilkWhen
+import com.example.ui.components.SilkWay
+import com.example.ui.components.silk
 import com.example.ui.components.glassBubble
 import com.example.ui.components.glassBackground
 import androidx.compose.runtime.remember
@@ -120,6 +123,7 @@ fun ExploreScreen(
         onExecuteSearch(q)
     }
 
+    SilkWhen(state.itemsState is UiState.Success)
     var pullRefreshing by remember { mutableStateOf(false) }
     LaunchedEffect(state.itemsState) { pullRefreshing = false }
     LaunchedEffect(pullRefreshing) {
@@ -152,6 +156,7 @@ fun ExploreScreen(
                     .padding(horizontal = 16.dp)
                     .padding(top = 14.dp, bottom = 10.dp)
             ) {
+                Column(Modifier.silk()) {
                 Text(
                     text = "Search",
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 26.sp),
@@ -162,6 +167,7 @@ fun ExploreScreen(
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = TextSecondary
                 )
+                }
                 Spacer(modifier = Modifier.height(14.dp))
                 OutlinedTextField(
                     value = state.query,
@@ -222,6 +228,7 @@ fun ExploreScreen(
                         unfocusedTextColor = TextPrimary
                     ),
                     modifier = Modifier
+                        .silk()
                         .fillMaxWidth()
                         .shadow(8.dp, RoundedCornerShape(30.dp), spotColor = Color.Black.copy(alpha = 0.18f))
                         .testTag("explore_search_input")
@@ -345,7 +352,7 @@ fun ExploreScreen(
             item(key = "recent_searches") {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    modifier = Modifier.silk().padding(horizontal = 16.dp).fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Rounded.History, contentDescription = null, tint = CrimsonPrimary, modifier = Modifier.size(20.dp))
@@ -367,7 +374,7 @@ fun ExploreScreen(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 FlowRow(
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.silk().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -407,6 +414,7 @@ fun ExploreScreen(
                     val brand = ottBrandColor(label)
                     Box(
                         modifier = Modifier
+                            .silk(SilkWay.SIDE)
                             .width(132.dp)
                             .height(58.dp)
                             .shadow(if (selected) 8.dp else 3.dp, RoundedCornerShape(16.dp), spotColor = brand)
@@ -493,6 +501,7 @@ fun ExploreScreen(
             Spacer(modifier = Modifier.height(18.dp))
             Row(
                 modifier = Modifier
+                    .silk()
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth()
                     .clip(CircleShape)
@@ -688,6 +697,7 @@ private fun FilterLabelRow(
     onSelect: (String) -> Unit
 ) {
     LazyRow(
+        modifier = Modifier.silk(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically

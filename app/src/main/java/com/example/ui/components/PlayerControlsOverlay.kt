@@ -207,7 +207,9 @@ internal fun CinedorPlayerControlsOverlay(
     currentDub: String = "Original",
     onPickDub: (String) -> Unit = {},
     /** The credits are running: the big Next Episode button shows, also while the other controls are hidden. */
-    inCredits: Boolean = false
+    inCredits: Boolean = false,
+    /** "S1 E5" while that episode is on its way: the Next buttons turn a wheel and take no tap. */
+    nextBusy: String? = null
 ) {
     val ctx = LocalContext.current
     // More is known about the links' languages a few seconds after the video starts.
@@ -1041,6 +1043,7 @@ internal fun CinedorPlayerControlsOverlay(
                                 icon = Icons.Rounded.SkipNext,
                                 label = "Next episode",
                                 active = false,
+                                busy = nextBusy != null,
                                 onClick = { interactionTick++; onNextEpisode() },
                                 round = true,
                                 small = true,
@@ -1083,6 +1086,7 @@ internal fun CinedorPlayerControlsOverlay(
                                 label = "Quality · " + when {
                                     videoTracks.size > 1 && videoAuto -> "Auto"
                                     videoTracks.size > 1 -> videoTracks.firstOrNull { it.selected }?.label ?: "Auto"
+                                    AutoQuality.follows(selectedStream) -> "Auto"
                                     else -> selectedStream.quality.ifBlank { "HD" }
                                 },
                                 active = false,
@@ -1233,8 +1237,9 @@ internal fun CinedorPlayerControlsOverlay(
                         if (onNextEpisode != null) {
                             TopOverlayActionItem(
                                 icon = Icons.Rounded.SkipNext,
-                                label = "Next" + (nextEpisodeLabel?.let { " · $it" } ?: " episode"),
+                                label = if (nextBusy != null) "Loading…" else "Next" + (nextEpisodeLabel?.let { " · $it" } ?: " episode"),
                                 active = false,
+                                busy = nextBusy != null,
                                 onClick = { interactionTick++; onNextEpisode() },
                                 showLabel = isFullscreen,
                                 testTag = "player_next_episode_button"
@@ -1270,7 +1275,9 @@ internal fun CinedorPlayerControlsOverlay(
                                     val sources = LinkLists.sources(pool, streams)
                                     val steps = levels.map { stepOf(it.label) } + pool.map { QualityLadder.stepFor(QualityLadder.valueOf(it))?.value ?: 0 }
                                     val autoLink = LinkLists.linkFor(pool, 0, selectedStream)
-                                    val onAuto = if (levels.isNotEmpty()) videoAuto else QualityLadder.valueOf(selectedStream) <= 0
+                                    // Separate files have Auto too, in every language: the app picks the file (see AutoQuality).
+                                    val filesAuto = levels.isEmpty() && AutoQuality.fits(selectedStream)
+                                    val onAuto = if (levels.isNotEmpty()) videoAuto else QualityLadder.valueOf(selectedStream) <= 0 || AutoQuality.follows(selectedStream)
                                     val current = when {
                                         onAuto -> 0
                                         levels.isNotEmpty() -> levels.firstOrNull { it.selected }?.let { stepOf(it.label) } ?: 0
@@ -1294,14 +1301,16 @@ internal fun CinedorPlayerControlsOverlay(
                                             }
                                         }
                                     } else {
-                                        if (levels.isNotEmpty() || autoLink != null || onAuto) item(key = "q_auto") {
+                                        if (levels.isNotEmpty() || autoLink != null || onAuto || filesAuto) item(key = "q_auto") {
                                             PanelOptionCard(
                                                 title = if (onAuto && seen != null) "Auto · ${qualityName(seen)}" else "Auto",
                                                 badge = null, subtitle = "", selected = onAuto, compact = !isFullscreen,
                                                 onClick = {
                                                     openPanel = null; interactionTick++
                                                     onSelectVideoTrack(null)
-                                                    if (levels.isEmpty() && !onAuto && autoLink != null) onSelectStream(autoLink)
+                                                    AutoQuality.byHand = false
+                                                    if (levels.isEmpty() && !onAuto) (autoLink ?: AutoQuality.start(listOf(selectedStream) + pool.filter { it.url != selectedStream.url }, anyLanguage = true))
+                                                        ?.takeIf { it.url != selectedStream.url }?.let(onSelectStream)
                                                 }
                                             )
                                         }
@@ -1317,7 +1326,10 @@ internal fun CinedorPlayerControlsOverlay(
                                                     if (locked) { PremiumAccess.ask(ctx); return@PanelOptionCard }
                                                     interactionTick++
                                                     if (current == step.value) return@PanelOptionCard
-                                                    if (level != null) onSelectVideoTrack(level) else if (link != null) onSelectStream(link)
+                                                    if (level != null) { onSelectVideoTrack(level); return@PanelOptionCard }
+                                                    if (link != null) AutoQuality.byHand = true
+                                                    // Auto was playing this very quality: nothing to load.
+                                                    if (link != null && !(filesAuto && stepOf(selectedStream.quality.ifBlank { selectedStream.label }) == step.value)) onSelectStream(link)
                                                 }
                                             )
                                         }
@@ -1670,14 +1682,15 @@ internal fun CinedorPlayerControlsOverlay(
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = if (isFullscreen) 110.dp else 64.dp)
                     .glassAccent(RoundedCornerShape(50))
-                    .clickable { onNextEpisode() }
+                    .clickable(enabled = nextBusy == null) { onNextEpisode() }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                if (nextBusy != null) androidx.compose.material3.CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.padding(1.dp).size(18.dp))
+                else Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "Next Episode" + (nextEpisodeLabel?.let { " · $it" } ?: ""),
+                    if (nextBusy != null) "Loading $nextBusy…" else "Next Episode" + (nextEpisodeLabel?.let { " · $it" } ?: ""),
                     color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold
                 )
             }
@@ -1802,7 +1815,9 @@ private fun TopOverlayActionItem(
     /** What it is called when [label] is its value. */
     name: String = label,
     /** A long label ends in "…". */
-    short: Boolean = false
+    short: Boolean = false,
+    /** At work: a wheel instead of the icon, and no taps. */
+    busy: Boolean = false
 ) {
     val tight = LocalTightBar.current
     if (round) {
@@ -1812,11 +1827,12 @@ private fun TopOverlayActionItem(
                 .clip(CircleShape)
                 .background(if (active) CinedorMagenta else Color.Black.copy(alpha = 0.42f))
                 .border(1.dp, Color.White.copy(alpha = if (active) 0f else 0.18f), CircleShape)
-                .clickable(onClick = onClick)
+                .clickable(enabled = !busy, onClick = onClick)
                 .testTag(testTag),
             contentAlignment = Alignment.Center
         ) {
-            Icon(imageVector = icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(if (small) 15.dp else 16.dp))
+            if (busy) androidx.compose.material3.CircularProgressIndicator(color = Color.White, strokeWidth = 1.5.dp, modifier = Modifier.size(14.dp))
+            else Icon(imageVector = icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(if (small) 15.dp else 16.dp))
         }
         return
     }
@@ -1827,12 +1843,13 @@ private fun TopOverlayActionItem(
             .then(if (onBounds != null) Modifier.onGloballyPositioned { onBounds(it.boundsInRoot()) } else Modifier)
             .clip(RoundedCornerShape(12.dp))
             .background(if (open) Color.White.copy(alpha = 0.14f) else Color.Transparent)
-            .clickable(onClick = onClick)
+            .clickable(enabled = !busy, onClick = onClick)
             .padding(horizontal = if (showLabel && !tight) 10.dp else if (showLabel) 3.dp else 6.dp, vertical = 8.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = icon, contentDescription = name, tint = tint, modifier = Modifier.size(if (showLabel && !tight) 22.dp else if (showLabel) 18.dp else 20.dp))
+        if (busy) androidx.compose.material3.CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.padding(2.dp).size(if (showLabel && !tight) 18.dp else 15.dp))
+        else Icon(imageVector = icon, contentDescription = name, tint = tint, modifier = Modifier.size(if (showLabel && !tight) 22.dp else if (showLabel) 18.dp else 20.dp))
         if (showLabel) {
             Spacer(Modifier.width(if (tight) 4.dp else 7.dp))
             val size = if (tight) 11.5.sp else 13.sp

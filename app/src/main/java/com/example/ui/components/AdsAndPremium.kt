@@ -88,6 +88,8 @@ object PremiumAccess {
         // The film's own sound always plays first; dubs are picked from the Audio menu.
         val list = AudioLangs.originalFirst(plan.toWatch(all)) { downloadLangOf(it) }
         if (list.isEmpty()) return null
+        // Auto: the quality this internet can carry, so it starts quickly.
+        if (!AutoQuality.byHand) AutoQuality.start(list)?.let { return it }
         if (com.example.data.remote.MultiNet.onMobile()) return quickest(list)
         if (unlocked) return list.first()
         val allowed = list.filter { val v = QualityLadder.valueOf(it); v in 1..maxQuality }

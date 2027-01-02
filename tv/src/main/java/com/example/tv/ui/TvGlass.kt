@@ -159,6 +159,19 @@ private val StarShape = androidx.compose.ui.graphics.vector.ImageVector.Builder(
     )
 }.build()
 
+/** The title's two main genres; looked up when its server sends none. [copies]: more of them may be known by now. */
+@Composable
+fun rememberGenres(item: com.example.data.model.MediaItem, copies: Int = 0): List<String> {
+    val lookup = com.example.data.remote.GenreLookup
+    return androidx.compose.runtime.produceState(lookup.now(item), item.id, item.genres, copies) {
+        value = lookup.now(item)
+        if (value.isEmpty()) {
+            kotlinx.coroutines.delay(300) // Only for a title the remote rests on.
+            value = lookup.of(item)
+        }
+    }.value.take(2)
+}
+
 /** Rating, year, length and genres, each in its own small glass. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

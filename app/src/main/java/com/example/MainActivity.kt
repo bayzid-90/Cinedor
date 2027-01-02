@@ -374,6 +374,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Where a page stands in the bottom bar: going to a smaller number moves the other way. Search opens over all. */
+private fun placeOf(tab: CinedorTab, collection: String?): Int = when (tab) {
+    CinedorTab.HOME -> 0
+    CinedorTab.TV -> 2
+    CinedorTab.EXPLORE -> when (collection) { "kdrama" -> 1; "cdrama" -> 3; "anime" -> 4; else -> 7 }
+    CinedorTab.ME -> 5
+    CinedorTab.REELS, CinedorTab.MY_LIST -> 6
+}
+
 private enum class CinedorTab(
     val label: String,
     val selectedIcon: ImageVector,
@@ -675,6 +684,7 @@ fun CinedorMainShell() {
             onDismissRequest = { com.example.ui.components.PremiumCta.open = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
+            com.example.ui.components.SilkWindow {
             val again = com.example.ui.components.rememberRefresher { com.example.ui.components.refreshMine(adCtx) }
             com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = 24.dp) {
             com.example.ui.card.PremiumScreen(
@@ -684,6 +694,7 @@ fun CinedorMainShell() {
                 },
                 onBack = { com.example.ui.components.PremiumCta.open = false }
             )
+            }
             }
         }
     }
@@ -874,11 +885,18 @@ fun CinedorMainShell() {
                         }
                     }
 
-                    Box(modifier = Modifier.weight(1f)) {
+                    // One soft movement for every page (Silk.kt). Shorts and YouTube play videos: those are never copied for it.
+                    val place = if (currentTab == CinedorTab.EXPLORE) "EXPLORE:$collectionSel" else currentTab.name
+                    com.example.ui.components.SilkPages(
+                        page = place, depth = placeOf(currentTab, collectionSel), modifier = Modifier.weight(1f).fillMaxSize(),
+                        film = currentTab == CinedorTab.REELS || com.example.ui.screens.MusicPage.open
+                    ) {
                         val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                         // Winter look: posters wear clear ice on every page except Shorts, which is video.
                         androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides (com.example.ui.components.WinterSnow.on && currentTab != CinedorTab.REELS)) {
                         tabStates.SaveableStateProvider(if (currentTab == CinedorTab.ME) "MY_LIST" else currentTab.name) {
+                        // K-Drama, C-Drama and Anime are pages of their own: each keeps its own place.
+                        androidx.compose.runtime.key(collectionSel.takeIf { currentTab == CinedorTab.EXPLORE }) {
                         when (currentTab) {
                             CinedorTab.HOME -> HomeScreen(
                                 onPlayChannel = { viewModel.openTvChannel(it) },
@@ -1052,6 +1070,7 @@ fun CinedorMainShell() {
                         }
                         }
                         }
+                        }
                     }
                 }
 
@@ -1059,6 +1078,16 @@ fun CinedorMainShell() {
                 val countIn = androidx.compose.ui.platform.LocalContext.current.applicationContext
                 LaunchedEffect(Unit) { kotlinx.coroutines.delay(12_000); com.example.ui.screens.PlatformCounts.refresh(countIn) { key, page -> viewModel.platformTitles(key, page) } }
                 val platform = platformOpen
+                val actorHere = actorOpen != null && !actorOnTop
+                val above = when {
+                    actorHere -> "actor:${actorOpen?.id}"
+                    currentTab != CinedorTab.HOME -> null
+                    ultraOpen -> "ultra"
+                    recentOpen -> "recent"
+                    platform != null -> "platform:$platform"
+                    else -> null
+                }
+                com.example.ui.components.SilkPages(above, when (above) { null -> 0; "platform:" -> 1; else -> 2 }, Modifier.fillMaxSize(), over = true) {
                 if (platform != null && currentTab == CinedorTab.HOME) androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) {
                     com.example.ui.screens.PlatformScreen(
                         key = platform,
@@ -1069,7 +1098,6 @@ fun CinedorMainShell() {
                     )
                 }
 
-                val actorHere = actorOpen != null && !actorOnTop
                 if ((recentOpen || ultraOpen) && currentTab == CinedorTab.HOME || actorHere) androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) {
                     if (recentOpen && currentTab == CinedorTab.HOME) com.example.ui.screens.RecentAddedScreen(
                         state = recentState,
@@ -1085,6 +1113,7 @@ fun CinedorMainShell() {
                         onBack = { ultraOpen = false }
                     )
                     if (actorHere) actorPage()
+                }
                 }
 
                 // Winter snow over every page: above it, under the bottom bar and the small player.
@@ -1230,6 +1259,9 @@ fun CinedorMainShell() {
                 onExpand = { com.example.ui.components.PipState.inAppMini = false },
                 onClose = { viewModel.closeDetail() }
             ) {
+                // The parts under the player settle in; the player itself is left alone.
+                com.example.ui.components.SilkIn(selectedDetail.id) {
+                com.example.ui.components.SilkWhen(shownItem != null)
                 DetailPlayerScreen(
                     onForYou = { viewModel.forYou(it) },
                     miniMode = mini,
@@ -1241,6 +1273,7 @@ fun CinedorMainShell() {
                     onBack = { if (!com.example.ui.components.MiniPlayer.leave()) viewModel.closeDetail() },
                     onToggleWatchlist = { viewModel.toggleWatchlist(it) },
                     onSelectEpisode = { se, ep -> viewModel.selectEpisode(se, ep) },
+                    onEpisodeStarted = viewModel::episodeStarted,
                     onSelectStream = { viewModel.selectStreamOption(it) },
                     onSelectCaption = { viewModel.selectCaptionTrack(it) },
                     onRetryStream = { viewModel.refreshCurrentStream() },
@@ -1255,6 +1288,7 @@ fun CinedorMainShell() {
                     onDubsShown = viewModel::dubsShown,
                     onSwitchDub = { viewModel.switchDub(it) }
                 )
+                }
             }
             if (!mini) com.example.ui.components.TvRemoteOverlay()
             if (!mini) {
@@ -1280,7 +1314,7 @@ fun CinedorMainShell() {
     if (actorOver) {
         androidx.activity.compose.BackHandler { actorOpen = null }
         Box(Modifier.fillMaxSize()) {
-            androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) { actorPage() }
+            androidx.compose.runtime.CompositionLocalProvider(com.example.ui.components.LocalPosterIce provides com.example.ui.components.WinterSnow.on) { com.example.ui.components.SilkIn { actorPage() } }
             com.example.ui.components.WinterSnowOverlay(plain = true)
         }
     }

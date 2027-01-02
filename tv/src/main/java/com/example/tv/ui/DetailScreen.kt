@@ -95,7 +95,7 @@ fun DetailScreen(
                         item.year.take(4),
                         detail?.durationText.orEmpty(),
                         if (!ui.isMovie && detail != null && detail.seasons.isNotEmpty()) "${detail.seasons.size} season" + (if (detail.seasons.size > 1) "s" else "") else ""
-                    ) + item.genres.take(2))
+                    ) + rememberGenres(item, ui.versions.size))
                     Spacer(Modifier.height(12.dp))
                     val synopsis = detail?.synopsis?.ifBlank { item.description } ?: item.description
                     if (synopsis.isNotBlank()) {

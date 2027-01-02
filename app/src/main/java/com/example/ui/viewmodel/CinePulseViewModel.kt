@@ -170,8 +170,13 @@ data class DetailUiState(
     val selectedCaption: CaptionTrack? = null,
     val isStreamLoading: Boolean = false,
     val streamError: String? = null,
-    val resumePositionMs: Long = 0L
+    val resumePositionMs: Long = 0L,
+    /** Another episode was picked and isn't running yet: Next is locked and nothing is saved meanwhile. */
+    val switching: EpisodeSwitch? = null
 )
+
+/** LINKS = its links are looked for, the old video stands still. STARTING = the new video is in the player. */
+enum class EpisodeSwitch { LINKS, STARTING }
 
 class CinePulseViewModel(
     private val apiClient: CinePulseApiClient,
@@ -1834,6 +1839,7 @@ class CinePulseViewModel(
             dubSwitchFrom = null
             shownDubs = emptyList()
             com.example.ui.components.SoundPick.reset()
+            com.example.ui.components.AutoQuality.reset()
             // A new title opens as a full page (a language change goes on where it is).
             com.example.ui.components.PipState.inAppMini = false
         }
@@ -2118,16 +2124,40 @@ class CinePulseViewModel(
     fun dubsShown(list: List<MediaItem>) { shownDubs = list }
 
     fun selectEpisode(season: Int, episode: Int) {
-        val item = _detailState.value.selectedItem ?: return
+        val now = _detailState.value
+        val item = now.selectedItem ?: return
+        // A second tap on the one that is already on its way.
+        if (now.switching != null && now.selectedSeason == season && now.selectedEpisode == episode) return
+        switchLimit?.cancel()
+        livePositionMs = 0L
+        lastSavedProgressMs = -1L
         _detailState.update {
             it.copy(
                 isMovie = false,
                 selectedSeason = season,
                 selectedEpisode = episode,
-                resumePositionMs = 0L
+                resumePositionMs = 0L,
+                switching = EpisodeSwitch.LINKS
             )
         }
         loadStreamForEpisode(item, season, episode, isMovie = false)
+    }
+
+    private var switchLimit: Job? = null
+
+    /** The new video is in the player. A player that never says it runs (a web page) opens the lock after a while. */
+    private fun episodeLinksHere() {
+        if (_detailState.value.switching == null) return
+        _detailState.update { it.copy(switching = if (it.selectedStream == null) null else EpisodeSwitch.STARTING) }
+        switchLimit?.cancel()
+        switchLimit = viewModelScope.launch { delay(SWITCH_LIMIT_MS); episodeStarted() }
+    }
+
+    /** The picked episode runs, or can't: Next works again. */
+    fun episodeStarted() {
+        if (_detailState.value.switching != EpisodeSwitch.STARTING) return
+        switchLimit?.cancel()
+        _detailState.update { it.copy(switching = null) }
     }
 
     /** Links of one episode, for downloading several episodes at once (doesn't touch the player). */
@@ -2277,7 +2307,10 @@ class CinePulseViewModel(
                 val keepPick = prev?.let { p ->
                     val lang = com.example.ui.components.AudioLangs.canonical(p.audioLanguage)
                     val sameLang = com.example.data.remote.QualityPlan.toWatch(resolvedStreams).filter { com.example.ui.components.AudioLangs.canonical(it.audioLanguage) == lang }
-                    com.example.ui.components.QualityLadder.pick(sameLang, com.example.ui.components.QualityLadder.valueOf(p))
+                    // On Auto the internet's speed decides again; a quality picked by hand stays.
+                    val auto = com.example.ui.components.AutoQuality
+                    (if (auto.follows(p)) auto.start(sameLang.sortedBy { if (com.example.data.remote.QualityPlan.serverOf(it) == com.example.data.remote.QualityPlan.serverOf(p)) 0 else 1 }) else null)
+                        ?: com.example.ui.components.QualityLadder.pick(sameLang, com.example.ui.components.QualityLadder.valueOf(p))
                 }?.takeIf { !com.example.ui.components.PremiumAccess.isLocked(it) }
                 if (switching == null) (keepPick ?: com.example.ui.components.PremiumAccess.preferred(resolvedStreams))?.let { com.example.data.remote.PlaylistWarmer.warm(it) }
                 if (switching == null) _detailState.update {
@@ -2299,6 +2332,8 @@ class CinePulseViewModel(
                         }
                     )
                 }
+
+                episodeLinksHere()
 
                 // The next pick should start at once: the links of the episodes around this one and of its
                 // other languages are got now, while it plays (they are kept in the stream cache).
@@ -2358,7 +2393,10 @@ class CinePulseViewModel(
                 _detailState.update {
                     it.copy(
                         isStreamLoading = false,
-                        streamError = com.example.data.remote.NetworkErrors.friendly(e)
+                        streamError = com.example.data.remote.NetworkErrors.friendly(e),
+                        // Not the last episode's video under this one's name: the page says what is wrong, with Retry.
+                        selectedStream = if (it.switching == EpisodeSwitch.LINKS) null else it.selectedStream,
+                        switching = null
                     )
                 }
             }
@@ -2396,6 +2434,8 @@ class CinePulseViewModel(
      */
     fun fallbackToNextStream(failedStream: StreamOption, httpCode: Int? = null): Boolean {
         val current = _detailState.value
+        // The video that is on its way out: its links don't matter any more.
+        if (current.switching == EpisodeSwitch.LINKS) return true
         val failedHost = runCatching { Uri.parse(failedStream.url).host?.lowercase().orEmpty() }.getOrDefault("")
         val updatedFailed = current.failedStreamUrls + failedStream.url
         val remaining = com.example.data.remote.QualityPlan.toWatch(current.streams).filter { it.url !in updatedFailed }
@@ -2434,7 +2474,7 @@ class CinePulseViewModel(
         com.example.ui.components.PipState.inAppMini = false
         detailJob?.cancel()
         streamJob?.cancel()
-        _detailState.update { it.copy(selectedItem = null) }
+        _detailState.update { it.copy(selectedItem = null, switching = null) }
         com.example.data.remote.TrueSound.close()
     }
 
@@ -2458,6 +2498,7 @@ class CinePulseViewModel(
     fun switchDub(version: MediaItem) {
         val cur = _detailState.value
         val playing = cur.selectedItem ?: return
+        if (cur.switching == EpisodeSwitch.LINKS) return
         if (playing.id == version.id && playing.source == version.source) return
         dubSwitchAdSkip = true
         dubWanted = com.example.data.remote.TitleVersions.languageOf(version)
@@ -2474,8 +2515,10 @@ class CinePulseViewModel(
     }
 
     fun onPlaybackProgress(positionMs: Long, durationMs: Long) {
-        if (positionMs > 0L) livePositionMs = positionMs
         val state = _detailState.value
+        // Still the last episode's clock: it must not become the new one's place.
+        if (state.switching != null) return
+        if (positionMs > 0L) livePositionMs = positionMs
         val item = state.selectedItem ?: return
         if (durationMs <= 0L || positionMs < 3000L) return
         if (lastSavedProgressMs >= 0L && kotlin.math.abs(positionMs - lastSavedProgressMs) < 3_000L) return
@@ -2554,6 +2597,8 @@ class CinePulseViewModel(
     private companion object {
         /** How many titles of Home get their links ready while the app is open. */
         const val HOME_AHEAD = 3
+        /** How long Next stays locked at most once the new links are here. */
+        private const val SWITCH_LIMIT_MS = 12_000L
         const val TAG = "CinePulseVM"
         const val STOP_TIMEOUT_MS = 5000L
     }

@@ -1,5 +1,8 @@
 package com.example.ui.account
 
+import com.example.ui.components.SilkPages
+import com.example.ui.components.SilkWay
+import com.example.ui.components.silk
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -103,7 +106,7 @@ fun UserIdCard(u: AccountUser, onClick: (() -> Unit)?, onPhoto: (() -> Unit)? = 
     val shape = RoundedCornerShape(26.dp)
     val premium = com.example.ui.components.PremiumState.isActive
     Column(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape)
+        Modifier.silk(SilkWay.HERO).padding(horizontal = 16.dp).fillMaxWidth().clip(shape)
             .background(Brush.linearGradient(listOf(lerp(CinetorRed, Color.Black, 0.38f), lerp(CinetorRedDark, Color.Black, 0.80f))))
             .border(1.dp, Color.White.copy(alpha = 0.20f), shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -149,9 +152,9 @@ fun UserIdCard(u: AccountUser, onClick: (() -> Unit)?, onPhoto: (() -> Unit)? = 
 private fun RowIcon(icon: ImageVector) {
     val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier.size(38.dp).clip(shape).background(Brush.linearGradient(listOf(CinetorRed.copy(alpha = 0.32f), CinetorRedSoft)))
+        Modifier.size(34.dp).clip(shape).background(Brush.linearGradient(listOf(CinetorRed.copy(alpha = 0.32f), CinetorRedSoft)))
             .border(1.dp, CinetorRed.copy(alpha = 0.28f), shape), contentAlignment = Alignment.Center
-    ) { Icon(icon, null, tint = if (IsDarkTheme) lerp(CinetorRed, Color.White, 0.25f) else CinetorRed, modifier = Modifier.size(20.dp)) }
+    ) { Icon(icon, null, tint = if (IsDarkTheme) lerp(CinetorRed, Color.White, 0.25f) else CinetorRed, modifier = Modifier.size(18.dp)) }
 }
 
 @Composable
@@ -232,7 +235,7 @@ private fun Welcome(posters: List<String>, busy: Boolean, problem: String?, onGo
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.40f), 0.18f to base.copy(alpha = 0.12f), 0.50f to base.copy(alpha = 0.88f), 0.62f to base)))
         Column(
-            Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier.align(Alignment.BottomCenter).silk().widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp).padding(top = 60.dp).navigationBarsPadding().padding(bottom = bottom)
         ) {
             Image(painterResource(R.drawable.cinedor_logo), contentDescription = null, modifier = Modifier.height(46.dp))
@@ -363,14 +366,14 @@ private fun EmailScreen(busy: Boolean, setBusy: (Boolean) -> Unit, problem: Stri
 @Composable
 private fun Line(icon: ImageVector, title: String, sub: String, danger: Boolean = false, tag: String = "", end: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 14.dp, vertical = 11.dp).testTag(tag),
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 14.dp, vertical = 7.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowIcon(icon)
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = if (danger) Danger else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, color = TextSecondary, fontSize = 12.sp)
+            Text(title, color = if (danger) Danger else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, color = TextSecondary, fontSize = 12.sp, lineHeight = 15.sp)
         }
         if (end != null) end() else if (onClick != null && !danger) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = TextMuted)
     }
@@ -378,20 +381,20 @@ private fun Line(icon: ImageVector, title: String, sub: String, danger: Boolean 
 
 @Composable
 private fun Card(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().glassBubble(RoundedCornerShape(24.dp)).padding(vertical = 4.dp), content = content)
+    Column(Modifier.silk().padding(horizontal = 16.dp).fillMaxWidth().glassBubble(RoundedCornerShape(20.dp)).padding(vertical = 3.dp), content = content)
 
 @Composable
-private fun Split() = HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.7f), modifier = Modifier.padding(start = 65.dp, end = 16.dp))
+private fun Split() = HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.7f), modifier = Modifier.padding(start = 61.dp, end = 16.dp))
 
 @Composable
-private fun Label(text: String, end: String = "") = Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp)) {
+private fun Label(text: String, end: String = "") = Row(Modifier.silk().fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(text, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f)); Text(end, color = TextSecondary, fontSize = 13.sp)
 }
 
 @Composable
 private fun SmallButton(text: String, tag: String, onClick: () -> Unit) = Text(
-    text, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
-    modifier = Modifier.clip(CircleShape).border(1.dp, TextMuted.copy(alpha = 0.6f), CircleShape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp).testTag(tag)
+    text, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false,
+    modifier = Modifier.clip(CircleShape).border(1.dp, TextMuted.copy(alpha = 0.6f), CircleShape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp).testTag(tag)
 )
 
 private fun seen(t: Long): String {
@@ -447,18 +450,18 @@ fun AccountPage(onSignedOut: () -> Unit) {
 
     Column(Modifier.fillMaxWidth()) {
         UserIdCard(u, onClick = null, onPhoto = { photoMenu = true })
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         val good = Account.save == Account.Save.SAVED
         Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().glassBubble(RoundedCornerShape(20.dp)).padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp).testTag("save_state"),
+            Modifier.silk().padding(horizontal = 16.dp).fillMaxWidth().glassBubble(RoundedCornerShape(20.dp)).padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp).testTag("save_state"),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (Account.save == Account.Save.SAVING) CircularProgressIndicator(Modifier.size(20.dp), color = TextSecondary, strokeWidth = 2.dp)
             else Icon(if (good) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff, null, tint = if (good) Saved else TextSecondary, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(13.dp))
-            Column(Modifier.weight(1f)) {
-                Text(if (good) "Everything is saved" else if (Account.save == Account.Save.SAVING) "Saving" else "Waiting to save", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-                Text(Account.savedText(), color = TextSecondary, fontSize = 12.sp)
+            Spacer(Modifier.width(19.dp))
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(if (good) "Everything is saved" else if (Account.save == Account.Save.SAVING) "Saving" else "Waiting to save", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, lineHeight = 19.sp)
+                Text(Account.savedText(), color = TextSecondary, fontSize = 12.sp, lineHeight = 15.sp)
             }
             if (Account.save != Account.Save.SAVING) SmallButton("Save now", "save_now") { run { Account.sync(context); null } }
         }
@@ -486,7 +489,7 @@ fun AccountPage(onSignedOut: () -> Unit) {
             Split()
             Line(Icons.Rounded.DeleteOutline, "Delete account", "Removes your account and what it saved", danger = true, tag = "delete_account") { ask = "delete" }
         }
-        Text("18+ titles are never saved to the account. They stay on this phone.", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp))
+        Text("18+ titles are never saved to the account. They stay on this phone.", color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 9.dp, bottom = 6.dp))
     }
 
     if (photoMenu) PhotoMenu(u, { photoMenu = false }, {

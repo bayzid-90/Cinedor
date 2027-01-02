@@ -211,6 +211,11 @@ fun WebPagePlayer(
     nextEpisodeLabel: String?,
     onNextEpisode: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** "S1 E5" from the tap until that episode runs: Next is locked and the wheel names it. */
+    episodeComing: String? = null,
+    /** Its links aren't here yet: the last episode stands still. */
+    oldVideoStops: Boolean = false,
+    onEpisodeStarted: () -> Unit = {},
     onStreamExhausted: (StreamOption, Int?) -> Boolean = { _, _ -> false },
     dubLanguages: List<String> = emptyList(),
     currentDub: String = "Original",
@@ -402,13 +407,19 @@ fun WebPagePlayer(
         val playing = stream.url.startsWith("http")
         val ours = playing && !sitePlayer && (gotVideo || !needTap)
 
+        // Another episode was picked: this one stops at the tap, not when the new links are here.
+        LaunchedEffect(oldVideoStops) { if (oldVideoStops) send("pause") }
+        LaunchedEffect(stream.url, isBuffering, error != null, episodeComing, oldVideoStops) {
+            if (episodeComing != null && !oldVideoStops && (gotVideo && !isBuffering || error != null)) onEpisodeStarted()
+        }
+
         // The credits are running: the controls show the big Next Episode button.
         val inCredits by remember(stream.url) {
             androidx.compose.runtime.derivedStateOf { durationMs > 180_000L && durationMs - positionMs in 1L..60_000L }
         }
 
         // Auto next episode: a 5-second countdown when an episode ends (Cancel stays on this one).
-        if (ours && videoEnded && onNextEpisode != null && error == null) {
+        if (ours && videoEnded && onNextEpisode != null && error == null && episodeComing == null) {
             var left by remember { mutableIntStateOf(5) }
             var cancelled by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
@@ -445,15 +456,15 @@ fun WebPagePlayer(
             }
         }
 
-        if (ours && isBuffering && error == null) {
+        if (ours && isBuffering && error == null || oldVideoStops) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = CrimsonPrimary, strokeWidth = 3.dp, modifier = Modifier.size(if (PipState.inAppMini) 24.dp else 38.dp))
-                if (!PipState.inAppMini) Text("Cinedor Loading…", modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                if (!PipState.inAppMini) Text(episodeComing?.let { "Loading $it…" } ?: "Cinedor Loading…", modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, color = Color.White)
             }
         }
 
         val err = error
-        if (playing && err != null && !PipState.inAppMini) {
+        if (playing && err != null && !PipState.inAppMini && !oldVideoStops) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.84f)), contentAlignment = Alignment.Center) {
                 Surface(shape = RoundedCornerShape(14.dp), color = ObsidianBackground.copy(alpha = 0.95f), modifier = Modifier.padding(horizontal = 24.dp)) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -480,12 +491,13 @@ fun WebPagePlayer(
                 nextEpisodeLabel = nextEpisodeLabel,
                 onNextEpisode = onNextEpisode?.let { { latestNext?.invoke() } },
                 inCredits = inCredits && !videoEnded,
+                nextBusy = episodeComing,
                 dubLanguages = dubLanguages,
                 currentDub = currentDub,
                 onPickDub = onPickDub,
                 title = title,
                 isPlaying = isPlaying,
-                isBuffering = isBuffering,
+                isBuffering = isBuffering || oldVideoStops,
                 currentPositionMs = { positionMs },
                 bufferedPositionMs = { bufferedMs },
                 durationMs = durationMs,
@@ -526,7 +538,7 @@ fun WebPagePlayer(
             )
         } else if (!small) {
             // The site's own player, the files list or the error box: the app's back / quality / full-screen bar on top.
-            TopBar(title, stream, playable, isFullscreen, nextEpisodeLabel, onNextEpisode, onBack, onSelectStream, onToggleFullscreen,
+            TopBar(title, stream, playable, isFullscreen, nextEpisodeLabel, onNextEpisode.takeIf { episodeComing == null }, onBack, onSelectStream, onToggleFullscreen,
                 Modifier.align(Alignment.TopCenter))
             if (playing && needTap && !gotVideo && error == null) {
                 Text(

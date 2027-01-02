@@ -957,6 +957,7 @@ fun DownloadsPage(modifier: Modifier = Modifier) {
         // Storage card: how much Cinedor uses and how much space is left, in one glass card.
         Column(
             modifier = Modifier
+                .silk()
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
                 .glassFill(RoundedCornerShape(22.dp), 0.3f)
@@ -1031,6 +1032,7 @@ fun DownloadsPage(modifier: Modifier = Modifier) {
         // Filter tabs: full width, each tab takes an equal share, with a count bubble.
         Row(
             modifier = Modifier
+                .silk()
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
                 .glassFill(CircleShape, 0.2f)

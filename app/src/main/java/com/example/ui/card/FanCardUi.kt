@@ -1,5 +1,6 @@
 package com.example.ui.card
 
+import com.example.ui.components.SilkWindow
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -16,6 +17,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import com.example.i18n.Text
@@ -164,14 +168,16 @@ internal fun FanCardViewer(card: FanCard, onPlans: (() -> Unit)?, onClose: () ->
         if (yes) save() else Toast.makeText(context, "Allow storage to save the card", Toast.LENGTH_LONG).show()
     }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        SilkWindow {
         WhiteClock()
         Box(Modifier.fillMaxSize().background(nightOf(p.accentDark)).testTag("fan_card_viewer")) {
             Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(glowOf(card.plan, p.accent).copy(alpha = 0.34f), Color.Transparent))))
-            Column(
-                Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding()) {
+            // The tall card gets the height the buttons leave, so that nothing has to be scrolled on most phones.
+            val room = maxHeight
+            val tall = ((room - 286.dp) * (FanCardArt.TALL.width() / FanCardArt.TALL.height())).coerceIn(220.dp, 295.dp)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).padding(4.dp)) {
                         listOf("Tall" to false, "Wide" to true).forEach { (name, w) ->
                             Text(name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(CircleShape)
@@ -183,11 +189,15 @@ internal fun FanCardViewer(card: FanCard, onPlans: (() -> Unit)?, onClose: () ->
                         Icon(Icons.Rounded.Close, "Close", tint = Color.White, modifier = Modifier.size(22.dp))
                     }
                 }
-                Box(Modifier.fillMaxWidth().padding(vertical = 22.dp).height(520.dp), contentAlignment = Alignment.Center) {
-                    FanCardPicture(card, wide, if (wide) Modifier.fillMaxWidth() else Modifier.width(295.dp))
-                }
+                // Card and buttons are one group in the middle, whichever way the card is turned.
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = room - 54.dp).padding(vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+                ) {
+                FanCardPicture(card, wide, (if (wide) Modifier.fillMaxWidth() else Modifier.width(tall)).testTag("card_picture"))
+                Spacer(Modifier.height(if (wide) 30.dp else 20.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button("Save to Gallery", Icons.Rounded.Download, true, busy, Modifier.weight(1.25f).testTag("card_save")) {
+                    Button("Save to Gallery", Icons.Rounded.Download, true, busy, Modifier.weight(1.45f).testTag("card_save")) {
                         if (Build.VERSION.SDK_INT < 29 && ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
                             ask.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                         else save()
@@ -199,13 +209,26 @@ internal fun FanCardViewer(card: FanCard, onPlans: (() -> Unit)?, onClose: () ->
                         }
                     }
                 }
-                if (onPlans != null) Text(
-                    if (card.plan == Plan.FREE) "See the plans" else "Your plan", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(top = 10.dp, bottom = 16.dp).clip(CircleShape).clickable(onClick = onPlans).padding(horizontal = 18.dp, vertical = 11.dp).testTag("card_plans")
-                ) else Spacer(Modifier.height(24.dp))
+                if (onPlans != null) PlanPill(if (card.plan == Plan.FREE) "See the plans" else "Your plan", glowOf(card.plan, p.accent), p.accent, onPlans)
+                }
+            }
             }
         }
+        }
     }
+}
+
+/** Goes to the plans: an icon, a rim of the card's colour and an arrow, so that it is seen as a button. */
+@Composable
+private fun PlanPill(text: String, tone: Color, accent: Color, onClick: () -> Unit) = Row(
+    Modifier.padding(top = 18.dp).heightIn(min = 46.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.09f))
+        .border(1.5.dp, Brush.linearGradient(listOf(tone, tone.copy(alpha = 0.55f), accent)), CircleShape)
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(start = 17.dp, end = 12.dp).testTag("card_plans"),
+    verticalAlignment = Alignment.CenterVertically
+) {
+    Icon(Icons.Rounded.WorkspacePremium, null, tint = tone, modifier = Modifier.size(22.dp))
+    Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 9.dp, end = 8.dp))
+    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
 }
 
 internal fun glowOf(plan: Plan, accent: Color): Color = when (plan) {
@@ -215,17 +238,19 @@ internal fun glowOf(plan: Plan, accent: Color): Color = when (plan) {
     Plan.PRO_MAX -> Color(0xFF9FB6FF)
 }
 
+/** Each button stands in a glass box of its own. */
 @Composable
 private fun Button(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, main: Boolean, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.height(54.dp).then(if (main) Modifier.glassAccent(CircleShape) else Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.14f))).clickable(enabled = !busy, onClick = onClick),
+    val box = RoundedCornerShape(24.dp)
+    Box(Modifier.then(modifier).clip(box).background(Color.White.copy(alpha = 0.05f)).border(1.dp, Color.White.copy(alpha = 0.16f), box)) { Row(
+        Modifier.padding(9.dp).fillMaxWidth().height(50.dp).then(if (main) Modifier.glassAccent(CircleShape) else Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.13f)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)).clickable(enabled = !busy, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
     ) {
         if (busy) CircularProgressIndicator(color = OnAccent, strokeWidth = 2.dp, modifier = Modifier.size(21.dp)) else {
             Icon(icon, null, tint = if (main) OnAccent else Color.White, modifier = Modifier.size(21.dp)); Spacer(Modifier.width(9.dp))
-            Text(text, color = if (main) OnAccent else Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(text, color = if (main) OnAccent else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
-    }
+    } }
 }
 
 /** The card as a file: sharp enough to print. */

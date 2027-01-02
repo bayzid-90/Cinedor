@@ -846,7 +846,7 @@ class CinePulseApiClient(
         val out = LinkedHashMap<String, MediaItem>()
         val longest = all.maxOfOrNull { it.size } ?: 0
         for (i in 0 until longest) all.forEach { l -> l.getOrNull(i)?.let { out.putIfAbsent(it.source + it.id, it) } }
-        AdultRules.filter(out.values.toList())
+        VideoFirst.adultOrder(AdultRules.filter(out.values.toList()))
     }
 
     suspend fun suggest(query: String, source: ContentSource, safeMode: Boolean, lang: String = "en"): List<String> {
@@ -1100,12 +1100,12 @@ class CinePulseApiClient(
             !Server3Client.isServer3(item) && !Server4Client.isServer4(item) && !Server5Client.isServer5(item) && !Server6Client.isServer6(item) && !Server7Client.isServer7(item) && !item.source.equals(Server2Client.SOURCE, ignoreCase = true)
         if (!movieBox) return names
         val original = withTimeoutOrNull(5_000L) {
-            runCatching { getDetails(item, true, lang).dubs.firstOrNull { it.original } }.getOrNull()
+            runCatching { getDetails(item, !AdultRules.isOne(item), lang).dubs.firstOrNull { it.original } }.getOrNull()
         } ?: return names
         if (original.subjectId == item.id) return names
         val name = withTimeoutOrNull(5_000L) {
             runCatching {
-                getDetails(MediaItem(id = original.subjectId, title = "", detailPath = original.detailPath), true, lang).item.title
+                getDetails(MediaItem(id = original.subjectId, title = "", detailPath = original.detailPath), !AdultRules.isOne(item), lang).item.title
             }.getOrNull()
         }
         if (!name.isNullOrBlank() && TitleVersions.key(name) != TitleVersions.key(item.title)) names.add(name)
@@ -1137,31 +1137,47 @@ class CinePulseApiClient(
     /** Server 3's links of the same title (for a title of another server), each marked "Server 3". */
     private suspend fun server3Copy(item: MediaItem, names: List<String>, season: Int, episode: Int, isMovie: Boolean): List<StreamOption> {
         if (!Server3Client.enabled || Server3Client.isServer3(item)) return emptyList()
-        return copyStreams(3, item, names, season, isMovie, { Server3Client.search(it) }) { Server3Client.streams(it, season, episode) }
+        return copyStreams(3, item, names, season, isMovie, { q -> hits(item, { Server3Client.search(q) }) { Server3Client.searchAdult(q) } }) { Server3Client.streams(it, season, episode) }
     }
 
     /** Server 4's files of the same title (for a title of another server), each marked "Server 4". */
     private suspend fun server4Copy(item: MediaItem, names: List<String>, season: Int, episode: Int, isMovie: Boolean): List<StreamOption> {
         if (!Server4Client.enabled || Server4Client.isServer4(item)) return emptyList()
-        return copyStreams(4, item, names, season, isMovie, { Server4Client.search(it) }) { Server4Client.streams(it, season, episode) }
+        return copyStreams(4, item, names, season, isMovie, { q -> hits(item, { Server4Client.search(q) }) { Server4Client.searchAdult(q) } }) { Server4Client.streams(it, season, episode) }
     }
 
     /** Server 5's player pages of the same title (for a title of another server), each marked "Server 5". */
     private suspend fun server5Copy(item: MediaItem, names: List<String>, season: Int, episode: Int, isMovie: Boolean): List<StreamOption> {
         if (!Server5Client.enabled || Server5Client.isServer5(item)) return emptyList()
-        return copyStreams(5, item, names, season, isMovie, { Server5Client.search(it) }) { Server5Client.streams(it, season, episode) }
+        return copyStreams(5, item, names, season, isMovie, { q -> hits(item, { Server5Client.search(q) }) { Server5Client.searchAdult(q) } }) { Server5Client.streams(it, season, episode) }
     }
 
     /** Server 6's files of the same title (for a title of another server), each marked "Server 6". */
     private suspend fun server6Copy(item: MediaItem, names: List<String>, season: Int, episode: Int, isMovie: Boolean): List<StreamOption> {
         if (!Server6Client.enabled || Server6Client.isServer6(item)) return emptyList()
-        return copyStreams(6, item, names, season, isMovie, { Server6Client.search(it) }) { Server6Client.streams(it, season, episode) }
+        return copyStreams(6, item, names, season, isMovie, { q -> hits(item, { Server6Client.search(q) }) { Server6Client.searchAdult(q) } }) { Server6Client.streams(it, season, episode) }
     }
     /** Server 7's files of the same title (for a title of another server), each marked "Server 7". */
     private suspend fun server7Copy(item: MediaItem, names: List<String>, season: Int, episode: Int, isMovie: Boolean): List<StreamOption> {
         if (!Server7Client.enabled || Server7Client.isServer7(item)) return emptyList()
-        return copyStreams(7, item, names, season, isMovie, { Server7Client.search(it) }) { Server7Client.streams(it, season, episode) }
+        return copyStreams(7, item, names, season, isMovie, { q -> hits(item, { Server7Client.search(q) }) { Server7Client.searchAdult(q) } }) { Server7Client.streams(it, season, episode) }
     }
+
+    /**
+     * What a server lists under a name. An 18+ title is looked for among its 18+ titles only, so another film
+     * with the same name never plays; one that merely has such a word in its name ("Midnight …") in both lists.
+     */
+    private suspend fun hits(item: MediaItem, usual: suspend () -> List<MediaItem>, adult: suspend () -> List<MediaItem>): List<MediaItem> = coroutineScope {
+        if (!AdultRules.isOne(item)) return@coroutineScope usual()
+        val plain = if ("Adult" in item.genres) null else async { runCatching { usual() }.getOrDefault(emptyList()) }
+        val own = runCatching { adult() }.getOrDefault(emptyList()).filter(AdultRules::allowed)
+        (own + plain?.await().orEmpty()).distinctBy { it.source + it.id }
+    }
+
+    /** MovieBox's titles of this name; it leaves its 18+ ones out unless one of those is looked for. */
+    private suspend fun movieBoxHits(q: String, item: MediaItem, lang: String): List<MediaItem> =
+        if (!AdultRules.isOne(item)) movieBoxDirect.search(q, 1, lang, safeMode = true)
+        else movieBoxDirect.search(q, 1, lang, safeMode = false).let { l -> if ("Adult" in item.genres) l.filter { CinePulseJsonParser.isAdult(it) && AdultRules.allowed(it) } else l }
 
     private suspend fun copyStreams(
         server: Int,
@@ -1218,7 +1234,7 @@ class CinePulseApiClient(
             val plays = list.any { QualityPlan.watch(it) != QualityPlan.Watch.NO }
             // Only the first episode (or the film) tells about the whole title, and only when both main servers answered.
             val sure = !fast && list.isEmpty() && (isMovie || season <= 1 && episode <= 1) &&
-                (if (own6) withContext(Dispatchers.IO) { Server6Client.wasRead(item) } else if (own7) withContext(Dispatchers.IO) { Server7Client.wasRead(item) } else movieBoxDirect.onlyNotice(item.id)) &&
+                (if (own6) withContext(Dispatchers.IO) { Server6Client.wasRead(item) } else if (own7) withContext(Dispatchers.IO) { Server7Client.wasRead(item) } else movieBoxDirect.onlyNotice(item.id) || Server2Client.enabled && AdultRules.isOne(item)) &&
                 (!Server2Client.enabled || System.currentTimeMillis() - Server2Client.answeredAt < 60_000L)
             if (plays || list.isEmpty()) VideoFirst.looked(item, plays, sure)
         }
@@ -1321,7 +1337,7 @@ class CinePulseApiClient(
             val r = if (home == 1 && hasOwnId) movieBoxLinks(item.id, item.detailPath, season, episode, lang) else {
                 val q = TitleVersions.searchName(item.title)
                 // While MovieBox gives only its notice, its copy of another server's title isn't looked for.
-                val hits = if (q.length < 2 || VideoFirst.closed) emptyList() else movieBoxDirect.search(q, 1, lang, safeMode = true).filter { it.id.isNotBlank() && it.id.all(Char::isDigit) }
+                val hits = if (q.length < 2 || VideoFirst.closed) emptyList() else movieBoxHits(q, item, lang).filter { it.id.isNotBlank() && it.id.all(Char::isDigit) }
                 copyOn(1, if (isMovie) item.copy(mediaType = MediaCategoryType.MOVIE) else item, hits, season)
                     ?.let { movieBoxDirect.getStreams(it.id, it.detailPath, season, episode, lang) }
             }
@@ -1364,7 +1380,7 @@ class CinePulseApiClient(
         item: MediaItem, isMovie: Boolean, season: Int, episode: Int,
         servers: suspend () -> Pair<List<StreamOption>, List<CaptionTrack>>
     ): Pair<List<StreamOption>, List<CaptionTrack>> = coroutineScope {
-        if (ApiServers.all.none { it.works } || "Adult" in item.genres || CinePulseJsonParser.isAdult(item)) return@coroutineScope servers()
+        if (ApiServers.all.none { it.works }) return@coroutineScope servers()
         val extra = async(Dispatchers.IO) {
             withTimeoutOrNull(9_000L) { ApiServers.links(item, isMovie, season, episode) }
         }
@@ -1407,26 +1423,9 @@ class CinePulseApiClient(
         // Server 3 title: its own links (the site's player pages), and in the full pass the same
         // title's files on Server 1 and Server 2, so every server's qualities are listed together.
         val isS3 = Server3Client.isServer3(item)
-        // An 18+ post of Server 4: its own links only (no other server has it).
-        if (Server4Client.isServer4(item) && ("Adult" in item.genres || CinePulseJsonParser.isAdult(item))) {
-            return@supervisorScope runCatching { Server4Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList()) to emptyList()
-        }
-        // An 18+ title of Server 3: its own links only (other servers' same-name titles are other films).
-        if (isS3 && ("Adult" in item.genres || CinePulseJsonParser.isAdult(item))) {
-            return@supervisorScope runCatching { Server3Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList()) to emptyList()
-        }
         val isS5 = Server5Client.isServer5(item)
-        if (isS5 && ("Adult" in item.genres || CinePulseJsonParser.isAdult(item))) {
-            return@supervisorScope runCatching { Server5Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList()) to emptyList()
-        }
         val isS6 = Server6Client.isServer6(item)
-        if (isS6 && ("Adult" in item.genres || CinePulseJsonParser.isAdult(item))) {
-            return@supervisorScope runCatching { Server6Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList()) to emptyList()
-        }
         val isS7 = Server7Client.isServer7(item)
-        if (isS7 && ("Adult" in item.genres || CinePulseJsonParser.isAdult(item))) {
-            return@supervisorScope runCatching { Server7Client.streams(item, effectiveSe, effectiveEp) }.getOrDefault(emptyList()) to emptyList()
-        }
         if (fast) {
             val quickKey = "quick:${item.source}:${item.id}:${item.title}:$effectiveSe:$effectiveEp:$lang"
             if (!forceRefresh) streamCache.getFresh(quickKey)?.let { return@supervisorScope it }
@@ -1445,7 +1444,7 @@ class CinePulseApiClient(
             val s1 = side.async {
                 if (skipOthers) null else withTimeoutOrNull(12_000L) {
                     val q = TitleVersions.searchName(item.title)
-                    val hits = if (q.length < 2) emptyList() else runCatching { movieBoxDirect.search(q, 1, lang, safeMode = true) }
+                    val hits = if (q.length < 2) emptyList() else runCatching { movieBoxHits(q, item, lang) }
                         .getOrDefault(emptyList()).filter { it.id.isNotBlank() && it.id.all(Char::isDigit) }
                     val asPlayed = if (isMovie) item.copy(mediaType = MediaCategoryType.MOVIE) else item
                     val copy = copyOn(1, asPlayed, hits, effectiveSe) ?: return@withTimeoutOrNull null
@@ -1550,7 +1549,7 @@ class CinePulseApiClient(
             val name = Server2Client.matchName(item.title)
             if (name.length < 2) return null
             val query = MovieBoxDirectClient.cleanSearchTitle(item.title)
-            val hits = runCatching { movieBoxDirect.search(query, 1, lang, safeMode = true) }.getOrDefault(emptyList())
+            val hits = runCatching { movieBoxHits(query, item, lang) }.getOrDefault(emptyList())
             val best = hits.firstOrNull { h ->
                 h.id.all(Char::isDigit) && h.id != item.id && Server2Client.matchName(h.title) == name &&
                     (item.year.isBlank() || h.year.isBlank() || h.year == item.year) &&
@@ -1755,7 +1754,7 @@ class CinePulseApiClient(
             // Cross-match on MovieBox Direct ONLY if MLBD returned nothing so user still gets instant playback!
             if (collectedStreams.isEmpty() && cleanTitle.length >= 2) {
                 val matched = runCatching {
-                    movieBoxDirect.search(cleanTitle, 1, lang, safeMode = true)
+                    movieBoxHits(cleanTitle, item, lang)
                 }.getOrDefault(emptyList())
                     .let { hits -> sameTitle(item, hits.filter { it.id.all(Char::isDigit) }) }
                 if (matched != null) {
@@ -1791,7 +1790,7 @@ class CinePulseApiClient(
             // Cross-match clean title on Direct MovieBox if still empty (its notice means another copy won't play either)
             if (collectedStreams.isEmpty() && cleanTitle.length >= 2 && !movieBoxDirect.onlyNotice(item.id)) {
                 val matched = runCatching {
-                    movieBoxDirect.search(cleanTitle, 1, lang, safeMode = true)
+                    movieBoxHits(cleanTitle, item, lang)
                 }.getOrDefault(emptyList())
                     .let { hits -> sameTitle(item, hits.filter { it.id.all(Char::isDigit) && it.id != item.id }) }
                 if (matched != null) {

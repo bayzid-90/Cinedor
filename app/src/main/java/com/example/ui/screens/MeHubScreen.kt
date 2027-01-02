@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.SilkPages
+import com.example.ui.components.silk
 import com.example.ui.components.glassBubble
 import com.example.ui.components.glassBackground
 import android.text.format.DateUtils
@@ -247,8 +249,10 @@ fun MeHubScreen(
         if (AdultLock.sessionUnlocked && AdultLock.hasPin) page = MePage.ADULT
         else adultPin = if (AdultLock.hasPin) PinMode.VERIFY else PinMode.CREATE
     }
+    // YouTube plays videos inside its page: that one is never copied for the movement.
+    SilkPages(page, if (page == MePage.HUB) 0 else 1, Modifier.fillMaxSize(), film = page == MePage.MUSIC) {
     if (page == MePage.ADULT) {
-        if (!AdultLock.sessionUnlocked) { page = MePage.HUB; return }
+        if (!AdultLock.sessionUnlocked) { page = MePage.HUB; return@SilkPages }
         AdultScreen(
             onBack = { page = MePage.HUB },
             onLock = {
@@ -258,13 +262,13 @@ fun MeHubScreen(
             },
             onOpenMedia = onOpenMedia
         )
-        return
+        return@SilkPages
     }
 
     // YouTube is its own full screen; Music is a part of it.
     if (page == MePage.MUSIC) {
         com.example.ui.screens.YouTubeScreen(onBack = { page = MePage.HUB })
-        return
+        return@SilkPages
     }
 
     // Sign-in is a full page of its own; once it worked, the account opens.
@@ -274,7 +278,7 @@ fun MeHubScreen(
         else if (!account.config.enabled) page = MePage.HUB
         else {
             com.example.ui.account.SignInScreen(posters = posters, onClose = { page = MePage.HUB })
-            return
+            return@SilkPages
         }
     }
     if (page == MePage.ACCOUNT && !account.config.enabled) page = MePage.HUB
@@ -289,7 +293,7 @@ fun MeHubScreen(
             onSearch = { q -> com.example.ui.components.CinedorAi.searcher?.invoke(q).orEmpty() },
             onOpenMedia = onOpenMedia
         )
-        return
+        return@SilkPages
     }
 
     // Every page below refreshes the same way: the Admin's settings, Premium and the account's lists.
@@ -300,19 +304,19 @@ fun MeHubScreen(
         com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = barTop) {
             com.example.ui.card.PremiumScreen(posters, onBack = { page = MePage.HUB }, bottom = 104.dp)
         }
-        return
+        return@SilkPages
     }
 
     if (page == MePage.ABOUT) {
         com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = barTop) { AboutScreen(onBack = { page = MePage.HUB }, onOpenAdmin = { page = MePage.ADMIN }) }
-        return
+        return@SilkPages
     }
     if (page == MePage.COMMUNITY) {
         val links = communityLinks()
         if (links.isEmpty()) page = MePage.HUB
         else {
             com.example.ui.components.PullRefresh(again, Modifier.fillMaxSize(), top = barTop) { CommunityScreen(links, onBack = { page = MePage.HUB }) }
-            return
+            return@SilkPages
         }
     }
 
@@ -330,7 +334,7 @@ fun MeHubScreen(
             tall = posters
         )
         }
-        return
+        return@SilkPages
     }
 
     if (page == MePage.HUB) {
@@ -353,12 +357,13 @@ fun MeHubScreen(
                 library = { page = MePage.LIBRARY }, history = { page = MePage.HISTORY }, downloads = { page = MePage.DOWNLOADS },
                 adult = openAdult, ai = { page = MePage.AI }, settings = { page = MePage.SETTINGS },
                 feedback = { page = MePage.FEEDBACK }, about = { page = MePage.ABOUT }, console = { page = MePage.ADMIN },
-                kids = { com.example.kids.KidsMode.enter(context) }, community = { page = MePage.COMMUNITY }
+                kids = { com.example.kids.KidsMode.enter(context) }, community = { page = MePage.COMMUNITY },
+                forget = { onRemoveHistory(it.id) }
             ),
             modifier = modifier
         )
         if (editOpen) EditProfileSheet(onDismiss = { editOpen = false })
-        return
+        return@SilkPages
     }
 
     // The Console is left alone: a refresh there would throw away what is being typed.
@@ -370,6 +375,8 @@ fun MeHubScreen(
             .background(Brush.verticalGradient(listOf(CinetorBlush.copy(alpha = 0.5f), Color.Transparent, Color.Transparent)))
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
+            // The menu stands above the phone's own buttons: so does the end of the page.
+            .navigationBarsPadding()
             .padding(bottom = 110.dp)
     ) {
         // Page header
@@ -467,6 +474,7 @@ fun MeHubScreen(
             MePage.ACCOUNT -> com.example.ui.account.AccountPage(onSignedOut = { page = MePage.HUB })
             MePage.SIGN_IN -> Unit
         }
+    }
     }
     }
 }
@@ -621,6 +629,7 @@ private fun HistoryRow(entry: WatchHistoryItem, onResume: (WatchHistoryItem) -> 
     var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
+            .silk()
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .glassBubble(RoundedCornerShape(20.dp))

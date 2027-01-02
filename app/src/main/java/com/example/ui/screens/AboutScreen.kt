@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.silk
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -87,7 +88,7 @@ internal fun AboutScreen(onBack: () -> Unit, onOpenAdmin: () -> Unit) {
         androidx.compose.material3.Text("Cinedor", color = TextPrimary, fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 32.sp, lineHeight = 38.sp)
         Text("Movies, series, dramas and live TV in one place", color = TextSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp))
         Box(
-            Modifier.glassBubble(CircleShape).clickable {
+            Modifier.silk().glassBubble(CircleShape).clickable {
                 // Tap the version 7 times to open the admin Console.
                 taps++
                 if (taps >= 7) {
@@ -98,15 +99,15 @@ internal fun AboutScreen(onBack: () -> Unit, onOpenAdmin: () -> Unit) {
             }.padding(horizontal = 18.dp, vertical = 8.dp).testTag("about_version")
         ) { Text("Version ${facts.version}", color = TextPrimary, fontSize = 14.sp) }
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).glassAccent(CircleShape).clickable(enabled = !checking) { checking = true }.padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.Center, Alignment.CenterVertically) {
+            Row(Modifier.silk().fillMaxWidth().heightIn(min = 52.dp).glassAccent(CircleShape).clickable(enabled = !checking) { checking = true }.padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.Center, Alignment.CenterVertically) {
                 Icon(Icons.Rounded.SystemUpdate, null, tint = OnAccent, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(9.dp))
                 Text(if (checking) "Checking…" else "Check for updates", color = OnAccent, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             }
-            Column(Modifier.fillMaxWidth().glassBubble(Round).padding(20.dp)) {
+            Column(Modifier.silk().fillMaxWidth().glassBubble(Round).padding(20.dp)) {
                 Title("About Cinedor")
                 Text("Cinedor brings movies, web series, anime, K-Drama, C-Drama and live TV together in one simple app. Watch in many languages, pick the quality you like, and save titles to watch offline.", color = TextSecondary, fontSize = 14.5.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp))
             }
-            Column(Modifier.fillMaxWidth().glassBubble(Round).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp)) {
+            Column(Modifier.silk().fillMaxWidth().glassBubble(Round).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp)) {
                 Title("App details"); Spacer(Modifier.height(4.dp))
                 val rows = listOf("Version" to facts.version, "Build" to facts.build, "Last updated" to facts.updated, "App size" to facts.size,
                     "Works on" to "Android 7.0 and newer", "Languages" to com.example.i18n.Lang.count.toString()).filter { it.second.isNotEmpty() }
@@ -118,9 +119,9 @@ internal fun AboutScreen(onBack: () -> Unit, onOpenAdmin: () -> Unit) {
                     }
                 }
             }
-            Box(Modifier.padding(start = 6.dp, top = 6.dp)) { Title("What you can do") }
+            Box(Modifier.silk().padding(start = 6.dp, top = 6.dp)) { Title("What you can do") }
             abilities().chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.silk().fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
                     pair.forEach { a ->
                         Column(Modifier.weight(1f).fillMaxHeight().glassBubble(Round).padding(14.dp)) {
                             Tile(a.icon, 42.dp)
@@ -132,7 +133,7 @@ internal fun AboutScreen(onBack: () -> Unit, onOpenAdmin: () -> Unit) {
                 }
             }
             Row(
-                Modifier.fillMaxWidth().glassBubble(Round).clickable {
+                Modifier.silk().fillMaxWidth().glassBubble(Round).clickable {
                     val text = tr("Cinedor: movies, series, dramas and live TV in one app") + "\n" + SITE
                     runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         .onFailure { Toast.makeText(context, tr("Nothing on this phone can open the link"), Toast.LENGTH_SHORT).show() }

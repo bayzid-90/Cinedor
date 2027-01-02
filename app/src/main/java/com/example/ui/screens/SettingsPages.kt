@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.components.SilkPages
+import com.example.ui.components.SilkWay
+import com.example.ui.components.silk
 import android.text.format.Formatter
 import com.example.i18n.Toast
 import androidx.activity.compose.BackHandler
@@ -143,9 +146,10 @@ fun SettingsScreen(
     val back = { if (page == SetPage.MAIN) onBack() else page = SetPage.MAIN }
     BackHandler { back() }
 
+    SilkPages(page, if (page == SetPage.MAIN) 0 else 1, Modifier.fillMaxSize()) {
     if (page == SetPage.THEME) {
         ThemePage(tallPics, back, modifier)
-        return
+        return@SilkPages
     }
 
     // Every page starts at its own top.
@@ -199,6 +203,7 @@ fun SettingsScreen(
                 SetPage.THEME -> Unit
             }
         }
+    }
     }
 }
 
@@ -284,7 +289,7 @@ private fun ThemePage(pics: List<String>, onBack: () -> Unit, modifier: Modifier
                 .padding(bottom = 122.dp)
         ) {
             Spacer(Modifier.height(screen * 0.5f))
-            Column(Modifier.padding(horizontal = 24.dp)) {
+            Column(Modifier.silk().padding(horizontal = 24.dp)) {
                 Text("Theme ${index + 1} of ${CinedorPalettes.size}", style = MaterialTheme.typography.bodyMedium, color = p.textPrimary.copy(alpha = 0.75f))
                 Text(
                     p.name,
@@ -343,7 +348,7 @@ private fun PlayerPage(pics: List<String>) {
     PageTitle(SetPage.PLAYER.title, "Double tap jumps $skip seconds")
     StepSlider(SkipSteps.map { "${it}s" }, at, "Double-tap skip", "skip") { pick(it) }
     Row(
-        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
+        Modifier.silk().fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -496,6 +501,7 @@ private fun FilmCard(pics: List<String>, over: @Composable () -> Unit = {}) {
     val shape = RoundedCornerShape(16.dp)
     Box(
         Modifier
+            .silk(SilkWay.HERO)
             .padding(horizontal = 24.dp)
             .fillMaxWidth()
             .shadow(14.dp, shape)
@@ -511,7 +517,7 @@ private fun FilmCard(pics: List<String>, over: @Composable () -> Unit = {}) {
 @Composable
 private fun PageTitle(title: String, sub: String, end: @Composable () -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = 16.dp, bottom = 8.dp),
+        Modifier.silk().fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -525,14 +531,16 @@ private fun PageTitle(title: String, sub: String, end: @Composable () -> Unit = 
 @Composable
 private fun SectionLabel(text: String) = Text(
     text, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp), color = TextSecondary,
-    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 2.dp)
+    modifier = Modifier.silk().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 2.dp)
 )
 
 @Composable
 private fun Rows(rows: List<@Composable () -> Unit>) = Column {
     rows.forEachIndexed { i, row ->
-        if (i > 0) HorizontalDivider(color = TextPrimary.copy(alpha = 0.1f), modifier = Modifier.padding(horizontal = 24.dp))
-        row()
+        Column(Modifier.silk()) {
+            if (i > 0) HorizontalDivider(color = TextPrimary.copy(alpha = 0.1f), modifier = Modifier.padding(horizontal = 24.dp))
+            row()
+        }
     }
 }
 
@@ -605,7 +613,7 @@ private fun StepSlider(labels: List<String>, at: Int, what: String, tag: String,
     val pos by animateFloatAsState(now.toFloat() / labels.lastIndex, label = "knob")
     val pick = androidx.compose.runtime.rememberUpdatedState(onPick)
     val inset: Dp = 10.dp
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+    BoxWithConstraints(Modifier.silk().fillMaxWidth().padding(horizontal = 14.dp)) {
         val line = maxWidth - inset * 2
         Column(
             Modifier

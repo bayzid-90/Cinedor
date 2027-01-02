@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.components.SilkWay
+import com.example.ui.components.silk
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import com.example.ui.components.guideSpot
 import android.graphics.Bitmap
@@ -128,15 +134,20 @@ internal class MeDoors(
     val edit: () -> Unit, val account: () -> Unit, val signIn: () -> Unit, val premium: () -> Unit,
     val resume: (WatchHistoryItem) -> Unit, val tab: (String) -> Unit, val music: () -> Unit,
     val library: () -> Unit, val history: () -> Unit, val downloads: () -> Unit, val adult: () -> Unit,
-    val ai: () -> Unit, val settings: () -> Unit, val feedback: () -> Unit, val about: () -> Unit, val console: () -> Unit, val kids: () -> Unit = {}, val community: () -> Unit = {}
+    val ai: () -> Unit, val settings: () -> Unit, val feedback: () -> Unit, val about: () -> Unit, val console: () -> Unit, val kids: () -> Unit = {}, val community: () -> Unit = {},
+    /** Takes a film out of the watch history. */
+    val forget: (WatchHistoryItem) -> Unit = {}
 )
 
 /** Watched to the end counts as finished: "Continue" then offers the film before it. */
 private const val FINISHED = 0.95f
 
 /** The film to go on with: the newest unfinished one. 18+ is never saved, and checked again here. */
-internal fun continueFilm(history: List<WatchHistoryItem>): WatchHistoryItem? =
-    history.filter { it.progressFraction < FINISHED && !CinePulseJsonParser.isAdult(it.toMediaItem()) }.maxByOrNull { it.updatedAtMillis }
+internal fun continueFilm(history: List<WatchHistoryItem>): WatchHistoryItem? = continueFilms(history).firstOrNull()
+
+/** The same for the row of cards: newest first, ten at most (the rest are in Watch history). */
+internal fun continueFilms(history: List<WatchHistoryItem>): List<WatchHistoryItem> =
+    history.filter { it.progressFraction < FINISHED && !CinePulseJsonParser.isAdult(it.toMediaItem()) }.sortedByDescending { it.updatedAtMillis }.distinctBy { it.id }.take(10)
 
 /** Pictures for the top of the page: the last films this person watched, then what Home shows. */
 internal fun mePictures(history: List<WatchHistoryItem>, posters: List<String>, wide: List<String>): List<String> {
@@ -192,11 +203,12 @@ internal fun MeHome(
                 val premium = RemoteConsole.on(AppSections.PREMIUM) && (RemoteConsole.config?.plans?.enabled == true || PremiumState.isActive)
                 val member = Account.user.takeIf { Account.config.enabled }
                 if (member != null) {
-                    com.example.ui.card.FanCardOnMe(member, history, doors.premium.takeIf { premium }, Modifier.padding(bottom = 12.dp))
+                    com.example.ui.card.FanCardOnMe(member, history, doors.premium.takeIf { premium }, Modifier.silk(SilkWay.HERO).padding(bottom = 12.dp))
                     if (premium && com.example.ui.card.cardPlan() == com.example.ui.components.Plan.FREE) GoPremium(doors.premium)
                 } else if (premium) PremiumCard(PremiumState.isActive, doors.premium)
                 if (member == null && com.example.ui.card.signInReady()) FreeCard(doors.signIn)
-                ContinueRow(continueFilm(history), doors)
+                SignInRow(doors)
+                if (RemoteConsole.on(AppSections.CONTINUE)) ContinueCards(continueFilms(history), doors)
                 Circles(doors)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // My List has its circle above; without it the list still needs a door.
@@ -430,7 +442,7 @@ private val Ink = Color(0xFF3A2506)
 /** The same gold, one line high: the Fan Card stands right above it. */
 @Composable
 private fun GoPremium(onClick: () -> Unit) = Row(
-    Modifier.padding(bottom = 12.dp).fillMaxWidth().height(54.dp).clip(CircleShape)
+    Modifier.silk().padding(bottom = 12.dp).fillMaxWidth().height(54.dp).clip(CircleShape)
         .background(Brush.linearGradient(0f to Color(0xFFFFF6DC), 0.38f to Color(0xFFFBDDA0), 0.72f to Color(0xFFF2BE6A), 1f to Color(0xFFFFE9BD)))
         .border(1.3.dp, Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.55f))), CircleShape)
         .clickable(onClick = onClick).padding(start = 20.dp, end = 14.dp).testTag("me_premium_banner"),
@@ -449,7 +461,7 @@ private fun FreeCard(onClick: () -> Unit) = Frame(Icons.Rounded.ConfirmationNumb
 private fun PremiumCard(active: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(28.dp)
     Box(
-        Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(shape)
+        Modifier.silk().padding(bottom = 12.dp).fillMaxWidth().clip(shape)
             .background(
                 Brush.linearGradient(0f to Color(0xFFFFF6DC), 0.38f to Color(0xFFFBDDA0), 0.72f to Color(0xFFF2BE6A), 1f to Color(0xFFFFE9BD))
             )
@@ -497,23 +509,63 @@ private val Crown: ImageVector by lazy {
 }
 
 @Composable
-private fun ContinueRow(film: WatchHistoryItem?, doors: MeDoors) {
+private fun SignInRow(doors: MeDoors) {
     val signIn = (Account.user == null || !Account.config.enabled) && (Account.config.googleReady || Account.config.emailReady)
-    if (film == null && !signIn) return
-    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (film != null) Row(
-            Modifier.weight(1f).height(48.dp).glassAccent(CircleShape).clickable { doors.resume(film) }.padding(horizontal = 16.dp).testTag("me_continue"),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(Icons.Rounded.PlayArrow, null, tint = OnAccent, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Continue ${film.title}", color = OnAccent, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (signIn) Box(
+        Modifier.silk().padding(bottom = 14.dp).fillMaxWidth().height(48.dp).glassAccent(CircleShape).clickable(onClick = doors.signIn).testTag("me_sign_in"), contentAlignment = Alignment.Center
+    ) { Text("Sign in", color = OnAccent, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+}
+
+/** Continue Watching: three small cards side by side, more by swiping; one or two fill the width. */
+@Composable
+private fun ContinueCards(films: List<WatchHistoryItem>, doors: MeDoors) {
+    if (films.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp).testTag("me_continue")) {
+        Row(Modifier.silk().fillMaxWidth().padding(start = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Continue Watching", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Row(Modifier.clip(CircleShape).clickable(onClick = doors.history).padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp).testTag("me_continue_all"), verticalAlignment = Alignment.CenterVertically) {
+                Text("See all", color = TextSecondary, fontSize = 13.sp)
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+            }
         }
-        if (signIn) Box(
-            (if (film == null) Modifier.weight(1f).height(48.dp).glassAccent(CircleShape) else Modifier.height(48.dp).glassBubble(CircleShape))
-                .clickable(onClick = doors.signIn).padding(horizontal = 20.dp).testTag("me_sign_in"),
-            contentAlignment = Alignment.Center
-        ) { Text("Sign in", color = if (film == null) OnAccent else TextPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gap = 9.dp
+            val side = films.size.coerceAtMost(3)
+            // More than three: the edge of the next one shows that the row moves.
+            val width = if (films.size > 3) (maxWidth - gap * 3) / 3.18f else (maxWidth - gap * (side - 1)) / side
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                items(films, key = { it.id }) { ContinueCard(it, Modifier.width(width).animateItem(), { doors.resume(it) }) { doors.forget(it) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueCard(film: WatchHistoryItem, modifier: Modifier, onPlay: () -> Unit, onRemove: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(modifier.silk(SilkWay.SIDE)) {
+        Box(
+            Modifier.fillMaxWidth().height(92.dp).clip(shape).background(Color.Black.copy(alpha = 0.35f)).border(1.dp, Color.White.copy(alpha = 0.20f), shape)
+                .clickable(onClickLabel = "Continue ${film.title}", onClick = onPlay).testTag("me_continue_card")
+        ) {
+            // A tall poster is cut to its upper part, where the faces are.
+            AsyncImage(posterThumbUrl(film.posterUrl, 342), film.title, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.35f), modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.18f), 0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.62f))))
+            Box(Modifier.align(Alignment.Center).size(32.dp).glassAccent(CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = OnAccent, modifier = Modifier.size(20.dp))
+            }
+            Box(Modifier.align(Alignment.TopEnd).size(34.dp).clip(CircleShape).clickable(onClick = onRemove).testTag("me_continue_remove"), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(21.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.62f)).border(0.75.dp, Color.White.copy(alpha = 0.35f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Close, "Remove from Continue Watching", tint = Color.White, modifier = Modifier.size(12.dp))
+                }
+            }
+            Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 9.dp, vertical = 8.dp).fillMaxWidth().height(3.5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.35f))) {
+                Box(Modifier.fillMaxWidth(film.progressFraction.coerceIn(0.05f, 1f)).fillMaxHeight().clip(CircleShape).background(ThemeState.current.accent))
+            }
+        }
+        androidx.compose.material3.Text(
+            film.title, color = TextPrimary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 5.dp)
+        )
     }
 }
 
@@ -529,7 +581,7 @@ private fun Circles(doors: MeDoors) {
     Row(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
         all.forEach { (name, icon, open) ->
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable(onClick = open).padding(vertical = 4.dp)
+                Modifier.weight(1f).silk().clip(RoundedCornerShape(24.dp)).clickable(onClick = open).padding(vertical = 4.dp)
                     .wrapContentWidth().then(if (name == "My List") Modifier.guideSpot("me_list") else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -546,7 +598,7 @@ private fun Circles(doors: MeDoors) {
 @Composable
 private fun Frame(icon: ImageVector, title: String, sub: String, onClick: () -> Unit, modifier: Modifier = Modifier, end: (@Composable () -> Unit)? = null) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 70.dp).glassBubble(RoundedCornerShape(26.dp)).clickable(onClick = onClick)
+        modifier.silk().fillMaxWidth().heightIn(min = 70.dp).glassBubble(RoundedCornerShape(26.dp)).clickable(onClick = onClick)
             .padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

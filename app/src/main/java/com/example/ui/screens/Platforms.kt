@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.SilkWay
+import com.example.ui.components.silk
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -86,7 +88,7 @@ val OTT_PLATFORMS = listOf(
 @Composable
 private fun OttCircle(p: OttPlatform, size: Dp, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.width(size + 4.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).testTag("platform_${p.key}"),
+        modifier = Modifier.silk(SilkWay.SIDE).width(size + 4.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).testTag("platform_${p.key}"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.width(size + 4.dp), Alignment.TopCenter) {

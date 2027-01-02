@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.SilkWhen
+import com.example.ui.components.silkHead
 import com.example.ui.components.BrowseCatalog
 import com.example.ui.components.snowHeader
 
@@ -98,6 +100,7 @@ fun CollectionHomeScreen(
         else -> Quad("Anime", "Sub & Dub anime", listOf(Color(0xFF8B5CF6), Color(0xFF4C1D95)), Icons.Rounded.AutoAwesome)
     }
     val all = (itemsState as? UiState.Success)?.data.orEmpty()
+    SilkWhen(all.isNotEmpty())
     // Keep the same slider while more titles keep arriving (it refreshes once when 12+ are in).
     val hero = remember(kind, all.size >= 12) {
         all.filter { it.backdropUrl.isNotBlank() || it.posterUrl.isNotBlank() }
@@ -205,6 +208,7 @@ fun CollectionHomeScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .silkHead()
                 .liquidGlass(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp), state = haze)
                 .snowHeader()
                 .statusBarsPadding()

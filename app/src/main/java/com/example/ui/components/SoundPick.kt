@@ -69,6 +69,9 @@ internal object SoundPick {
         // Already in the video on screen: nothing to load.
         open.firstOrNull { it.url == playing?.url }?.let { return it }
         val step = playing?.let { QualityLadder.stepFor(QualityLadder.valueOf(it))?.value } ?: 0
+        if (playing != null && (step == 0 || !AutoQuality.follows(playing))) LinkLists.linkFor(open, step, playing)?.let { return it }
+        // On Auto the new language starts in what the internet can carry too.
+        if (playing != null && !AutoQuality.byHand) AutoQuality.start(open, anyLanguage = true)?.let { return it }
         if (playing != null) LinkLists.linkFor(open, step, playing)?.let { return it }
         val files = open.filterNot { LinkLists.isWebPage(it) }.ifEmpty { open }
         return if (step == 0) PremiumAccess.quickest(files) else QualityLadder.pick(files, step)

@@ -121,6 +121,10 @@ object TvHealth {
     /** True when at least one link of the channel worked at its last check. */
     fun isUp(ch: TvChannel): Boolean = ch.sources.any { known(it.url) == true }
 
+    /** When the channel was last tested (0 = never): for one on air, when its working link answered. */
+    fun checkedAt(ch: TvChannel): Long =
+        ch.sources.mapNotNull { results[it.url] }.let { r -> r.filter { it.first }.ifEmpty { r } }.maxOfOrNull { it.second } ?: 0L
+
     /** True when every link of the channel failed its last check (the channel is still shown). */
     fun isDown(ch: TvChannel): Boolean = ch.sources.isNotEmpty() && ch.sources.all { known(it.url) == false }
 

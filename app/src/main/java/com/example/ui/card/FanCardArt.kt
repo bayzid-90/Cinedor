@@ -125,9 +125,19 @@ class FanCardArt(context: Context, private val accent: Int) {
         // Words that reach over the poster keep a soft edge of the card's own colour.
         val glow = if (f.poster == null) 0 else look.metal[if (f.plan == Plan.PRO || f.plan == Plan.FREE) 1 else 0]
         text(f.plan.label, 17f, 93f, 40f, 0, foil = true, glow = glow)
+        if (f.poster == null) {
+            text(f.name, 67f, 151f, 15f, look.ink, max = 122f)
+            text(f.id, 67f, 169f, 13f, look.soft, spacing = .1f)
+        } else {
+            // Name and number on dark glass: they can be read on any film's picture.
+            val right = 67f + maxOf(text(f.name, 67f, 151f, 15f, 0, max = 122f), text(f.id, 67f, 169f, 13f, 0, spacing = .1f)) + 13f
+            val glass = Path().apply { addRoundRect(RectF(0f, 124f, right, WIDE.bottom), floatArrayOf(0f, 0f, 14f, 14f, 0f, 0f, 0f, 0f), Path.Direction.CW) }
+            c.drawPath(glass, paint { shader = LinearGradient(0f, 124f, 0f, WIDE.bottom, ColorUtils.setAlphaComponent(look.qr, 158), ColorUtils.setAlphaComponent(look.qr, 200), Shader.TileMode.CLAMP) })
+            c.drawPath(glass, paint { style = Paint.Style.STROKE; strokeWidth = .8f; color = 0x33FFFFFF })
+            text(f.name, 67f, 151f, 15f, Color.WHITE, max = 122f)
+            text(f.id, 67f, 169f, 13f, if (f.plan == Plan.PRO || f.plan == Plan.LIFETIME) 0xFFF6DFA0.toInt() else 0xFFE3E7F2.toInt(), spacing = .1f)
+        }
         photo(f, 38f, 154f, 21f, 2f)
-        text(f.name, 67f, 151f, 15f, look.ink, max = 122f, glow = glow)
-        text(f.id, 67f, 169f, 13f, look.soft, spacing = .1f, glow = glow)
         cut(WIDE_CUT, 14f, WIDE_CUT, WIDE.bottom - 14f)
         val x = (WIDE_CUT + WIDE.right) / 2
         text("${f.watched}", x, 44f, 30f, look.ink, align = Paint.Align.CENTER, max = 80f)
@@ -203,7 +213,8 @@ class FanCardArt(context: Context, private val accent: Int) {
         c.drawPath(dark, paint { color = look.qr })
     }
 
-    private fun text(s: String, x: Float, y: Float, size: Float, ink: Int, face: Typeface = outfit, align: Paint.Align = Paint.Align.LEFT, spacing: Float = 0f, max: Float = 0f, foil: Boolean = false, glow: Int = 0) {
+    /** Gives the width of the words; without a colour they are only measured. */
+    private fun text(s: String, x: Float, y: Float, size: Float, ink: Int, face: Typeface = outfit, align: Paint.Align = Paint.Align.LEFT, spacing: Float = 0f, max: Float = 0f, foil: Boolean = false, glow: Int = 0): Float {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             typeface = face; textSize = size; textAlign = align; letterSpacing = spacing; color = if (foil) Color.BLACK else ink
         }
@@ -212,7 +223,8 @@ class FanCardArt(context: Context, private val accent: Int) {
         val line = if (max > 0) TextUtils.ellipsize(s, p, max, TextUtils.TruncateAt.END).toString() else s
         if (glow != 0) c.drawText(line, x, y, TextPaint(p).apply { color = ColorUtils.setAlphaComponent(glow, 200); setShadowLayer(size * .3f, 0f, 0f, glow); style = Paint.Style.FILL })
         if (foil) p.shader = LinearGradient(0f, y - size * .75f, 0f, y + size * .1f, look.foil[0], look.foil[1], Shader.TileMode.CLAMP)
-        c.drawText(line, x, y, p)
+        if (ink != 0 || foil) c.drawText(line, x, y, p)
+        return p.measureText(line)
     }
 
     private fun paint(set: Paint.() -> Unit) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply(set)

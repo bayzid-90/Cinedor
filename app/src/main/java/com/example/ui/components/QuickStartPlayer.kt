@@ -39,7 +39,7 @@ object QuickStartPlayer {
         val mobile = com.example.data.remote.MultiNet.onMobile()
         val meter = DefaultBandwidthMeter.Builder(context).setInitialBitrateEstimate(startSpeed(mobile)).build()
         builder.setBandwidthMeter(meter)
-        builder.setTrackSelector(DefaultTrackSelector(context, SteadySelection.Factory({ PlaylistWarmer.sizesOf(url) }) { seen[if (mobile) 1 else 0] = Speed(it, System.currentTimeMillis()) }))
+        builder.setTrackSelector(DefaultTrackSelector(context, SteadySelection.Factory({ PlaylistWarmer.sizesOf(url) }) { seen[if (mobile) 1 else 0] = Speed(it, System.currentTimeMillis()); AutoQuality.saw(it, mobile) }))
     }
 }
 

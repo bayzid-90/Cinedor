@@ -66,7 +66,8 @@ class OneCardPerTitleTest {
         repo.removeHistoryItem("m2"); assertEquals(listOf("a"), dao.allHistory().map { it.id }); dao.clearHistory()
     }
 
-    @Test fun homeShowsOneCard() {
+    /** The cards of what is being watched stand on the Me page, not on Home. */
+    @Test fun homeHasNoContinueRow() {
         com.example.ui.components.AppSettings.setSnow(rule.activity, false); ThemeState.current = CinedorPalettes[1]
         val rows = listOf(row("m1", "Spider-Man: Brand New Day", 100, 2_000_000, pic = 2), row("m2", "Spider-Man: Brand New Day [Hindi]", 300, 3_600_000, pic = 2), row("r", "Ray Gunn", 90, 1_200_000, pic = 3))
         val films = (0..5).map { MediaItem(id = "f$it", title = listOf("Avengers: Doomsday", "Dune: Part Three", "Spider-Man: Brand New Day", "Ray Gunn", "Proxies", "Recep Ivedik 8")[it], year = "2026", rating = "7.$it", posterUrl = art?.let { d -> "file://$d/p$it.png" } ?: "") }
@@ -75,7 +76,7 @@ class OneCardPerTitleTest {
         rule.setContent { CinePulseTheme { Box(Modifier.fillMaxSize()) { HomeScreen(state, UserPreferences(), emptyList(), WatchedTitles.latest(rows), emptyList(), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } } }
         repeat(6) { rule.mainClock.advanceTimeBy(300); Thread.sleep(150); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Top 10 Today")); repeat(4) { rule.mainClock.advanceTimeBy(300); Thread.sleep(150) }
-        rule.onNodeWithText("Spider-Man: Brand New Day [Hindi]").assertExists()
+        rule.onNodeWithText("Continue Watching").assertDoesNotExist(); rule.onNodeWithText("Spider-Man: Brand New Day [Hindi]").assertDoesNotExist()
         System.getenv("SCREENSHOT_DIR")?.let { d -> rule.activityRule.scenario.onActivity { a -> val v = a.window.decorView; val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); java.io.File(d, "one_card.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) } } }
     }
 }

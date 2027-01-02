@@ -69,7 +69,7 @@ private fun HeroText(item: MediaItem?, page: String?, modifier: Modifier = Modif
                 modifier = Modifier.fillMaxWidth(if (dims.compact) 1f else 0.62f)
             )
             Spacer(Modifier.height(12.dp))
-            MetaChips(item.rating, listOf(item.year.take(4), item.mediaType.label) + item.genres.take(2))
+            MetaChips(item.rating, listOf(item.year.take(4), item.mediaType.label) + rememberGenres(item))
         }
     }
 }

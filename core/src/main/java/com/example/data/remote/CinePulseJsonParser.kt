@@ -930,26 +930,8 @@ object CinePulseJsonParser {
             }
         }
 
-        val embeddedStreams = parseStreamsFromObject(data).toMutableList()
-        // If no full stream is embedded, also extract the official MovieBox trailer as a playable fallback
-        val trailerAddr = (subject.optJSONObject("trailer") ?: data.optJSONObject("trailer"))
-            ?.optJSONObject("videoAddress")
-        val trailerUrl = trailerAddr?.firstNonBlank("url", "playUrl", "mp4").orEmpty()
-        if (embeddedStreams.isEmpty() && trailerUrl.startsWith("http") && !ServiceClip.isOne(trailerUrl)) {
-            embeddedStreams.add(
-                StreamOption(
-                    id = "trailer_${parsedItem.id}",
-                    label = "Official Trailer",
-                    quality = "Trailer",
-                    url = trailerUrl,
-                    format = "MP4",
-                    headers = mapOf(
-                        "User-Agent" to MovieBoxDirectClient.CHROME_USER_AGENT,
-                        "Referer" to MovieBoxDirectClient.DEFAULT_REFERER
-                    )
-                )
-            )
-        }
+        // Never its trailer: that would play in place of the film.
+        val embeddedStreams = parseStreamsFromObject(data)
         val embeddedCaptions = parseCaptionsFromObject(data)
 
         return MediaDetail(

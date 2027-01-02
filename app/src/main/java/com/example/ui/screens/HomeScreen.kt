@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.ui.components.SilkWay
+import com.example.ui.components.silk
+import com.example.ui.components.silkHead
+import com.example.ui.components.SilkWhen
 import com.example.ui.components.guideSpot
 import com.example.ui.components.glassBubble
 import com.example.ui.components.glassAccent
@@ -105,7 +109,6 @@ import com.example.data.model.MediaItem
 import com.example.data.model.SportsMatch
 import com.example.ui.components.ApiErrorOrKeyCard
 import com.example.ui.components.CategoryBannerChip
-import com.example.ui.components.ContinueWatchingCard
 import com.example.ui.components.openItem
 import com.example.ui.components.HeroBannerCarousel
 import com.example.ui.components.PosterCard
@@ -173,6 +176,7 @@ fun HomeScreen(
     /** A title that is likely opened next (season, episode): its links are got ready. */
     onGetReady: (MediaItem, Int, Int) -> Unit = { _, _, _ -> }
 ) {
+    SilkWhen(homeState.feedState is UiState.Success)
     val watchlistIds = watchlist.map { it.contentId }.toSet() + watchlist.map { it.id }.toSet()
     val reminderIds = reminders.map { it.contentId }.toSet() + reminders.map { it.id }.toSet()
 
@@ -184,6 +188,14 @@ fun HomeScreen(
             runCatching { listState.scrollToItem(0) }
             runCatching { tabRowState.scrollToItem(0) }
         }
+    }
+    // The film to go on with stands on the Me page; its links are still got ready from here.
+    val goOn = remember(history) { continueFilm(history) }
+    LaunchedEffect(goOn?.id) {
+        val h = goOn ?: return@LaunchedEffect
+        if (!com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.CONTINUE)) return@LaunchedEffect
+        delay(1_500L)
+        onGetReady(h.toMediaItem(), h.season, h.episode)
     }
     val isScrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 80 }
@@ -387,11 +399,6 @@ fun HomeScreen(
                             isApiKeyMissing = feedState.isApiKeyMissing,
                             onRetry = onRetry
                         )
-                    }
-                    if (history.isNotEmpty()) {
-                        item(key = "continue_watching_fallback") {
-                            ContinueWatchingSection(history = history, onResumeHistory = onResumeHistory, onRemoveHistory = onRemoveHistory)
-                        }
                     }
                 }
 
@@ -607,18 +614,6 @@ fun HomeScreen(
                             } else {
                                 item(key = "top_spacer") {
                                     Spacer(modifier = Modifier.height(8.dp))
-                                }
-                            }
-
-                            // Continue Watching sits right under the poster slider, above Top 10.
-                            if (history.isNotEmpty() && com.example.ui.components.RemoteConsole.on(com.example.data.remote.AppSections.CONTINUE)) {
-                                item(key = "continue_watching") {
-                                    LaunchedEffect(history.first().id) {
-                                        val h = history.first(); kotlinx.coroutines.delay(1_500L)
-                                        onGetReady(h.toMediaItem(), h.season, h.episode)
-                                    }
-                                    ContinueWatchingSection(history = history, onResumeHistory = onResumeHistory, onRemoveHistory = onRemoveHistory)
-                                    Spacer(modifier = Modifier.height(18.dp))
                                 }
                             }
 
@@ -981,6 +976,7 @@ fun HomeScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .silkHead()
                 .snowHeader()
                 .liquidGlass(
                     RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp),
@@ -1128,31 +1124,6 @@ private fun MovieBoxSubFilterRow(
     }
 }
 
-@Composable
-private fun ContinueWatchingSection(
-    history: List<WatchHistoryItem>,
-    onResumeHistory: (WatchHistoryItem) -> Unit,
-    onRemoveHistory: (String) -> Unit = {}
-) {
-    Column {
-        SectionHeaderRow(title = "Continue Watching")
-        Spacer(modifier = Modifier.height(10.dp))
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(history.distinctBy { it.id }.take(10), key = { it.id }) { entry ->
-                ContinueWatchingCard(
-                    history = entry,
-                    onClick = { onResumeHistory(entry) },
-                    onRemove = { onRemoveHistory(entry.id) }
-                )
-            }
-        }
-    }
-}
-
-
 /** "Live Now" row on Home: Bangladesh and sports channels first, round logos with a colour ring. */
 @Composable
 private fun HomeLiveNow(onPlay: (com.example.data.remote.TvChannel) -> Unit, onViewAll: () -> Unit) {
@@ -1175,7 +1146,7 @@ private fun HomeLiveNow(onPlay: (com.example.data.remote.TvChannel) -> Unit, onV
     if (picks.isEmpty()) return
     Column(modifier = Modifier.padding(bottom = 18.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.silk().fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFFE53935)))
@@ -1187,7 +1158,7 @@ private fun HomeLiveNow(onPlay: (com.example.data.remote.TvChannel) -> Unit, onV
         LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(picks, key = { "live_" + it.id }) { ch ->
                 Column(
-                    modifier = Modifier.width(78.dp).clip(RoundedCornerShape(12.dp)).clickable { onPlay(ch) },
+                    modifier = Modifier.silk(SilkWay.SIDE).width(78.dp).clip(RoundedCornerShape(12.dp)).clickable { onPlay(ch) },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(

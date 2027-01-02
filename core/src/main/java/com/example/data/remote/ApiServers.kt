@@ -36,7 +36,7 @@ object ApiServers {
         val works: Boolean get() = on && linkOk(link)
     }
 
-    data class Ask(val title: String, val year: String, val series: Boolean, val season: Int, val episode: Int, /** A song or trailer, not a film. */ val clip: Boolean = false)
+    data class Ask(val title: String, val year: String, val series: Boolean, val season: Int, val episode: Int, /** A song or trailer, not a film. */ val clip: Boolean = false, val adult: Boolean = false)
 
     class Reply(val code: Int, val body: String)
 
@@ -256,7 +256,7 @@ object ApiServers {
     private val resting = ConcurrentHashMap<Int, Long>()
 
     fun askFor(item: MediaItem, isMovie: Boolean, season: Int, episode: Int) =
-        Ask(TitleVersions.searchName(item.title).ifBlank { item.title.trim() }, item.year.take(4), !isMovie, season.coerceAtLeast(1), episode.coerceAtLeast(1), item.mediaType == MediaCategoryType.SHORT)
+        Ask(TitleVersions.searchName(item.title).ifBlank { item.title.trim() }, item.year.take(4), !isMovie, season.coerceAtLeast(1), episode.coerceAtLeast(1), item.mediaType == MediaCategoryType.SHORT, AdultRules.isOne(item))
 
     /** One server's links, kept for 25 minutes. A server that failed three times in a row is left alone for 3 minutes. */
     suspend fun ask(s: Server, a: Ask): Found? {
@@ -284,7 +284,9 @@ object ApiServers {
     /** Without the videos whose length says that they are another film or episode. */
     private suspend fun rightOnes(a: Ask, f: Found): Found {
         if (a.clip || f.streams.isEmpty()) return f
-        val sorted = VideoLength.sort(a, f.streams, VideoLength.real(a))
+        // An 18+ title: the answer has to say that it is this one. TMDB would give the length of another film with that name.
+        if (a.adult && !f.named) return Found(emptyList(), emptyList(), named = false)
+        val sorted = VideoLength.sort(a, f.streams, if (a.adult) emptyList() else VideoLength.real(a))
         val good = sorted[VideoLength.Verdict.GOOD].orEmpty(); val doubt = sorted[VideoLength.Verdict.DOUBT].orEmpty()
         return Found(good, if (good.isEmpty() && doubt.isEmpty()) emptyList() else f.captions, f.named, doubt = doubt)
     }

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.silk
 import com.example.ui.components.guideSpot
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -311,7 +312,7 @@ internal fun EpisodeLine(eps: List<EpisodeInfo>, playing: EpisodeInfo?, onPlay: 
 /** "Cast" with an arrow: the people show only after a tap. */
 @Composable
 internal fun CastBlock(cast: List<CastMember>, open: Boolean, onToggle: () -> Unit, all: Boolean, onAll: () -> Unit, onPerson: (CastMember) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.silk().fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             FoldTitle("Cast", open, "cast_button", onToggle)
             Spacer(Modifier.weight(1f))

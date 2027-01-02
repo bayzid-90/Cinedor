@@ -392,6 +392,7 @@ private fun describePlaybackError(error: PlaybackException): Triple<String, Stri
 
 /** How long the wheel may turn before something lighter is tried. */
 private const val WAIT_MS = 12_000L
+private const val AUTO_WAIT_MS = 4_000L
 
 /** Counts the bytes a video has brought. */
 @OptIn(UnstableApi::class)
@@ -428,6 +429,11 @@ fun CinePulseVideoPlayer(
     /** "S1 E3" when the title has a next episode; it starts by itself when this one ends. */
     nextEpisodeLabel: String? = null,
     onNextEpisode: (() -> Unit)? = null,
+    /** "S1 E5" from the tap until that episode runs: Next is locked and the wheel names it. */
+    episodeComing: String? = null,
+    /** Its links aren't here yet: the last episode stands still. */
+    oldVideoStops: Boolean = false,
+    onEpisodeStarted: () -> Unit = {},
     /** Other dubs of this title kept as their own videos ("Hindi", "Tamil"), for the Audio menu. */
     dubLanguages: List<String> = emptyList(),
     currentDub: String = "Original",
@@ -476,6 +482,9 @@ fun CinePulseVideoPlayer(
             onProgressUpdate = onProgressUpdate,
             nextEpisodeLabel = nextEpisodeLabel,
             onNextEpisode = onNextEpisode,
+            episodeComing = episodeComing,
+            oldVideoStops = oldVideoStops,
+            onEpisodeStarted = onEpisodeStarted,
             modifier = modifier,
             onStreamExhausted = onStreamExhausted,
             dubLanguages = dubLanguages,
@@ -603,7 +612,7 @@ fun CinePulseVideoPlayer(
             // The first try of an "Auto" video reads its lists from what was fetched ahead (see PlaylistWarmer).
             val warmed = profileIndex == 0 && retryNonce == 0 && com.example.data.remote.PlaylistWarmer.fits(stream)
             if (warmed) com.example.data.remote.PlaylistWarmer.warm(stream)
-            val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, if (warmed) WarmPlaylistSource.Factory(dataSourceFactory) else dataSourceFactory).setTransferListener(arrived))
+            val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, (if (warmed) WarmPlaylistSource.Factory(dataSourceFactory) else dataSourceFactory).let { com.example.data.remote.WholeFile.Factory(it) }).setTransferListener(arrived))
                 .setLoadErrorHandlingPolicy(CinedorLoadErrorHandlingPolicy())
             // Smooth playback: start after ~1.5 s of video, keep up to 2 minutes ahead, and after a stall
             // wait for 3 s of video so it doesn't stop again right away.
@@ -739,6 +748,7 @@ fun CinePulseVideoPlayer(
                             .maxByOrNull { it.second }?.first
                         if (lower != null) {
                             stallTimes.clear()
+                            AutoQuality.fell(stream)
                             preservedPositionMs = exoPlayer.currentPosition
                             com.example.i18n.Toast.makeText(
                                 context,
@@ -1035,6 +1045,17 @@ fun CinePulseVideoPlayer(
         }
     }
 
+    // Another episode was picked: this one stops at the tap, not when the new links are here.
+    var stopped by remember(stream.url) { mutableStateOf(false) }
+    LaunchedEffect(exoPlayer, webViewRef, oldVideoStops) {
+        fun web(run: Boolean) = webViewRef?.evaluateJavascript("(function(){var v=document.getElementById('v');if(v)${if (run) "v.play()" else "v.pause()"};})();", null)
+        if (oldVideoStops) { stopped = true; exoPlayer?.pause(); web(false) }
+        else if (stopped) { stopped = false; exoPlayer?.play(); web(true) }
+    }
+    LaunchedEffect(stream.url, isBuffering, playbackError != null, episodeComing, oldVideoStops) {
+        if (episodeComing != null && !oldVideoStops && (!isBuffering || playbackError != null)) onEpisodeStarted()
+    }
+
     // Another copy was picked that is this very video: only its sound changes.
     LaunchedEffect(exoPlayer, SoundPick.language) {
         val want = SoundPick.language
@@ -1044,6 +1065,29 @@ fun CinePulseVideoPlayer(
         val group = exoPlayer.currentTracks.groups.getOrNull(o.groupIndex)?.takeIf { it.type == C.TRACK_TYPE_AUDIO && o.trackIndex < it.length } ?: return@LaunchedEffect
         if (!group.isTrackSelected(o.trackIndex)) exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, o.trackIndex)).build()
+    }
+
+    // Auto with separate files: how fast they come in, and the better one when the internet can carry it.
+    val latestStreams by rememberUpdatedState(streams)
+    val pausedAt = remember(exoPlayer) { longArrayOf(0L) }
+    fun climb(): Boolean {
+        val player = exoPlayer ?: return false
+        if (bare) return false
+        val up = AutoQuality.higher(latestStreams, stream) ?: return false
+        preservedPositionMs = player.currentPosition
+        onSelectStream(up)
+        return true
+    }
+    LaunchedEffect(exoPlayer) {
+        if (exoPlayer == null || !AutoQuality.fits(stream)) return@LaunchedEffect
+        while (true) {
+            // Only while it is loading all the time: a full buffer says nothing about the internet.
+            if (!exoPlayer.isLoading) { delay(500); continue }
+            val from = System.currentTimeMillis(); val bytes = arrived.total; var whole = true
+            repeat(4) { delay(500); if (!exoPlayer.isLoading) whole = false }
+            val got = arrived.total - bytes
+            if (whole && got > 64 * 1024) AutoQuality.saw(got * 8_000 / (System.currentTimeMillis() - from).coerceAtLeast(1L))
+        }
     }
 
     // The wheel never turns for ever: a file too big for the internet gives way to a smaller one, a link that
@@ -1057,12 +1101,19 @@ fun CinePulseVideoPlayer(
             if (exoPlayer.playbackState != Player.STATE_BUFFERING || !exoPlayer.playWhenReady || !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
                 !com.example.data.remote.NetworkErrors.isOnline(context)) { since = 0L; continue }
             if (since == 0L) { since = System.currentTimeMillis(); bytes = arrived.total; continue }
-            if (System.currentTimeMillis() - since < WAIT_MS) continue
+            val waited = System.currentTimeMillis() - since
             val got = arrived.total - bytes
+            // On Auto a file that is clearly too big for the internet gives way sooner.
+            val rate = got * 8_000 / waited.coerceAtLeast(1L)
+            val auto = AutoQuality.follows(stream)
+            val tooBig = auto && waited >= AUTO_WAIT_MS && got > 32 * 1024 && rate < AutoQuality.need(QualityLadder.valueOf(stream)) / 3
+            if (waited < WAIT_MS && !tooBig) continue
             since = 0L
-            val lighter = StuckVideo.lighter(streams, stream)
+            if (auto && got > 32 * 1024) AutoQuality.saw(rate)
+            val lighter = if (auto) AutoQuality.lighter(latestStreams, stream, rate) else StuckVideo.lighter(latestStreams, stream)
             if (lighter != null) {
                 moves[0]++
+                AutoQuality.fell(stream)
                 com.example.i18n.Toast.makeText(context, "Slow internet: smaller quality now", com.example.i18n.Toast.LENGTH_SHORT).show()
                 onSelectStream(lighter)
                 return@LaunchedEffect
@@ -1242,7 +1293,7 @@ fun CinePulseVideoPlayer(
         }
 
         // Auto next episode: a 5-second countdown when an episode ends (Cancel stays on this one).
-        if (videoEnded && onNextEpisode != null && playbackError == null) {
+        if (videoEnded && onNextEpisode != null && playbackError == null && episodeComing == null) {
             var secondsLeft by remember { mutableIntStateOf(if (bare) 0 else 5) }
             var cancelled by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
@@ -1293,7 +1344,7 @@ fun CinePulseVideoPlayer(
             }
         }
 
-        if (isBuffering && playbackError == null) {
+        if ((isBuffering || oldVideoStops) && (playbackError == null || oldVideoStops)) {
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -1307,7 +1358,7 @@ fun CinePulseVideoPlayer(
                 if (!PipState.inAppMini && !bare) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Cinedor Loading…",
+                        text = episodeComing?.let { "Loading $it…" } ?: "Cinedor Loading…",
                         style = MaterialTheme.typography.labelLarge,
                         color = Color.White
                     )
@@ -1317,7 +1368,7 @@ fun CinePulseVideoPlayer(
 
         val err = playbackError
         androidx.compose.runtime.SideEffect { PipState.failed = err != null }
-        if (err != null && !bare && !PipState.inAppMini) {
+        if (err != null && !bare && !PipState.inAppMini && !oldVideoStops) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1392,12 +1443,13 @@ fun CinePulseVideoPlayer(
                 nextEpisodeLabel = nextEpisodeLabel,
                 onNextEpisode = onNextEpisode?.let { { latestOnNextEpisode?.invoke() } },
                 inCredits = inCredits && !videoEnded,
+                nextBusy = episodeComing,
                 dubLanguages = dubLanguages,
                 currentDub = currentDub,
                 onPickDub = onPickDub,
                 title = title,
                 isPlaying = isPlaying,
-                isBuffering = isBuffering,
+                isBuffering = isBuffering || oldVideoStops,
                 currentPositionMs = { currentPositionMs },
                 bufferedPositionMs = { bufferedPositionMs },
                 durationMs = durationMs,
@@ -1414,23 +1466,29 @@ fun CinePulseVideoPlayer(
                         exoPlayer.seekTo(0L)
                         exoPlayer.play()
                     } else if (exoPlayer.isPlaying) {
-                        exoPlayer.pause()
+                        exoPlayer.pause(); pausedAt[0] = System.currentTimeMillis()
                     } else {
-                        exoPlayer.play()
+                        if (!(pausedAt[0] > 0L && System.currentTimeMillis() - pausedAt[0] > 5_000L && climb())) exoPlayer.play()
                     }
                 },
                 onSeekTo = { targetMs ->
                     val clamped = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
                     VoiceReplay.onSeek(exoPlayer.currentPosition, clamped, durationMs)
+                    // A jump out of what is loaded has to load anyway: Auto may take the better file for it.
+                    val far = clamped > exoPlayer.bufferedPosition || clamped < exoPlayer.currentPosition - 15_000L
                     exoPlayer.seekTo(clamped)
                     currentPositionMs = clamped
+                    if (far) climb()
                 },
                 onSeekBy = { deltaMs ->
                     val target = (exoPlayer.currentPosition + deltaMs).coerceAtLeast(0L)
                     val clamped = if (durationMs > 0L) target.coerceAtMost(durationMs) else target
                     VoiceReplay.onSeek(exoPlayer.currentPosition, clamped, durationMs)
+                    // A jump out of what is loaded has to load anyway: Auto may take the better file for it.
+                    val far = clamped > exoPlayer.bufferedPosition || clamped < exoPlayer.currentPosition - 15_000L
                     exoPlayer.seekTo(clamped)
                     currentPositionMs = clamped
+                    if (far) climb()
                 },
                 onCycleSpeed = {
                     val nextIdx = (speeds.indexOf(playbackSpeed) + 1) % speeds.size
@@ -1512,12 +1570,13 @@ fun CinePulseVideoPlayer(
                 nextEpisodeLabel = nextEpisodeLabel,
                 onNextEpisode = onNextEpisode?.let { { latestOnNextEpisode?.invoke() } },
                 inCredits = inCredits && !videoEnded,
+                nextBusy = episodeComing,
                 dubLanguages = dubLanguages,
                 currentDub = currentDub,
                 onPickDub = onPickDub,
                 title = title,
                 isPlaying = isPlaying,
-                isBuffering = isBuffering,
+                isBuffering = isBuffering || oldVideoStops,
                 currentPositionMs = { currentPositionMs },
                 bufferedPositionMs = { bufferedPositionMs },
                 durationMs = durationMs,

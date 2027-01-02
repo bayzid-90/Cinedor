@@ -53,7 +53,8 @@ class QualityPlanTest {
     @Test fun nothingChangesWithoutAPlan() {
         ConsoleSource.parse("{}")
         assertEquals(links, mark())
-        assertEquals(links.first().url, PremiumAccess.preferred(mark())!!.url)
+        // Auto comes first by itself (see AutoQuality).
+        assertEquals(links.last().url, PremiumAccess.preferred(mark())!!.url)
     }
 
     @Test fun theAdminsFirstOnePlaysFirst() {

@@ -265,6 +265,7 @@ fun AdultPinDialog(
 
     val canTouch = remember { fingerprint && PhoneFingerprint.ready(context) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        SilkWindow {
         // What was on screen stays behind real blur where the phone can do that, else the app's own lights: no text shows through.
         val window = (androidx.compose.ui.platform.LocalView.current.parent as? DialogWindowProvider)?.window
         var blurred by remember { mutableStateOf(false) }
@@ -296,14 +297,14 @@ fun AdultPinDialog(
                     .width(key * 3 + 76.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(Modifier.size(64.dp).glassAccent(RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
+                Box(Modifier.silk(SilkWay.HERO).size(64.dp).glassAccent(RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
                 }
                 Spacer(Modifier.height(16.dp))
-                Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium, fontSize = 27.sp), color = TextPrimary)
+                Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium, fontSize = 27.sp), color = TextPrimary, modifier = Modifier.silk())
                 Spacer(Modifier.height(5.dp))
                 // Room for two lines, so the keys never jump when a message comes.
-                Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.silk().heightIn(min = 40.dp), contentAlignment = Alignment.TopCenter) {
                     Text(
                         subtitle,
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
@@ -313,7 +314,7 @@ fun AdultPinDialog(
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(
-                    modifier = Modifier.offset { IntOffset(shake.value.toInt(), 0) },
+                    modifier = Modifier.silk().offset { IntOffset(shake.value.toInt(), 0) },
                     horizontalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
                     repeat(store.pinLength) { i ->
@@ -336,6 +337,7 @@ fun AdultPinDialog(
                             val shown = k != "touch" || canTouch && mode == PinMode.VERIFY
                             Box(
                                 modifier = Modifier
+                                    .silk()
                                     .size(key)
                                     .then(if (digit) Modifier.glassBubble(CircleShape) else Modifier.clip(CircleShape))
                                     .clickable(enabled = shown && !asking && (k == "touch" || !isLockedOut)) {
@@ -361,12 +363,13 @@ fun AdultPinDialog(
                     }
                 }
                 Spacer(Modifier.height(24.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mode == PinMode.VERIFY) Arrangement.SpaceBetween else Arrangement.Center) {
+                Row(Modifier.silk().fillMaxWidth(), horizontalArrangement = if (mode == PinMode.VERIFY) Arrangement.SpaceBetween else Arrangement.Center) {
                     if (mode == PinMode.VERIFY) TextButton(onClick = ::forgot, enabled = !asking) { Text("Forgot PIN?", color = TextSecondary, fontSize = 15.sp) }
                     TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary, fontSize = 15.sp) }
                 }
             }
         }
+    }
     }
 }
 

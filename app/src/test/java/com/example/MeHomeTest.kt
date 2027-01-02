@@ -16,6 +16,7 @@ import com.example.ui.account.AccountUser
 import com.example.ui.components.*
 import com.example.ui.screens.MeHubScreen
 import com.example.ui.screens.continueFilm
+import com.example.ui.screens.continueFilms
 import com.example.ui.screens.mePictures
 import com.example.ui.theme.*
 import java.io.File
@@ -90,9 +91,25 @@ class MeHomeTest {
     }
 
     @Test fun continueTakesTheNewestUnfinishedFilm() {
-        show(); tap("Continue Avatar"); assertEquals(listOf("Avatar"), resumed)
+        show(); rule.onAllNodesWithTag("me_continue_card").onFirst().performScrollTo().performClick(); rule.waitForIdle(); assertEquals(listOf("Avatar"), resumed)
+        rule.onAllNodesWithTag("me_continue_card").assertCountEquals(2)
         assertNull(continueFilm(emptyList())); assertNull(continueFilm(listOf(films[2])))
     }
+
+    /** Three cards beside each other, the rest by swiping or in Watch history; the cross removes, nothing else. */
+    @Test fun threeSmallCards() {
+        val gone = mutableListOf<String>()
+        val six = (1..6).map { seen("h$it", "Film $it", it.toLong()) }
+        rule.setContent { CinePulseTheme { MeHubScreen(UserPreferences(), emptyList(), six, {}, { resumed += it.title }, { gone += it }, {}, {}, {}, onOpenTab = {}) } }
+        rule.onNodeWithTag("me_continue").performScrollTo(); rule.waitForIdle()
+        val page = rule.onNodeWithTag("me_home").getUnclippedBoundsInRoot(); val cards = rule.onAllNodesWithTag("me_continue_card")
+        (0..2).forEach { val b = cards[it].getUnclippedBoundsInRoot(); assertTrue("card $it is whole", b.left >= page.left && b.right <= page.right) }
+        rule.onAllNodesWithTag("me_continue_remove").onFirst().performClick(); rule.waitForIdle(); assertEquals(listOf("h6"), gone); assertTrue(resumed.isEmpty())
+        rule.onNodeWithTag("me_continue_all").performClick(); rule.waitForIdle(); home().assertDoesNotExist(); rule.onNodeWithText("Film 1").assertExists()
+        assertEquals(10, continueFilms((1..15).map { seen("n$it", "N $it", it.toLong()) }).size)
+    }
+
+    @Test fun adminCanHideTheCards() { admin("""{"sections":{"continueWatching":false}}"""); show(); rule.onNodeWithTag("me_continue").assertDoesNotExist() }
 
     @Test fun adultNeverOnThePage() {
         val x = seen("x", "Hot xxx porn video", 99, pic = "https://x/adult.jpg")

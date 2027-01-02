@@ -7,4 +7,10 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- Full-page windows (Notifications, PIN, Premium...) come and go like the pages: see Silk.kt -->
+    <style name="SilkWindow">
+        <item name="android:windowEnterAnimation">@anim/silk_in</item>
+        <item name="android:windowExitAnimation">@anim/silk_out</item>
+    </style>
 </resources>

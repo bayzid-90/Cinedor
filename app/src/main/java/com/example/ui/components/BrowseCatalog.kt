@@ -243,6 +243,8 @@ fun BrowsePage(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        SilkWindow {
+        SilkWhen(items.isNotEmpty())
         Column(Modifier.fillMaxSize().glassBackground()) {
             Box(
                 Modifier
@@ -330,6 +332,7 @@ fun BrowsePage(
                 }
             }
             }
+        }
         }
     }
 }

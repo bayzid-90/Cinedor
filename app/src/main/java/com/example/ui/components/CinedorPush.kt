@@ -279,7 +279,14 @@ object CinedorPush {
 }
 
 /** Notifications received on this phone, shown in the app's 🔔 inbox. */
-data class InboxItem(val title: String, val body: String, val image: String, val link: String, val at: Long)
+data class InboxItem(val title: String, val body: String, val image: String, val link: String, val at: Long) {
+    /** The same notification has the same key whether it came by push or from the admin's list. */
+    val key: String get() = title.trim().lowercase() + "|" + body.trim().lowercase()
+    /** Opens a film or series; everything else is news about the app. */
+    val isTitle: Boolean get() = link.startsWith("cinedor://item") || link.isNotBlank() && "://" !in link
+    /** "A new version is here". */
+    val isUpdate: Boolean get() = !isTitle && link.isBlank() && Regex("(?i)update|new version|আপডেট|ভার্সন").containsMatchIn("$title $body")
+}
 
 object NotificationInbox {
     private const val PREFS = "cinedor_inbox"
@@ -349,8 +356,45 @@ object NotificationInbox {
     /** Notifications from before this moment stay deleted, also the ones that come from the cloud. */
     fun clearedAt(c: Context): Long = prefs(c).getLong("cleared_at", 0L)
 
+    // ---- One notification at a time: kept on this phone only, nothing is asked from or sent to a server ----
+
+    private fun marks(c: Context, name: String): Map<String, Long> = runCatching {
+        val o = org.json.JSONObject(prefs(c).getString(name, "{}")!!)
+        o.keys().asSequence().associateWith { o.optLong(it) }
+    }.getOrDefault(emptyMap())
+
+    private fun mark(c: Context, name: String, item: InboxItem) {
+        val o = org.json.JSONObject()
+        (marks(c, name) + (item.key to item.at)).entries.sortedByDescending { it.value }.take(200).forEach { o.put(it.key, it.value) }
+        prefs(c).edit().putString(name, o.toString()).apply()
+    }
+
+    fun delete(c: Context, item: InboxItem) = mark(c, "deleted", item)
+    fun markRead(c: Context, item: InboxItem) = mark(c, "read", item)
+
+    /** The ✓✓ button: no dots are left. */
+    fun readAll(c: Context) { prefs(c).edit().putLong("read_all_at", System.currentTimeMillis()).apply(); markAllRead(c) }
+
+    /** What the inbox shows: without the deleted ones (one that is sent again later comes back). */
+    fun shown(c: Context, remote: List<InboxItem>): List<InboxItem> {
+        val gone = marks(c, "deleted")
+        fun left(l: List<InboxItem>) = l.filter { gone[it.key].let { t -> t == null || it.at > t + SAME_MS } }
+        return merge(left(items(c)), left(remote), clearedAt(c))
+    }
+
+    /** The keys that get a dot. */
+    fun newOnes(c: Context, list: List<InboxItem>): Set<String> {
+        val p = prefs(c)
+        if (!p.contains("read_all_at")) p.edit().putLong("read_all_at", c.getSharedPreferences("cinedor_cloud", Context.MODE_PRIVATE).getLong("inbox_seen_at", 0L)).apply()
+        val all = p.getLong("read_all_at", 0L); val read = marks(c, "read")
+        return list.filter { it.at > all && read[it.key].let { t -> t == null || it.at > t + SAME_MS } }.map { it.key }.toSet()
+    }
+
+    /** A push arrives a little after the admin's list says it was sent: still the same notification. */
+    private const val SAME_MS = 6 * 3600_000L
+
     fun clear(c: Context) {
-        prefs(c).edit().putString("items", "[]").putInt("unread", 0)
+        prefs(c).edit().putString("items", "[]").putInt("unread", 0).remove("deleted").remove("read")
             .putLong("cleared_at", System.currentTimeMillis()).apply()
         setUnreadSafe(0)
     }

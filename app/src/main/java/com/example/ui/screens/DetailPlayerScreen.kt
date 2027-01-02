@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.silk
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -175,6 +176,7 @@ fun DetailPlayerScreen(
     onToggleWatchlist: (MediaItem) -> Unit,
     onSelectEpisode: (season: Int, episode: Int) -> Unit,
     onSelectStream: (StreamOption) -> Unit,
+    onEpisodeStarted: () -> Unit = {},
     onSelectCaption: (CaptionTrack?) -> Unit,
     onRetryStream: () -> Unit,
     onRetryDetail: () -> Unit,
@@ -436,7 +438,10 @@ fun DetailPlayerScreen(
                         onStreamExhausted = onStreamExhausted,
                         onRefreshStream = onRetryStream,
                         nextEpisodeLabel = nextEp?.let { "S${it.first} E${it.second}" },
-                        onNextEpisode = nextEp?.let { (se, ep) -> { onSelectEpisode(se, ep) } },
+                        onNextEpisode = nextEp?.let { (se, ep) -> { if (state.switching == null) onSelectEpisode(se, ep) } },
+                        episodeComing = if (state.switching != null) "S${state.selectedSeason} E${state.selectedEpisode}" else null,
+                        oldVideoStops = state.switching == com.example.ui.viewmodel.EpisodeSwitch.LINKS,
+                        onEpisodeStarted = onEpisodeStarted,
                         dubLanguages = versionLabels,
                         currentDub = currentDub,
                         onPickDub = { label ->
@@ -555,7 +560,7 @@ fun DetailPlayerScreen(
                 val detail: MediaDetail? = (state.detailState as? UiState.Success)?.data
                 val displayItem = detail?.item ?: item
 
-                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
+                Column(modifier = Modifier.silk().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
                     val seasonCount = detail?.seasons?.size ?: 0
                     val adminCaption = remember(displayItem.title) {
                         com.example.data.remote.TitleEdits.caption(displayItem.title).ifBlank {
@@ -657,7 +662,7 @@ fun DetailPlayerScreen(
                 val eps = shownSeason.episodes.sortedBy { it.episode }
                 val playing = eps.firstOrNull { it.season == state.selectedSeason && it.episode == state.selectedEpisode }
                 item(key = "episodes_head") {
-                    Box(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp)) {
+                    Box(Modifier.silk().padding(start = 16.dp, end = 8.dp, top = 14.dp)) {
                         EpisodesHead(
                             seasonsSorted, shownSeason, seasonDropdownExpanded,
                             onOpen = { seasonDropdownExpanded = !seasonDropdownExpanded },
@@ -668,7 +673,7 @@ fun DetailPlayerScreen(
                 }
                 if (allEpisodesExpanded && eps.size > 7) {
                     items(eps.chunked(6), key = { row -> "eps_${row.first().season}_${row.first().episode}" }) { row ->
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.silk().fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { ep ->
                                 EpisodeNumber(ep, ep == playing, { onSelectEpisode(ep.season, ep.episode) }, { episodeDownload = ep }, Modifier.weight(1f))
                             }
@@ -729,7 +734,7 @@ fun DetailPlayerScreen(
                             text = "For you",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
                             color = TextPrimary,
-                            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
+                            modifier = Modifier.silk().padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
                         )
                     }
 

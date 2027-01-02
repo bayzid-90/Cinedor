@@ -116,6 +116,21 @@ class FanCardTest {
         rule.onNodeWithTag("card_save").performScrollTo().performClick(); settle()
         rule.onNodeWithTag("card_plans").performScrollTo().performClick(); settle(); rule.onNodeWithTag("premium_page").assertExists(); rule.onNodeWithText("Yours until 25 Jan 2027").assertExists()
     }
+    /** Card, buttons and plan pill are one group, on a long and on a short phone, both ways round. */
+    private fun together(name: String, theme: Int) {
+        config(on); set(Account, "user", me.copy(name = "AYNUL HAQUE")); plan(Plan.LIFETIME); me(theme)
+        rule.onNodeWithTag("me_fan_card").performScrollTo().performClick(); settle()
+        for (way in listOf("Tall", "Wide")) {
+            rule.onNodeWithText(way).performClick(); settle(); shot("fc_group_${name}_$way.png")
+            fun at(tag: String) = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            val card = at("card_picture"); val save = at("card_save"); val share = at("card_share"); val plan = at("card_plans"); val page = at("fan_card_viewer")
+            assertTrue("$way gap ${save.top - card.bottom}", (save.top - card.bottom).value in 12f..36f)
+            assertTrue(share.left - save.right >= 10.dp); assertTrue(plan.top - save.bottom >= 10.dp); assertTrue("$way below the edge", plan.bottom <= page.bottom)
+            rule.onNodeWithTag("card_plans").assertHasClickAction()
+        }
+    }
+    @Test fun buttonsStayByTheCard() = together("long", 7)
+    @Test @Config(qualifiers = "w360dp-h700dp-xxhdpi") fun buttonsStayByTheCardOnAShortPhone() = together("short", 7)
     @Test fun freeMember() { config(on); set(Account, "user", me); me(5); rule.onNodeWithTag("me_fan_card").assertExists(); rule.onNodeWithTag("me_premium_banner").assertExists(); shot("fc_me_free.png") }
     @Test fun guest() {
         config(on); me(11); rule.onNodeWithTag("me_fan_card").assertDoesNotExist(); rule.onNodeWithTag("me_free_card").assertExists(); shot("fc_me_guest.png")
@@ -133,6 +148,13 @@ class FanCardTest {
         rule.onNodeWithTag("plan_pro").performClick(); rule.onNodeWithTag("get_plan").performScrollTo().performClick(); settle()
         rule.onNodeWithText("CD 635 253").assertExists(); rule.onNodeWithTag("months_3").performClick(); settle(); rule.onNodeWithText("Pro, ৳150").assertExists(); shot("fc_pay.png")
         rule.onNodeWithTag("pay_to_code").performScrollTo().performClick(); settle(); rule.onNodeWithTag("code_field").assertExists(); shot("fc_code.png")
+    }
+    /** Both are buttons, whole and clear of the menu, also with the buy button above them. */
+    @Test fun codeAndInviteAreButtons() {
+        config(on); set(Account, "user", me); page(7)
+        val menu = 852f - 104f
+        for (t in listOf("have_code", "invite")) rule.onNodeWithTag(t).assertHasClickAction().fetchSemanticsNode().boundsInRoot.let { b -> assertTrue("$t $b", b.bottom / 3 <= menu && b.height / 3 >= 48) }
+        shot("fc_buttons.png"); rule.onNodeWithTag("have_code").performClick(); settle(); rule.onNodeWithTag("code_field").assertExists()
     }
     /** A narrow phone with big letters: every word under the numbers is whole, on every plan. */
     @Test @Config(qualifiers = "w360dp-h780dp-xxhdpi", fontScale = 1.15f) fun factsAreNeverCut() {

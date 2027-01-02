@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.SilkWay
+import com.example.ui.components.silk
 import com.example.ui.components.glassBubble
 import com.example.ui.components.glassAccent
 import com.example.ui.components.glassRim
@@ -101,6 +103,7 @@ internal fun FeedbackPage() {
         // Header card
         Box(
             Modifier
+                .silk(SilkWay.HERO)
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
@@ -120,6 +123,7 @@ internal fun FeedbackPage() {
         Text("What is it about?", color = TextPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.height(8.dp))
         LazyRow(
+            Modifier.silk(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -138,7 +142,7 @@ internal fun FeedbackPage() {
             }
         }
         Spacer(Modifier.height(10.dp))
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.silk().padding(horizontal = 16.dp)) {
             OutlinedTextField(
                 value = message,
                 onValueChange = { message = it.take(2000) },
@@ -217,6 +221,7 @@ private fun FeedbackCard(f: FeedbackItem) {
     val fixed = f.isFixed
     Column(
         Modifier
+            .silk()
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()
             .glassFill(RoundedCornerShape(18.dp), 0.32f)

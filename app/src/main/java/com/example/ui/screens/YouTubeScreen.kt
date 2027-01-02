@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.SilkWay
+import com.example.ui.components.silk
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -248,7 +250,7 @@ private fun Ball(size: Dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
 
 @Composable
 private fun CatOrb(picture: String, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.width(68.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.silk(SilkWay.SIDE).width(68.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(66.dp).clip(CircleShape).background(if (on) MusicLook.ball else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.34f)))).padding(4.dp)) {
             Box(Modifier.fillMaxSize().clip(CircleShape).background(MusicLook.ribbon)) {
                 if (picture.isNotBlank()) AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -268,7 +270,7 @@ internal fun under(t: Track) = listOf(t.artist, if (t.plays > 0) tr(shortNumber(
 
 @Composable
 private fun Heading(text: String, action: String? = null, onAction: () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 6.dp).heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.silk().fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 6.dp).heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = MusicLook.ink, fontFamily = OutfitFontFamily, fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         if (action != null) Text(action, color = MusicLook.accent, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(CircleShape).clickable(onClick = onAction).padding(horizontal = 10.dp, vertical = 7.dp))
     }
@@ -291,7 +293,7 @@ private fun VideoRow(l: List<Track>, onPlay: (Track) -> Unit) = LazyRow(contentP
 
 @Composable
 private fun VideoTile(t: Track, modifier: Modifier, ratio: Float = 16f / 9f, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick)) {
+    Column(modifier.silk(SilkWay.SIDE).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick)) {
         Picture(t, Modifier.fillMaxWidth().aspectRatio(ratio))
         androidx.compose.material3.Text(t.title, color = MusicLook.ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 7.dp, end = 7.dp, top = 8.dp))
         androidx.compose.material3.Text(under(t), color = MusicLook.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 7.dp, end = 7.dp, top = 2.dp, bottom = 8.dp))
@@ -307,7 +309,7 @@ private fun LazyListScope.pairs(l: List<Track>, tag: String = "p", onPlay: (Trac
 /** A video lying in a bar of glass. [next]: the one that comes now has a ball. */
 @Composable
 private fun GlassRow(t: Track, next: Boolean = false, onClick: () -> Unit) {
-    Row(Modifier.padding(horizontal = 14.dp, vertical = 4.5.dp).fillMaxWidth().frost(RoundedCornerShape(26.dp)).clickable(onClick = onClick).padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.silk().padding(horizontal = 14.dp, vertical = 4.5.dp).fillMaxWidth().frost(RoundedCornerShape(26.dp)).clickable(onClick = onClick).padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
         Picture(t, Modifier.size(128.dp, 72.dp), RoundedCornerShape(20.dp))
         Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
             androidx.compose.material3.Text(t.title, color = MusicLook.ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -369,7 +371,7 @@ private fun Channels(known: List<Track>, bottom: Dp, onSearch: () -> Unit, onBac
 
 @Composable
 private fun ChannelRow(c: Track, onOpen: () -> Unit) {
-    Row(Modifier.padding(horizontal = 14.dp, vertical = 4.5.dp).fillMaxWidth().frost(CircleShape).clickable(onClick = onOpen).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.silk().padding(horizontal = 14.dp, vertical = 4.5.dp).fillMaxWidth().frost(CircleShape).clickable(onClick = onOpen).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Face(c, 48.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             androidx.compose.material3.Text(if (c.isChannel) c.title else c.artist, color = MusicLook.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
